@@ -11,6 +11,7 @@ import type { Session } from "../../lib/session/session";
 import { formatVietnamDateTime } from "../../lib/formatting/date-time";
 import { AppointmentSelector, type AppointmentOption } from "./appointment-selector";
 import { PrescriptionForm, type PrescriptionItem, type PrescriptionItemErrors } from "./prescription-form";
+import { maskInsuranceNumber } from "../users/patient-lookup-drawer";
 import styles from "./medical-records-panel.module.css";
 
 export interface MedicalRecordItem {
@@ -593,7 +594,7 @@ function MedicalRecordsPanelWorkspace({ session }: { session: Session }) {
               {selectedPatientId && <div className={styles.patientCard} aria-label="Thông tin bệnh nhân ca khám">
                 <div className={styles.patientCardHeader}><h3 className={styles.patientName}>{patientName(selectedPatientId, patientProfile?.fullName)}</h3>{selectedAppointment && <Badge variant={selectedAppointment.status === "CHECKED_IN" ? "info" : "neutral"}>{selectedAppointment.status === "CHECKED_IN" ? "Đã tiếp nhận (CHECKED_IN)" : selectedAppointment.status}</Badge>}</div>
                 {selectedAppointment && <p className={styles.fieldHelp}>Giờ hẹn khám: {formatVietnamDateTime(selectedAppointment.scheduledStartAt)}</p>}
-                {patientLoading && !patientProfile ? <div aria-busy="true" aria-label="Đang tải thông tin bệnh nhân"><Skeleton height={20} width="60%" /></div> : <div className={styles.patientGrid}>{patientProfile?.gender && <div className={styles.patientItem}><span className={styles.patientItemLabel}>Giới tính</span><span className={styles.patientItemValue}>{patientProfile.gender}</span></div>}{patientProfile?.phone && <div className={styles.patientItem}><span className={styles.patientItemLabel}>Số điện thoại</span><span className={styles.patientItemValue}>{patientProfile.phone}</span></div>}{patientProfile?.insuranceNumber && <div className={styles.patientItem}><span className={styles.patientItemLabel}>Số BHYT</span><span className={styles.patientItemValue}>{patientProfile.insuranceNumber}</span></div>}</div>}
+                {patientLoading && !patientProfile ? <div aria-busy="true" aria-label="Đang tải thông tin bệnh nhân"><Skeleton height={20} width="60%" /></div> : <div className={styles.patientGrid}>{patientProfile?.gender && <div className={styles.patientItem}><span className={styles.patientItemLabel}>Giới tính</span><span className={styles.patientItemValue}>{patientProfile.gender}</span></div>}{patientProfile?.phone && <div className={styles.patientItem}><span className={styles.patientItemLabel}>Số điện thoại</span><span className={styles.patientItemValue}>{patientProfile.phone}</span></div>}{patientProfile?.insuranceNumber && <div className={styles.patientItem}><span className={styles.patientItemLabel}>Số BHYT</span><span className={styles.patientItemValue}>{maskInsuranceNumber(patientProfile.insuranceNumber)}</span></div>}</div>}
                 {patientError && <p className={styles.fieldHelp}>Chưa tải được thông tin bệnh nhân. Đang hiển thị mã rút gọn.</p>}
                 {selectedAppointment?.reason && <p className={styles.fieldHelp}>Lý do khám: {selectedAppointment.reason}</p>}
               </div>}

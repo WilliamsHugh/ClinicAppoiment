@@ -64,8 +64,11 @@ export function AdminDashboard() {
       .get<PaginatedData<unknown>>("/api/v1/users", { query: { limit: 1 } })
       .then((res) => {
         if (res.data) {
-          const summary = { total: res.data.total };
-          setUserSummary(summary);
+          const total =
+            res.pagination?.total ??
+            res.data.total ??
+            (Array.isArray(res.data.items) ? res.data.items.length : 0);
+          setUserSummary({ total });
           setUserError(null);
         }
       })
