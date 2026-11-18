@@ -278,7 +278,12 @@ export function UsersPanel() {
 
       {error && (
         <Alert variant="danger" title="Lỗi tải dữ liệu">
-          {error}
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+            <span>{error}</span>
+            <Button type="button" variant="outline" size="sm" onClick={() => void fetchUsers(page)}>
+              Thử lại
+            </Button>
+          </div>
         </Alert>
       )}
 

@@ -174,6 +174,10 @@ export function ProfileForm() {
       setProfile(result.data);
       setFullName(result.data.fullName);
       setPhone(result.data.phone ?? "");
+      sessionRef.current.updateIdentity?.({
+        displayName: result.data.fullName,
+        phone: result.data.phone ?? undefined,
+      });
       setNotice("Đã cập nhật hồ sơ cá nhân thành công.");
     } catch (cause) {
       if (sessionRef.current.identity?.id === actor) {

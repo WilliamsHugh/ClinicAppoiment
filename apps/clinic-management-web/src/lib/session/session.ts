@@ -49,6 +49,7 @@ export interface Session {
   verifyMfa?(code: string, challengeId?: string): Promise<void>;
   unlockSession?(code: string): Promise<void>;
   recordActivity?(): Promise<void>;
+  updateIdentity?(patch: Partial<Pick<SessionIdentity, "displayName" | "email" | "phone">>): void;
   signOut(): Promise<void>;
   handleUnauthorized?(): Promise<void>;
 }

@@ -401,6 +401,8 @@ describe("Auth & Profile Pages (M3-WEB-030)", () => {
     });
 
     it("opens ConfirmModal on save and updates profile upon confirmation", async () => {
+      const updateIdentitySpy = vi.fn();
+      currentSession = { ...currentSession, updateIdentity: updateIdentitySpy };
       await act(async () => {
         root.render(<ProfileForm />);
       });
@@ -433,8 +435,12 @@ describe("Auth & Profile Pages (M3-WEB-030)", () => {
         modalConfirmBtn.click();
       });
 
-      // Verify success notice
+      // Verify success notice and immediate session identity sync for AppShell header
       expect(host.textContent).toContain("Đã cập nhật hồ sơ cá nhân thành công.");
+      expect(updateIdentitySpy).toHaveBeenCalledWith({
+        displayName: "BS. Trần Văn Nam Mới",
+        phone: "0901234567",
+      });
     });
 
     it("preserves user input values and displays alert when API save request fails", async () => {

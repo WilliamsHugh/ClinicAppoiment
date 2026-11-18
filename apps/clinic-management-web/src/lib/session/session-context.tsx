@@ -447,6 +447,28 @@ function RealSessionProvider({ children }: { children: ReactNode }) {
     };
   }, [status, handleRecordActivity]);
 
+  const handleUpdateIdentity = useCallback(
+    (patch: Partial<Pick<SessionIdentity, "displayName" | "email" | "phone">>) => {
+      const latest = current.current;
+      if (!latest) return;
+      const nextDisplayName =
+        typeof patch.displayName === "string"
+          ? patch.displayName.trim() && patch.displayName.trim() !== latest.identity.role
+            ? patch.displayName.trim()
+            : undefined
+          : latest.identity.displayName;
+      saveSession({
+        ...latest,
+        identity: {
+          ...latest.identity,
+          ...patch,
+          displayName: nextDisplayName,
+        },
+      });
+    },
+    [saveSession]
+  );
+
   const handleSignOut = async () => {
     const data = current.current;
     clearLocalSession();
@@ -468,6 +490,7 @@ function RealSessionProvider({ children }: { children: ReactNode }) {
     verifyMfa: handleVerifyMfa,
     unlockSession: handleUnlockSession,
     recordActivity: handleRecordActivity,
+    updateIdentity: handleUpdateIdentity,
     signOut: handleSignOut,
     handleUnauthorized: async () => { clearLocalSession(); },
   };
