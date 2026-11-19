@@ -147,7 +147,8 @@ export class ApiClient {
         method,
         headers,
         body: options.body === undefined ? undefined : JSON.stringify(options.body),
-        signal: controller.signal
+        signal: controller.signal,
+        cache: "no-store"
       });
       const requestId = response.headers.get("X-Request-Id") ?? undefined;
       const text = await response.text();
