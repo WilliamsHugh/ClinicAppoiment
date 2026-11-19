@@ -238,61 +238,31 @@ export function AppShell({ children, NotificationSlot }: AppShellProps) {
           className={`${styles.navigation} navigation`}
           aria-label="Điều hướng ứng dụng"
         >
-          <div className={styles.navSectionLabel}>Nghiệp vụ phòng khám</div>
-          {visibleRoutes(session)
-            .filter((r) => !["/users", "/health", "/profile"].includes(r.href))
-            .map((route) => {
-              const isActive = pathname === route.href;
-              return (
-                <Link
-                  key={route.href}
-                  href={route.href}
-                  aria-current={isActive ? "page" : undefined}
-                  onClick={() => setMobileMenuOpen(false)}
-                  className={`${styles.navItem} ${isActive ? styles.navItemActive : ""}`}
-                >
-                  {getNavIcon(route.href)}
-                  <span>{route.label}</span>
-                </Link>
-              );
-            })}
-
-          <div className={`${styles.navSectionLabel} ${styles.navSectionLabelSpaced}`}>
-            Cá nhân &amp; Hệ thống
-          </div>
-          {visibleRoutes(session)
-            .filter((r) => ["/users", "/health", "/profile"].includes(r.href))
-            .map((route) => {
-              const isActive = pathname === route.href;
-              return (
-                <Link
-                  key={route.href}
-                  href={route.href}
-                  aria-current={isActive ? "page" : undefined}
-                  onClick={() => setMobileMenuOpen(false)}
-                  className={`${styles.navItem} ${isActive ? styles.navItemActive : ""}`}
-                >
-                  {getNavIcon(route.href)}
-                  <span>{route.label}</span>
-                </Link>
-              );
-            })}
+          {visibleRoutes(session).map((route) => {
+            const isActive = pathname === route.href;
+            return (
+              <Link
+                key={route.href}
+                href={route.href}
+                aria-current={isActive ? "page" : undefined}
+                onClick={() => setMobileMenuOpen(false)}
+                className={`${styles.navItem} ${isActive ? styles.navItemActive : ""}`}
+              >
+                {getNavIcon(route.href)}
+                <span>{route.label}</span>
+              </Link>
+            );
+          })}
         </nav>
 
-        {/* Sidebar Footer User Box */}
+        {/* Sidebar Footer User Box (Compact 1-row) */}
         {session.status === "authenticated" ? (
           <div className={styles.sidebarFooter}>
-            <div className={styles.sidebarUserRow}>
-              <div className={styles.userAvatar} aria-hidden="true">
-                {initials}
-                <span className={styles.userOnlineDot} />
-              </div>
-              <div className={styles.userInfo}>
-                <div className={styles.userName}>{displayName}</div>
-                <div className={styles.userRoleSub}>
-                  {session.identity?.email || "Ca trực đang hoạt động"}
-                </div>
-              </div>
+            <div className={styles.userAvatar} aria-hidden="true">
+              {initials}
+            </div>
+            <div className={styles.userInfo}>
+              <div className={styles.userName}>{displayName}</div>
             </div>
             <button
               type="button"
@@ -301,7 +271,7 @@ export function AppShell({ children, NotificationSlot }: AppShellProps) {
               aria-label="Đăng xuất"
               title="Đăng xuất khỏi hệ thống"
             >
-              <LogOut size={15} aria-hidden="true" />
+              <LogOut size={14} aria-hidden="true" />
               <span>Đăng xuất</span>
             </button>
           </div>
@@ -311,7 +281,7 @@ export function AppShell({ children, NotificationSlot }: AppShellProps) {
       {/* Main Area: Topbar + Content */}
       <div className={styles.mainArea} inert={isMobile && mobileMenuOpen ? true : undefined}>
         <header className={`${styles.topbar} topbar`}>
-          {/* Mobile menu toggle, Workspace Breadcrumb & Shift Badge */}
+          {/* Mobile menu toggle & Date */}
           <div className={styles.topbarLeft}>
             <button
               ref={menuButtonRef}
@@ -325,22 +295,13 @@ export function AppShell({ children, NotificationSlot }: AppShellProps) {
               <Menu size={18} aria-hidden="true" />
             </button>
 
-            <div className={styles.topbarBreadcrumb} aria-label="Vị trí trang hiện tại">
-              <span className={styles.breadcrumbRoot}>Cổng điều hành</span>
-              <ChevronRight size={14} className={styles.breadcrumbSep} aria-hidden="true" />
-              <span className={styles.breadcrumbCurrent}>
-                {getNavIcon(pathname)}
-                <span>{getRouteTitle(pathname)}</span>
-              </span>
-            </div>
-
             <span className={styles.topbarSubtitle}>
-              <Calendar size={13} aria-hidden="true" />
+              <Calendar size={14} aria-hidden="true" />
               <span>{todayLabel} · GMT+7</span>
             </span>
           </div>
 
-          {/* Right actions: Notification + Interactive Profile Menu */}
+          {/* Right actions: Notification + Clean Profile Dropdown */}
           <div className={`${styles.topbarRight} session-summary`}>
             {session.status === "authenticated" && (
               <>
@@ -351,7 +312,7 @@ export function AppShell({ children, NotificationSlot }: AppShellProps) {
                 ) : (
                   <Link
                     href="/notifications"
-                    title="Trung tâm thông báo"
+                    title="Thông báo"
                     className={styles.notificationLink}
                     aria-label={
                       unreadCount !== null && unreadCount > 0
@@ -382,8 +343,6 @@ export function AppShell({ children, NotificationSlot }: AppShellProps) {
                   </Link>
                 )}
 
-                <span className={styles.topbarDivider} aria-hidden="true" />
-
                 <div ref={profileMenuRef} className={styles.profileMenuContainer}>
                   <button
                     type="button"
@@ -393,7 +352,7 @@ export function AppShell({ children, NotificationSlot }: AppShellProps) {
                     onClick={() => setProfileMenuOpen((prev) => !prev)}
                     aria-expanded={profileMenuOpen}
                     aria-haspopup="menu"
-                    title="Mở menu hồ sơ cá nhân & tài khoản"
+                    title="Tài khoản & Hồ sơ cá nhân"
                   >
                     <span className={styles.profileTriggerAvatar} aria-hidden="true">
                       {initials}
@@ -406,7 +365,7 @@ export function AppShell({ children, NotificationSlot }: AppShellProps) {
                       <span className={styles.profileTriggerRole}>{clinicRoleLabel(role)}</span>
                     </span>
                     <ChevronDown
-                      size={15}
+                      size={14}
                       aria-hidden="true"
                       className={`${styles.profileChevron} ${
                         profileMenuOpen ? styles.profileChevronOpen : ""
@@ -421,21 +380,12 @@ export function AppShell({ children, NotificationSlot }: AppShellProps) {
                       aria-label="Menu tài khoản người dùng"
                     >
                       <div className={styles.profileDropdownHeader}>
-                        <div className={styles.profileDropdownAvatar} aria-hidden="true">
-                          {initials}
-                        </div>
-                        <div className={styles.profileDropdownMeta}>
-                          <div className={styles.profileDropdownName}>{displayName}</div>
-                          {session.identity?.email && (
-                            <div className={styles.profileDropdownEmail}>
-                              {session.identity.email}
-                            </div>
-                          )}
-                          <div className={styles.profileDropdownVerified}>
-                            <ShieldCheck size={13} aria-hidden="true" />
-                            <span>Phiên làm việc bảo mật</span>
+                        <div className={styles.profileDropdownName}>{displayName}</div>
+                        {session.identity?.email && (
+                          <div className={styles.profileDropdownEmail}>
+                            {session.identity.email}
                           </div>
-                        </div>
+                        )}
                       </div>
 
                       <div className={styles.profileDropdownList}>
@@ -446,23 +396,7 @@ export function AppShell({ children, NotificationSlot }: AppShellProps) {
                           onClick={() => setProfileMenuOpen(false)}
                         >
                           <UserCircle size={16} aria-hidden="true" />
-                          <div className={styles.profileDropdownItemText}>
-                            <span>Hồ sơ cá nhân &amp; Bảo mật</span>
-                            <small>Cập nhật họ tên, SĐT và phiên đăng nhập</small>
-                          </div>
-                        </Link>
-
-                        <Link
-                          href="/appointments"
-                          role="menuitem"
-                          className={styles.profileDropdownItem}
-                          onClick={() => setProfileMenuOpen(false)}
-                        >
-                          <Calendar size={16} aria-hidden="true" />
-                          <div className={styles.profileDropdownItemText}>
-                            <span>Lịch hẹn &amp; Hàng đợi khám</span>
-                            <small>Xem danh sách ca khám trong ngày</small>
-                          </div>
+                          <span>Hồ sơ cá nhân</span>
                         </Link>
                       </div>
 
@@ -477,7 +411,7 @@ export function AppShell({ children, NotificationSlot }: AppShellProps) {
                           }}
                         >
                           <LogOut size={15} aria-hidden="true" />
-                          <span>Đăng xuất khỏi hệ thống</span>
+                          <span>Đăng xuất</span>
                         </button>
                       </div>
                     </div>

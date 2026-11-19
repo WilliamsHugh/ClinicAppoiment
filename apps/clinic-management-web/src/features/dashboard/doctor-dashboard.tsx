@@ -190,61 +190,6 @@ export function DoctorDashboard() {
         </div>
       )}
 
-      {/* Dải 4 Thẻ Chỉ số Ca trực (KPI Summary Strip) */}
-      <div className={styles.kpiStrip} aria-label="Thống kê nhanh ca trực hôm nay">
-        <div className={`${styles.kpiCard} ${styles.kpiCardBlue}`}>
-          <div className={styles.kpiHeader}>
-            <span className={styles.kpiLabel}>Tổng lịch hẹn hôm nay</span>
-            <span className={`${styles.kpiIconBox} ${styles.kpiIconBlue}`} aria-hidden="true">
-              <Calendar size={18} />
-            </span>
-          </div>
-          <div className={styles.kpiValue}>
-            {loading && appointments.length === 0 ? <Skeleton height={30} width={44} /> : statusCounts.total}
-          </div>
-          <span className={styles.kpiSubtext}>Ca khám được phân công trong ngày</span>
-        </div>
-
-        <div className={`${styles.kpiCard} ${styles.kpiCardCyan}`}>
-          <div className={styles.kpiHeader}>
-            <span className={styles.kpiLabel}>Đang chờ vào khám</span>
-            <span className={`${styles.kpiIconBox} ${styles.kpiIconCyan}`} aria-hidden="true">
-              <UserCheck size={18} />
-            </span>
-          </div>
-          <div className={styles.kpiValue}>
-            {loading && appointments.length === 0 ? <Skeleton height={30} width={44} /> : statusCounts.checkedIn}
-          </div>
-          <span className={styles.kpiSubtext}>Bệnh nhân đã check-in tại quầy</span>
-        </div>
-
-        <div className={`${styles.kpiCard} ${styles.kpiCardIndigo}`}>
-          <div className={styles.kpiHeader}>
-            <span className={styles.kpiLabel}>Lịch hẹn sắp tới</span>
-            <span className={`${styles.kpiIconBox} ${styles.kpiIconIndigo}`} aria-hidden="true">
-              <Clock size={18} />
-            </span>
-          </div>
-          <div className={styles.kpiValue}>
-            {loading && appointments.length === 0 ? <Skeleton height={30} width={44} /> : statusCounts.confirmed}
-          </div>
-          <span className={styles.kpiSubtext}>Ca khám đã xác nhận khung giờ</span>
-        </div>
-
-        <div className={`${styles.kpiCard} ${styles.kpiCardGreen}`}>
-          <div className={styles.kpiHeader}>
-            <span className={styles.kpiLabel}>Đã hoàn tất khám</span>
-            <span className={`${styles.kpiIconBox} ${styles.kpiIconGreen}`} aria-hidden="true">
-              <CheckCircle2 size={18} />
-            </span>
-          </div>
-          <div className={styles.kpiValue}>
-            {loading && appointments.length === 0 ? <Skeleton height={30} width={44} /> : statusCounts.completed}
-          </div>
-          <span className={styles.kpiSubtext}>Đã lưu hồ sơ bệnh án hoàn chỉnh</span>
-        </div>
-      </div>
-
       {/* 2-column Layout: Primary Task (Lịch khám ưu tiên) vs Secondary Task (Thống kê tiến độ) */}
       <div className={styles.dashboardGrid}>
         {/* CỘT CHÍNH: Lịch khám hôm nay của bác sĩ */}
