@@ -8,10 +8,13 @@ import {
   Activity,
   Bell,
   Calendar,
+  ChevronDown,
+  ChevronRight,
   FileText,
   LayoutDashboard,
   LogOut,
   Menu,
+  ShieldCheck,
   Stethoscope,
   UserCircle,
   Users,
@@ -72,6 +75,29 @@ function getNavIcon(href: string): ReactNode {
   }
 }
 
+function getRouteTitle(pathname: string): string {
+  switch (pathname) {
+    case "/dashboard":
+      return "Bảng điều khiển ca trực";
+    case "/appointments":
+      return "Quản lý lịch hẹn & Hàng đợi";
+    case "/doctors":
+      return "Bác sĩ & Lịch làm việc";
+    case "/medical-records":
+      return "Hồ sơ bệnh án điện tử";
+    case "/notifications":
+      return "Trung tâm thông báo";
+    case "/users":
+      return "Quản trị tài khoản & Phân quyền";
+    case "/health":
+      return "Giám sát trạng thái hệ thống";
+    case "/profile":
+      return "Hồ sơ cá nhân & Bảo mật";
+    default:
+      return "Không gian làm việc";
+  }
+}
+
 export function AppShell({ children, NotificationSlot }: AppShellProps) {
   const pathname = usePathname();
   const session = useSession();
@@ -79,9 +105,11 @@ export function AppShell({ children, NotificationSlot }: AppShellProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
   const [confirmSignOutOpen, setConfirmSignOutOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const sidebarRef = useRef<HTMLElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const drawerCloseRef = useRef<HTMLButtonElement>(null);
+  const profileMenuRef = useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
     if (typeof window.matchMedia !== "function") return;
@@ -95,7 +123,30 @@ export function AppShell({ children, NotificationSlot }: AppShellProps) {
     return () => media.removeEventListener("change", update);
   }, []);
 
-  React.useEffect(() => { setMobileMenuOpen(false); }, [pathname]);
+  React.useEffect(() => {
+    setMobileMenuOpen(false);
+    setProfileMenuOpen(false);
+  }, [pathname]);
+
+  React.useEffect(() => {
+    if (!profileMenuOpen) return;
+    function handleOutsideClick(event: MouseEvent) {
+      if (profileMenuRef.current && !profileMenuRef.current.contains(event.target as Node)) {
+        setProfileMenuOpen(false);
+      }
+    }
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setProfileMenuOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleOutsideClick);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [profileMenuOpen]);
 
   React.useEffect(() => {
     if (!mobileMenuOpen) return;
@@ -238,7 +289,9 @@ export function AppShell({ children, NotificationSlot }: AppShellProps) {
               </div>
               <div className={styles.userInfo}>
                 <div className={styles.userName}>{displayName}</div>
-                <div className={styles.userRoleSub}>{clinicRoleLabel(role)} · Đang trực</div>
+                <div className={styles.userRoleSub}>
+                  {session.identity?.email || "Ca trực đang hoạt động"}
+                </div>
               </div>
             </div>
             <button
@@ -258,7 +311,7 @@ export function AppShell({ children, NotificationSlot }: AppShellProps) {
       {/* Main Area: Topbar + Content */}
       <div className={styles.mainArea} inert={isMobile && mobileMenuOpen ? true : undefined}>
         <header className={`${styles.topbar} topbar`}>
-          {/* Mobile menu toggle & Subtitle */}
+          {/* Mobile menu toggle, Workspace Breadcrumb & Shift Badge */}
           <div className={styles.topbarLeft}>
             <button
               ref={menuButtonRef}
@@ -271,13 +324,23 @@ export function AppShell({ children, NotificationSlot }: AppShellProps) {
             >
               <Menu size={18} aria-hidden="true" />
             </button>
+
+            <div className={styles.topbarBreadcrumb} aria-label="Vị trí trang hiện tại">
+              <span className={styles.breadcrumbRoot}>Cổng điều hành</span>
+              <ChevronRight size={14} className={styles.breadcrumbSep} aria-hidden="true" />
+              <span className={styles.breadcrumbCurrent}>
+                {getNavIcon(pathname)}
+                <span>{getRouteTitle(pathname)}</span>
+              </span>
+            </div>
+
             <span className={styles.topbarSubtitle}>
-              <Calendar size={14} aria-hidden="true" />
-              <span>{todayLabel} · Ca trực tiêu chuẩn GMT+7</span>
+              <Calendar size={13} aria-hidden="true" />
+              <span>{todayLabel} · GMT+7</span>
             </span>
           </div>
 
-          {/* Right actions: NotificationSlot + Role + Session */}
+          {/* Right actions: Notification + Interactive Profile Menu */}
           <div className={`${styles.topbarRight} session-summary`}>
             {session.status === "authenticated" && (
               <>
@@ -288,7 +351,7 @@ export function AppShell({ children, NotificationSlot }: AppShellProps) {
                 ) : (
                   <Link
                     href="/notifications"
-                    title="Thông báo"
+                    title="Trung tâm thông báo"
                     className={styles.notificationLink}
                     aria-label={
                       unreadCount !== null && unreadCount > 0
@@ -318,23 +381,122 @@ export function AppShell({ children, NotificationSlot }: AppShellProps) {
                     ) : null}
                   </Link>
                 )}
-                <Badge variant="info" size="sm">
-                  {clinicRoleLabel(role)}
-                </Badge>
+
+                <span className={styles.topbarDivider} aria-hidden="true" />
+
+                <div ref={profileMenuRef} className={styles.profileMenuContainer}>
+                  <button
+                    type="button"
+                    className={`${styles.profileTriggerButton} ${
+                      profileMenuOpen ? styles.profileTriggerButtonActive : ""
+                    }`}
+                    onClick={() => setProfileMenuOpen((prev) => !prev)}
+                    aria-expanded={profileMenuOpen}
+                    aria-haspopup="menu"
+                    title="Mở menu hồ sơ cá nhân & tài khoản"
+                  >
+                    <span className={styles.profileTriggerAvatar} aria-hidden="true">
+                      {initials}
+                      <span
+                        className={`session-dot session-dot-${session.status} ${styles.profileStatusDot}`}
+                      />
+                    </span>
+                    <span className={styles.profileTriggerInfo}>
+                      <span className={styles.profileTriggerName}>{displayName}</span>
+                      <span className={styles.profileTriggerRole}>{clinicRoleLabel(role)}</span>
+                    </span>
+                    <ChevronDown
+                      size={15}
+                      aria-hidden="true"
+                      className={`${styles.profileChevron} ${
+                        profileMenuOpen ? styles.profileChevronOpen : ""
+                      }`}
+                    />
+                  </button>
+
+                  {profileMenuOpen && (
+                    <div
+                      className={styles.profileDropdown}
+                      role="menu"
+                      aria-label="Menu tài khoản người dùng"
+                    >
+                      <div className={styles.profileDropdownHeader}>
+                        <div className={styles.profileDropdownAvatar} aria-hidden="true">
+                          {initials}
+                        </div>
+                        <div className={styles.profileDropdownMeta}>
+                          <div className={styles.profileDropdownName}>{displayName}</div>
+                          {session.identity?.email && (
+                            <div className={styles.profileDropdownEmail}>
+                              {session.identity.email}
+                            </div>
+                          )}
+                          <div className={styles.profileDropdownVerified}>
+                            <ShieldCheck size={13} aria-hidden="true" />
+                            <span>Phiên làm việc bảo mật</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className={styles.profileDropdownList}>
+                        <Link
+                          href="/profile"
+                          role="menuitem"
+                          className={styles.profileDropdownItem}
+                          onClick={() => setProfileMenuOpen(false)}
+                        >
+                          <UserCircle size={16} aria-hidden="true" />
+                          <div className={styles.profileDropdownItemText}>
+                            <span>Hồ sơ cá nhân &amp; Bảo mật</span>
+                            <small>Cập nhật họ tên, SĐT và phiên đăng nhập</small>
+                          </div>
+                        </Link>
+
+                        <Link
+                          href="/appointments"
+                          role="menuitem"
+                          className={styles.profileDropdownItem}
+                          onClick={() => setProfileMenuOpen(false)}
+                        >
+                          <Calendar size={16} aria-hidden="true" />
+                          <div className={styles.profileDropdownItemText}>
+                            <span>Lịch hẹn &amp; Hàng đợi khám</span>
+                            <small>Xem danh sách ca khám trong ngày</small>
+                          </div>
+                        </Link>
+                      </div>
+
+                      <div className={styles.profileDropdownFooter}>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className={styles.profileDropdownLogout}
+                          onClick={() => {
+                            setProfileMenuOpen(false);
+                            setConfirmSignOutOpen(true);
+                          }}
+                        >
+                          <LogOut size={15} aria-hidden="true" />
+                          <span>Đăng xuất khỏi hệ thống</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
               </>
             )}
 
-            <span
-              className={`session-dot session-dot-${session.status}`}
-              aria-hidden="true"
-            />
-            <Link href="/profile" className={styles.sessionStatusText} title={displayName}>
-              {session.status === "authenticated"
-                ? displayName
-                : session.status === "loading"
-                ? "Đang tải…"
-                : "Chưa đăng nhập"}
-            </Link>
+            {session.status !== "authenticated" && (
+              <>
+                <span
+                  className={`session-dot session-dot-${session.status}`}
+                  aria-hidden="true"
+                />
+                <span className={styles.sessionStatusText}>
+                  {session.status === "loading" ? "Đang tải…" : "Chưa đăng nhập"}
+                </span>
+              </>
+            )}
 
             {session.status === "unauthenticated" ? (
               <Link href="/auth" className={styles.loginLink}>
