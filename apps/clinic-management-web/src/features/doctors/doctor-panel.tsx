@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Calendar, Clock, Stethoscope, Users } from "lucide-react";
 import { ErrorState, Skeleton, SkeletonPage } from "../../components/states";
 import { Button, ConfirmModal } from "../../components/ui";
 import { createBrowserApiClient } from "../../lib/api/client";
@@ -290,9 +291,9 @@ export function DoctorPanel() {
   }
 
   const tabs = [
-    { id: "schedule", label: "Lịch làm việc" },
-    { id: "doctors", label: "Danh sách bác sĩ" },
-    { id: "specialties", label: "Chuyên khoa" },
+    { id: "schedule", label: "Lịch làm việc", icon: <Calendar size={15} aria-hidden="true" /> },
+    { id: "doctors", label: "Danh sách bác sĩ", icon: <Users size={15} aria-hidden="true" /> },
+    { id: "specialties", label: "Chuyên khoa", icon: <Stethoscope size={15} aria-hidden="true" /> },
   ] as const;
   const navigation = <div className={styles.tabs} role="tablist" aria-label="Bác sĩ và lịch làm việc">
     {tabs.map((item, index) => <button key={item.id} id={`doctor-tab-${item.id}`} type="button" role="tab"
@@ -302,7 +303,7 @@ export function DoctorPanel() {
         if (next < 0) return;
         event.preventDefault(); setTab(tabs[next].id);
         document.getElementById(`doctor-tab-${tabs[next].id}`)?.focus();
-      }}>{item.label}</button>)}
+      }}>{item.icon}<span>{item.label}</span></button>)}
   </div>;
 
   if (session.status === "loading") {
@@ -397,7 +398,40 @@ export function DoctorPanel() {
       {/* Chi tiết bác sĩ và khung giờ khả dụng */}
       {tab === "schedule" && selectedId && (
         <section className={styles.card} aria-label="Chi tiết bác sĩ">
-          <h2>{selected?.displayName ?? "Chi tiết bác sĩ"}</h2>
+          <div className={styles.doctorDetailHeader}>
+            <div className={styles.doctorDetailIdentity}>
+              <div className={styles.doctorDetailAvatar} aria-hidden="true">
+                {(selected?.displayName ?? "BS")
+                  .replace(/^BS\.?\s*/i, "")
+                  .trim()
+                  .split(/\s+/)
+                  .slice(-2)
+                  .map((w) => w[0]?.toUpperCase() ?? "")
+                  .join("") || "BS"}
+              </div>
+              <div className={styles.doctorDetailTitleGroup}>
+                <div className={styles.doctorDetailNameRow}>
+                  <h2>{selected?.displayName ?? "Chi tiết bác sĩ"}</h2>
+                  {selected && (
+                    <span className={selected.isActive ? styles.statusActivePill : styles.statusInactivePill}>
+                      {selected.isActive && <span className={styles.statusDotGreen} aria-hidden="true" />}
+                      {selected.isActive ? "Đang hoạt động" : "Ngừng hoạt động"}
+                    </span>
+                  )}
+                </div>
+                {selected && (
+                  <p className={styles.specialtyPill}>
+                    <Stethoscope size={13} aria-hidden="true" />
+                    <span>
+                      {specialties.find((item) => item.id === selected.specialtyId)?.name ??
+                        "Chuyên khoa chưa xác định"}
+                    </span>
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+
           {detailError && <div role="alert" className={styles.error}><span>{detailError}</span><Button type="button" variant="secondary" onClick={() => setRevision((value) => value + 1)}>Thử lại hồ sơ bác sĩ</Button></div>}
           {detailLoading && !selected ? (
             <div style={{ display: "flex", flexDirection: "column", gap: 12 }} aria-busy="true">
@@ -411,46 +445,64 @@ export function DoctorPanel() {
           ) : (
             selected && (
               <>
-                <p>{selected.bio || "Chưa có giới thiệu chuyên môn."}</p>
-                <p className={styles.muted}>
-                  {specialties.find((item) => item.id === selected.specialtyId)?.name ??
-                    "Chuyên khoa chưa xác định"}
-                </p>
-                <label>
-                  Ngày khám (UTC+7)
-                  <input
-                    type="date"
-                    min={localToday()}
-                    value={date}
-                    onChange={(event) => setDate(event.target.value)}
-                  />
-                </label>
-                <h3>Khung giờ khả dụng</h3>
-                {slotLoading ? (
-                  <div className={styles.chips} aria-busy="true" aria-label="Đang nạp khung giờ khả dụng">
-                    <Skeleton height={28} width={130} borderRadius="var(--radius-full)" />
-                    <Skeleton height={28} width={130} borderRadius="var(--radius-full)" />
-                    <Skeleton height={28} width={130} borderRadius="var(--radius-full)" />
+                <div className={styles.doctorBioCallout}>
+                  <p>{selected.bio || "Chưa có giới thiệu chuyên môn."}</p>
+                </div>
+
+                <div className={styles.doctorSlotGrid}>
+                  <div className={styles.datePickerPanel}>
+                    <label>
+                      Ngày khám (UTC+7)
+                      <input
+                        type="date"
+                        min={localToday()}
+                        value={date}
+                        onChange={(event) => setDate(event.target.value)}
+                      />
+                    </label>
+                    <p className={styles.muted}>
+                      Giờ Việt Nam (UTC+7). Khung giờ được kiểm tra lại khi tạo lịch hẹn.
+                    </p>
                   </div>
-                ) : slotError ? (
-                  <div role="alert" className={styles.error} style={{ margin: "12px 0" }}>
-                    <span>{slotError}</span>
-                    <Button type="button" variant="secondary" size="sm" onClick={handleRetrySlots}>
-                      Thử lại khung giờ
-                    </Button>
+
+                  <div className={styles.slotsPanel}>
+                    <div className={styles.slotsPanelHeader}>
+                      <h3>
+                        <Clock size={16} aria-hidden="true" />
+                        <span>Khung giờ khả dụng</span>
+                      </h3>
+                      {!slotLoading && !slotError && (
+                        <span className={styles.slotCountBadge}>
+                          {slots.length} khung giờ trống
+                        </span>
+                      )}
+                    </div>
+                    {slotLoading ? (
+                      <div className={styles.chips} aria-busy="true" aria-label="Đang nạp khung giờ khả dụng">
+                        <Skeleton height={34} width={150} borderRadius="8px" />
+                        <Skeleton height={34} width={150} borderRadius="8px" />
+                        <Skeleton height={34} width={150} borderRadius="8px" />
+                      </div>
+                    ) : slotError ? (
+                      <div role="alert" className={styles.error} style={{ margin: "12px 0" }}>
+                        <span>{slotError}</span>
+                        <Button type="button" variant="secondary" size="sm" onClick={handleRetrySlots}>
+                          Thử lại khung giờ
+                        </Button>
+                      </div>
+                    ) : slots.length === 0 ? (
+                      <p className={styles.emptySlotNotice}>Không có khung giờ phù hợp trong ngày này.</p>
+                    ) : (
+                      <div className={styles.chips} aria-label="Khung giờ khả dụng (UTC+7)">
+                        {slots.map((slot) => (
+                          <span key={slot.startAt}>
+                            {displayTime(slot.startAt)} – {displayTime(slot.endAt)}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                ) : slots.length === 0 ? (
-                  <p>Không có khung giờ phù hợp trong ngày này.</p>
-                ) : (
-                  <div className={styles.chips} aria-label="Khung giờ khả dụng (UTC+7)">
-                    {slots.map((slot) => (
-                      <span key={slot.startAt}>
-                        {displayTime(slot.startAt)} – {displayTime(slot.endAt)}
-                      </span>
-                    ))}
-                  </div>
-                )}
-                <p className={styles.muted}>Giờ Việt Nam (UTC+7). Khung giờ được kiểm tra lại khi tạo lịch hẹn.</p>
+                </div>
               </>
             )
           )}

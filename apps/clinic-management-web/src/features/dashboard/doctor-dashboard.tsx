@@ -2,7 +2,15 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Clock } from "lucide-react";
+import {
+  ArrowRight,
+  Calendar,
+  CheckCircle2,
+  ChevronRight,
+  Clock,
+  Stethoscope,
+  UserCheck,
+} from "lucide-react";
 import { useSession } from "../../lib/session/session-context";
 import { createBrowserApiClient, type PaginatedData } from "../../lib/api/client";
 import { Button, Skeleton, Alert } from "../../components/ui";
@@ -182,6 +190,61 @@ export function DoctorDashboard() {
         </div>
       )}
 
+      {/* Dải 4 Thẻ Chỉ số Ca trực (KPI Summary Strip) */}
+      <div className={styles.kpiStrip} aria-label="Thống kê nhanh ca trực hôm nay">
+        <div className={`${styles.kpiCard} ${styles.kpiCardBlue}`}>
+          <div className={styles.kpiHeader}>
+            <span className={styles.kpiLabel}>Tổng lịch hẹn hôm nay</span>
+            <span className={`${styles.kpiIconBox} ${styles.kpiIconBlue}`} aria-hidden="true">
+              <Calendar size={18} />
+            </span>
+          </div>
+          <div className={styles.kpiValue}>
+            {loading && appointments.length === 0 ? <Skeleton height={30} width={44} /> : statusCounts.total}
+          </div>
+          <span className={styles.kpiSubtext}>Ca khám được phân công trong ngày</span>
+        </div>
+
+        <div className={`${styles.kpiCard} ${styles.kpiCardCyan}`}>
+          <div className={styles.kpiHeader}>
+            <span className={styles.kpiLabel}>Đang chờ vào khám</span>
+            <span className={`${styles.kpiIconBox} ${styles.kpiIconCyan}`} aria-hidden="true">
+              <UserCheck size={18} />
+            </span>
+          </div>
+          <div className={styles.kpiValue}>
+            {loading && appointments.length === 0 ? <Skeleton height={30} width={44} /> : statusCounts.checkedIn}
+          </div>
+          <span className={styles.kpiSubtext}>Bệnh nhân đã check-in tại quầy</span>
+        </div>
+
+        <div className={`${styles.kpiCard} ${styles.kpiCardIndigo}`}>
+          <div className={styles.kpiHeader}>
+            <span className={styles.kpiLabel}>Lịch hẹn sắp tới</span>
+            <span className={`${styles.kpiIconBox} ${styles.kpiIconIndigo}`} aria-hidden="true">
+              <Clock size={18} />
+            </span>
+          </div>
+          <div className={styles.kpiValue}>
+            {loading && appointments.length === 0 ? <Skeleton height={30} width={44} /> : statusCounts.confirmed}
+          </div>
+          <span className={styles.kpiSubtext}>Ca khám đã xác nhận khung giờ</span>
+        </div>
+
+        <div className={`${styles.kpiCard} ${styles.kpiCardGreen}`}>
+          <div className={styles.kpiHeader}>
+            <span className={styles.kpiLabel}>Đã hoàn tất khám</span>
+            <span className={`${styles.kpiIconBox} ${styles.kpiIconGreen}`} aria-hidden="true">
+              <CheckCircle2 size={18} />
+            </span>
+          </div>
+          <div className={styles.kpiValue}>
+            {loading && appointments.length === 0 ? <Skeleton height={30} width={44} /> : statusCounts.completed}
+          </div>
+          <span className={styles.kpiSubtext}>Đã lưu hồ sơ bệnh án hoàn chỉnh</span>
+        </div>
+      </div>
+
       {/* 2-column Layout: Primary Task (Lịch khám ưu tiên) vs Secondary Task (Thống kê tiến độ) */}
       <div className={styles.dashboardGrid}>
         {/* CỘT CHÍNH: Lịch khám hôm nay của bác sĩ */}
@@ -235,36 +298,52 @@ export function DoctorDashboard() {
                     </span>
                   </div>
 
-                  {checkedInList.map((item) => (
-                    <article
-                      key={item.id}
-                      className={`${styles.queueCard} ${styles.queueCardCheckedIn}`}
-                    >
-                      <div className={styles.queueCardInfo}>
-                        <div className={styles.queueCardHeader}>
-                          <span className={styles.queueTime}>
-                            {formatVietnamTime(item.scheduledStartAt)} – {formatVietnamTime(item.scheduledEndAt)}
-                          </span>
-                          <StatusBadge status={item.status} size="sm" />
+                  {checkedInList.map((item) => {
+                    const pDisplay = formatPatientDisplay(
+                      item.patientName || item.patientSummary?.fullName,
+                      item.patientId
+                    );
+                    const initials = pDisplay
+                      .split(/\s+/)
+                      .filter(Boolean)
+                      .slice(-2)
+                      .map((w) => w[0]?.toUpperCase() ?? "")
+                      .join("") || "BN";
+                    return (
+                      <article
+                        key={item.id}
+                        className={`${styles.queueCard} ${styles.queueCardCheckedIn}`}
+                      >
+                        <div className={styles.queueCardLeft}>
+                          <div className={`${styles.patientAvatarBadge} ${styles.patientAvatarCheckedIn}`} aria-hidden="true">
+                            {initials}
+                          </div>
+                          <div className={styles.queueCardInfo}>
+                            <div className={styles.queueCardHeader}>
+                              <span className={styles.queueTime}>
+                                {formatVietnamTime(item.scheduledStartAt)} – {formatVietnamTime(item.scheduledEndAt)}
+                              </span>
+                              <StatusBadge status={item.status} size="sm" />
+                            </div>
+                            <div className={styles.queuePatient}>{pDisplay}</div>
+                            <div className={styles.queueMeta}>
+                              <span>{item.specialtyName || item.specialtySummary?.name || "Khám lâm sàng"}</span>
+                              {item.reason ? <span>· Lý do: {item.reason}</span> : null}
+                            </div>
+                          </div>
                         </div>
-                        <div className={styles.queuePatient}>
-                          {formatPatientDisplay(item.patientName || item.patientSummary?.fullName, item.patientId)}
-                        </div>
-                        <div className={styles.queueMeta}>
-                          <span>{item.specialtyName || item.specialtySummary?.name || "Khám lâm sàng"}</span>
-                          {item.reason ? <span>· Lý do: {item.reason}</span> : null}
-                        </div>
-                      </div>
 
-                      <div className={styles.queueActions}>
-                        <Link href={`/medical-records?appointmentId=${encodeURIComponent(item.id)}`}>
-                          <Button variant="primary" size="sm">
-                            Khám bệnh
-                          </Button>
-                        </Link>
-                      </div>
-                    </article>
-                  ))}
+                        <div className={styles.queueActions}>
+                          <Link href={`/medical-records?appointmentId=${encodeURIComponent(item.id)}`}>
+                            <Button variant="primary" size="sm">
+                              <Stethoscope size={14} aria-hidden="true" />
+                              <span>Khám bệnh</span>
+                            </Button>
+                          </Link>
+                        </div>
+                      </article>
+                    );
+                  })}
                 </div>
               )}
 
@@ -286,50 +365,67 @@ export function DoctorDashboard() {
                     </span>
                   )}
 
-                  {upcomingList.map((item) => (
-                    <article
-                      key={item.id}
-                      className={`${styles.queueCard} ${
-                        item.status === "CONFIRMED"
-                          ? styles.queueCardConfirmed
-                          : item.status === "PENDING"
-                          ? styles.queueCardPending
-                          : ""
-                      }`}
-                    >
-                      <div className={styles.queueCardInfo}>
-                        <div className={styles.queueCardHeader}>
-                          <span className={styles.queueTime}>
-                            {formatVietnamTime(item.scheduledStartAt)} – {formatVietnamTime(item.scheduledEndAt)}
-                          </span>
-                          <StatusBadge status={item.status} size="sm" />
+                  {upcomingList.map((item) => {
+                    const pDisplay = formatPatientDisplay(
+                      item.patientName || item.patientSummary?.fullName,
+                      item.patientId
+                    );
+                    const initials = pDisplay
+                      .split(/\s+/)
+                      .filter(Boolean)
+                      .slice(-2)
+                      .map((w) => w[0]?.toUpperCase() ?? "")
+                      .join("") || "BN";
+                    return (
+                      <article
+                        key={item.id}
+                        className={`${styles.queueCard} ${
+                          item.status === "CONFIRMED"
+                            ? styles.queueCardConfirmed
+                            : item.status === "PENDING"
+                            ? styles.queueCardPending
+                            : ""
+                        }`}
+                      >
+                        <div className={styles.queueCardLeft}>
+                          <div className={styles.patientAvatarBadge} aria-hidden="true">
+                            {initials}
+                          </div>
+                          <div className={styles.queueCardInfo}>
+                            <div className={styles.queueCardHeader}>
+                              <span className={styles.queueTime}>
+                                {formatVietnamTime(item.scheduledStartAt)} – {formatVietnamTime(item.scheduledEndAt)}
+                              </span>
+                              <StatusBadge status={item.status} size="sm" />
+                            </div>
+                            <div className={styles.queuePatient}>{pDisplay}</div>
+                            <div className={styles.queueMeta}>
+                              <span>{item.specialtyName || item.specialtySummary?.name || "Khám lâm sàng"}</span>
+                              {item.reason ? <span>· Lý do: {item.reason}</span> : null}
+                            </div>
+                          </div>
                         </div>
-                        <div className={styles.queuePatient}>
-                          {formatPatientDisplay(item.patientName || item.patientSummary?.fullName, item.patientId)}
-                        </div>
-                        <div className={styles.queueMeta}>
-                          <span>{item.specialtyName || item.specialtySummary?.name || "Khám lâm sàng"}</span>
-                          {item.reason ? <span>· Lý do: {item.reason}</span> : null}
-                        </div>
-                      </div>
 
-                      <div className={styles.queueActions}>
-                        {item.status === "COMPLETED" ? (
-                          <Link href={`/medical-records?appointmentId=${encodeURIComponent(item.id)}`}>
-                            <Button variant="secondary" size="sm">
-                              Xem bệnh án
-                            </Button>
-                          </Link>
-                        ) : (
-                          <Link href={`/appointments?id=${encodeURIComponent(item.id)}`}>
-                            <Button variant="ghost" size="sm">
-                              Chi tiết
-                            </Button>
-                          </Link>
-                        )}
-                      </div>
-                    </article>
-                  ))}
+                        <div className={styles.queueActions}>
+                          {item.status === "COMPLETED" ? (
+                            <Link href={`/medical-records?appointmentId=${encodeURIComponent(item.id)}`}>
+                              <Button variant="secondary" size="sm">
+                                <span>Xem bệnh án</span>
+                                <ChevronRight size={14} aria-hidden="true" />
+                              </Button>
+                            </Link>
+                          ) : (
+                            <Link href={`/appointments?id=${encodeURIComponent(item.id)}`}>
+                              <Button variant="secondary" size="sm">
+                                <span>Chi tiết</span>
+                                <ChevronRight size={14} aria-hidden="true" />
+                              </Button>
+                            </Link>
+                          )}
+                        </div>
+                      </article>
+                    );
+                  })}
                 </div>
               )}
             </div>

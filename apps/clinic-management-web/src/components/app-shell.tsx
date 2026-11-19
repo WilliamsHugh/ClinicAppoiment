@@ -187,41 +187,69 @@ export function AppShell({ children, NotificationSlot }: AppShellProps) {
           className={`${styles.navigation} navigation`}
           aria-label="Điều hướng ứng dụng"
         >
-          {visibleRoutes(session).map((route) => {
-            const isActive = pathname === route.href;
-            return (
-              <Link
-                key={route.href}
-                href={route.href}
-                aria-current={isActive ? "page" : undefined}
-                onClick={() => setMobileMenuOpen(false)}
-                className={`${styles.navItem} ${isActive ? styles.navItemActive : ""}`}
-              >
-                {getNavIcon(route.href)}
-                <span>{route.label}</span>
-              </Link>
-            );
-          })}
+          <div className={styles.navSectionLabel}>Nghiệp vụ phòng khám</div>
+          {visibleRoutes(session)
+            .filter((r) => !["/users", "/health", "/profile"].includes(r.href))
+            .map((route) => {
+              const isActive = pathname === route.href;
+              return (
+                <Link
+                  key={route.href}
+                  href={route.href}
+                  aria-current={isActive ? "page" : undefined}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={`${styles.navItem} ${isActive ? styles.navItemActive : ""}`}
+                >
+                  {getNavIcon(route.href)}
+                  <span>{route.label}</span>
+                </Link>
+              );
+            })}
+
+          <div className={`${styles.navSectionLabel} ${styles.navSectionLabelSpaced}`}>
+            Cá nhân &amp; Hệ thống
+          </div>
+          {visibleRoutes(session)
+            .filter((r) => ["/users", "/health", "/profile"].includes(r.href))
+            .map((route) => {
+              const isActive = pathname === route.href;
+              return (
+                <Link
+                  key={route.href}
+                  href={route.href}
+                  aria-current={isActive ? "page" : undefined}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={`${styles.navItem} ${isActive ? styles.navItemActive : ""}`}
+                >
+                  {getNavIcon(route.href)}
+                  <span>{route.label}</span>
+                </Link>
+              );
+            })}
         </nav>
 
         {/* Sidebar Footer User Box */}
         {session.status === "authenticated" ? (
           <div className={styles.sidebarFooter}>
-            <div className={styles.userAvatar} aria-hidden="true">
-              {initials}
-            </div>
-            <div className={styles.userInfo}>
-              <div className={styles.userName}>{displayName}</div>
+            <div className={styles.sidebarUserRow}>
+              <div className={styles.userAvatar} aria-hidden="true">
+                {initials}
+                <span className={styles.userOnlineDot} />
+              </div>
+              <div className={styles.userInfo}>
+                <div className={styles.userName}>{displayName}</div>
+                <div className={styles.userRoleSub}>{clinicRoleLabel(role)} · Đang trực</div>
+              </div>
             </div>
             <button
               type="button"
               onClick={() => setConfirmSignOutOpen(true)}
               className={`${styles.logoutButton} logout-button`}
               aria-label="Đăng xuất"
-              title="Đăng xuất"
+              title="Đăng xuất khỏi hệ thống"
             >
-              <LogOut size={14} aria-hidden="true" />
-              <span>Thoát</span>
+              <LogOut size={15} aria-hidden="true" />
+              <span>Đăng xuất</span>
             </button>
           </div>
         ) : null}
@@ -244,7 +272,8 @@ export function AppShell({ children, NotificationSlot }: AppShellProps) {
               <Menu size={18} aria-hidden="true" />
             </button>
             <span className={styles.topbarSubtitle}>
-              {todayLabel} · Múi giờ GMT+7
+              <Calendar size={14} aria-hidden="true" />
+              <span>{todayLabel} · Ca trực tiêu chuẩn GMT+7</span>
             </span>
           </div>
 
