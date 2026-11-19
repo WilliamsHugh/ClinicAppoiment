@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ApiClientError } from "../api/client";
 import { isClinicManagementRole, unauthenticatedSession, type Session, type SessionIdentity, type SessionStatus } from "./session";
 
@@ -255,9 +255,11 @@ function RealSessionProvider({ children }: { children: ReactNode }) {
             headers: {
               "Content-Type": "application/json",
               Authorization: `Bearer ${next.accessToken}`,
-              ...(sessionId ? { "x-session-id": sessionId } : {}),
             },
-            body: JSON.stringify({ purpose: "STAFF_ADMIN_LOGIN" }),
+            body: JSON.stringify({
+              purpose: "STAFF_ADMIN_LOGIN",
+              ...(sessionId ? { sessionId } : {}),
+            }),
           });
           const chPayload = await chRes.json();
           if (chRes.ok && chPayload.success && chPayload.data?.challengeId) {
@@ -361,10 +363,10 @@ function RealSessionProvider({ children }: { children: ReactNode }) {
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${data.accessToken}`,
-        ...(data.sessionId ? { "x-session-id": data.sessionId } : {}),
       },
       body: JSON.stringify({
         purpose: "UNLOCK_SESSION",
+        ...(data.sessionId ? { sessionId: data.sessionId } : {}),
       }),
     });
     const chPayload = await chRes.json();
@@ -400,6 +402,7 @@ function RealSessionProvider({ children }: { children: ReactNode }) {
     if (!data || status !== "authenticated") return;
     const now = Date.now();
     if (now - lastActivityTime.current < 60_000) return; // Throttled to 1/min
+    lastActivityTime.current = now;
 
     try {
       const res = await fetch(`${baseUrl}/api/v1/auth/session/activity`, {
@@ -407,7 +410,6 @@ function RealSessionProvider({ children }: { children: ReactNode }) {
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${data.accessToken}`,
-          ...(data.sessionId ? { "x-session-id": data.sessionId } : {}),
         },
         body: JSON.stringify({ ...(data.sessionId ? { sessionId: data.sessionId } : {}) }),
       });
@@ -421,9 +423,6 @@ function RealSessionProvider({ children }: { children: ReactNode }) {
       if (res.status === 401) {
         clearLocalSession();
         return;
-      }
-      if (res.ok) {
-        lastActivityTime.current = now;
       }
     } catch {
       // Activity ping failure is non-fatal
@@ -469,7 +468,7 @@ function RealSessionProvider({ children }: { children: ReactNode }) {
     [saveSession]
   );
 
-  const handleSignOut = async () => {
+  const handleSignOut = useCallback(async () => {
     const data = current.current;
     clearLocalSession();
     if (data) {
@@ -478,22 +477,53 @@ function RealSessionProvider({ children }: { children: ReactNode }) {
       } catch { /* Local logout is intentional even when the server is unavailable. */ }
     }
     window.location.href = "/";
-  };
+  }, [baseUrl, clearLocalSession]);
 
-  const sessionValue: Session = {
-    status,
-    identity: storedSession?.identity ?? null,
-    sessionId: storedSession?.sessionId,
-    recovery: recoveryMessage ? { message: recoveryMessage, pending: refreshPending, retry: async () => { await refreshSession(); } } : undefined,
-    getAccessToken,
-    signIn: handleSignIn,
-    verifyMfa: handleVerifyMfa,
-    unlockSession: handleUnlockSession,
-    recordActivity: handleRecordActivity,
-    updateIdentity: handleUpdateIdentity,
-    signOut: handleSignOut,
-    handleUnauthorized: async () => { clearLocalSession(); },
-  };
+  const handleUnauthorized = useCallback(async () => {
+    clearLocalSession();
+  }, [clearLocalSession]);
+
+  const recovery = useMemo(
+    () =>
+      recoveryMessage
+        ? {
+            message: recoveryMessage,
+            pending: refreshPending,
+            retry: async () => {
+              await refreshSession();
+            },
+          }
+        : undefined,
+    [recoveryMessage, refreshPending, refreshSession]
+  );
+
+  const sessionValue = useMemo<Session>(
+    () => ({
+      status,
+      identity: storedSession?.identity ?? null,
+      sessionId: storedSession?.sessionId,
+      recovery,
+      getAccessToken,
+      signIn: handleSignIn,
+      verifyMfa: handleVerifyMfa,
+      unlockSession: handleUnlockSession,
+      recordActivity: handleRecordActivity,
+      updateIdentity: handleUpdateIdentity,
+      signOut: handleSignOut,
+      handleUnauthorized,
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      status,
+      storedSession,
+      recovery,
+      getAccessToken,
+      handleRecordActivity,
+      handleUpdateIdentity,
+      handleSignOut,
+      handleUnauthorized,
+    ]
+  );
   return <SessionContext.Provider value={sessionValue}>{children}</SessionContext.Provider>;
 }
 
