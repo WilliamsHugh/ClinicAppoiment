@@ -9,6 +9,8 @@ export interface AppointmentOption {
   scheduledStartAt: string;
   status: string;
   reason?: string;
+  patientName?: string;
+  patientSummary?: { id: string; fullName?: string | null } | null;
 }
 
 export interface AppointmentSelectorProps {
@@ -20,13 +22,11 @@ export interface AppointmentSelectorProps {
   error?: string | null;
 }
 
-function formatShortPatientName(patientId: string, fullName?: string): string {
+function formatShortPatientName(_patientId: string, fullName?: string | null): string {
   if (fullName && fullName.trim()) {
     return fullName.trim();
   }
-  const cleanId = patientId.replace(/-/g, "");
-  const suffix = cleanId.length >= 4 ? cleanId.slice(-4) : cleanId;
-  return `Bệnh nhân #${suffix}`;
+  return "Bệnh nhân ca khám";
 }
 
 export function AppointmentSelector({
@@ -61,7 +61,7 @@ export function AppointmentSelector({
         {visibleAppointments.map((appt) => {
           const displayName = formatShortPatientName(
             appt.patientId,
-            patientNames[appt.patientId]
+            patientNames[appt.patientId] || appt.patientName || appt.patientSummary?.fullName
           );
           const formattedDate = formatVietnamDateTime(appt.scheduledStartAt);
           const statusText = appt.status === "CHECKED_IN" ? "Đã tiếp nhận" : appt.status;

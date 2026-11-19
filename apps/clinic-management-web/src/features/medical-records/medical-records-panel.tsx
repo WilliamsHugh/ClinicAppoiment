@@ -81,8 +81,8 @@ function formFrom(record: MedicalRecordItem): RecordForm {
   };
 }
 
-function patientName(patientId: string, name?: string): string {
-  return name?.trim() || `Bệnh nhân #${patientId.replace(/-/g, "").slice(-4)}`;
+function patientName(_patientId: string, name?: string | null): string {
+  return name?.trim() || "Bệnh nhân ca khám";
 }
 
 function apiError(caught: unknown, message: string): ApiClientError {
@@ -156,7 +156,7 @@ function MedicalRecordsPanelWorkspace({ session }: { session: Session }) {
     setFetchError(null);
     try {
       const result = await client.get<Page<AppointmentOption>>("/api/v1/appointments", {
-        query: { status: "CHECKED_IN", page, limit: pageSize },
+        query: { status: "CHECKED_IN", page, limit: pageSize, include: "names" },
       });
       const items = result.data.items || [];
       setAppointments((previous) => page === 1 ? items : [...previous, ...items.filter((item) => !previous.some((a) => a.id === item.id))]);
@@ -531,6 +531,17 @@ function MedicalRecordsPanelWorkspace({ session }: { session: Session }) {
   const displayedAppointments = selectedAppointment && !appointments.some((a) => a.id === selectedAppointment.id)
     ? [selectedAppointment, ...appointments] : appointments;
   const selectedPatientId = record?.patientId || selectedAppointment?.patientId;
+  const knownPatientNames = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const appt of displayedAppointments) {
+      const resolved = appt.patientName?.trim() || appt.patientSummary?.fullName?.trim();
+      if (resolved) map[appt.patientId] = resolved;
+    }
+    if (selectedPatientId && patientProfile?.fullName?.trim()) {
+      map[selectedPatientId] = patientProfile.fullName.trim();
+    }
+    return map;
+  }, [displayedAppointments, selectedPatientId, patientProfile?.fullName]);
 
   return (
     <section className="page-stack">
@@ -544,7 +555,7 @@ function MedicalRecordsPanelWorkspace({ session }: { session: Session }) {
             {sessionLoading || (loading && !appointments.length) ? (
               <div className={styles.fieldGroup} aria-busy="true" aria-label="Đang tải ca khám"><span className={styles.fieldLabel}>Lịch hẹn đã tiếp nhận</span><Skeleton height={44} width="100%" /></div>
             ) : (
-              <AppointmentSelector appointments={displayedAppointments} selectedAppointmentId={selectedAppointmentId} disabled={submitting || loading} patientNames={patientProfile?.fullName && selectedPatientId ? { [selectedPatientId]: patientProfile.fullName } : {}} onSelect={(appointmentId) => changeSelection({ appointmentId })} />
+              <AppointmentSelector appointments={displayedAppointments} selectedAppointmentId={selectedAppointmentId} disabled={submitting || loading} patientNames={knownPatientNames} onSelect={(appointmentId) => changeSelection({ appointmentId })} />
             )}
             {fetchError && <ErrorState message={fetchError.message} requestId={fetchError.requestId} onRetry={() => void loadAppointments(hasMoreAppointments ? appointmentPage + 1 : 1)} />}
             {hasMoreAppointments && <Button variant="secondary" loading={loading} disabled={submitting} onClick={() => void loadAppointments(appointmentPage + 1)}>Tải thêm ca đã tiếp nhận</Button>}
@@ -563,7 +574,7 @@ function MedicalRecordsPanelWorkspace({ session }: { session: Session }) {
               ) : records.map((item) => (
                 <article key={item.id} className={styles.recordCard} aria-current={record?.id === item.id ? "true" : undefined}>
                   <div className={styles.recordHeader}>
-                    <h3 className={styles.recordDiagnosis}>{patientName(item.patientId, item.patientId === selectedPatientId ? patientProfile?.fullName : undefined)}</h3>
+                    <h3 className={styles.recordDiagnosis}>{patientName(item.patientId, knownPatientNames[item.patientId])}</h3>
                     <Badge variant={item.status === "FINAL" ? "success" : "warning"}>{item.status === "FINAL" ? "Đã chốt (FINAL)" : "Bản nháp (DRAFT)"}</Badge>
                   </div>
                   <p className={styles.recordMeta}>{formatVietnamDateTime(item.createdAt)}</p>
@@ -592,7 +603,7 @@ function MedicalRecordsPanelWorkspace({ session }: { session: Session }) {
             <div className={styles.formGrid}>
               <div className={styles.recordHeader}><h3 className={styles.prescriptionTitle}>{finalized ? "Bệnh án đã chốt (FINAL) · Chỉ đọc" : record ? "Cập nhật kết quả khám (DRAFT)" : "Lập hồ sơ khám bệnh mới"}</h3><Badge variant={finalized ? "success" : "warning"}>{finalized ? "Đã chốt (FINAL)" : record ? "Bản nháp (DRAFT)" : "Chưa lưu hồ sơ"}</Badge></div>
               {selectedPatientId && <div className={styles.patientCard} aria-label="Thông tin bệnh nhân ca khám">
-                <div className={styles.patientCardHeader}><h3 className={styles.patientName}>{patientName(selectedPatientId, patientProfile?.fullName)}</h3>{selectedAppointment && <Badge variant={selectedAppointment.status === "CHECKED_IN" ? "info" : "neutral"}>{selectedAppointment.status === "CHECKED_IN" ? "Đã tiếp nhận (CHECKED_IN)" : selectedAppointment.status}</Badge>}</div>
+                <div className={styles.patientCardHeader}><h3 className={styles.patientName}>{patientName(selectedPatientId, knownPatientNames[selectedPatientId])}</h3>{selectedAppointment && <Badge variant={selectedAppointment.status === "CHECKED_IN" ? "info" : "neutral"}>{selectedAppointment.status === "CHECKED_IN" ? "Đã tiếp nhận (CHECKED_IN)" : selectedAppointment.status}</Badge>}</div>
                 {selectedAppointment && <p className={styles.fieldHelp}>Giờ hẹn khám: {formatVietnamDateTime(selectedAppointment.scheduledStartAt)}</p>}
                 {patientLoading && !patientProfile ? <div aria-busy="true" aria-label="Đang tải thông tin bệnh nhân"><Skeleton height={20} width="60%" /></div> : <div className={styles.patientGrid}>{patientProfile?.gender && <div className={styles.patientItem}><span className={styles.patientItemLabel}>Giới tính</span><span className={styles.patientItemValue}>{patientProfile.gender}</span></div>}{patientProfile?.phone && <div className={styles.patientItem}><span className={styles.patientItemLabel}>Số điện thoại</span><span className={styles.patientItemValue}>{patientProfile.phone}</span></div>}{patientProfile?.insuranceNumber && <div className={styles.patientItem}><span className={styles.patientItemLabel}>Số BHYT</span><span className={styles.patientItemValue}>{maskInsuranceNumber(patientProfile.insuranceNumber)}</span></div>}</div>}
                 {patientError && <p className={styles.fieldHelp}>Chưa tải được thông tin bệnh nhân. Đang hiển thị mã rút gọn.</p>}

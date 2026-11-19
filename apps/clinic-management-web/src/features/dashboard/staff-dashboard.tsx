@@ -29,6 +29,9 @@ export interface AppointmentItem {
   patientName?: string;
   doctorName?: string;
   specialtyName?: string;
+  patientSummary?: { id: string; fullName?: string | null } | null;
+  doctorSummary?: { id: string; displayName?: string | null } | null;
+  specialtySummary?: { id: string; name?: string | null } | null;
 }
 
 interface DayVolume {
@@ -286,10 +289,16 @@ export function StaffDashboard() {
                       <StatusBadge status={item.status} size="sm" />
                     </div>
                     <div className={styles.queuePatient}>
-                      {formatPatientDisplay(item.patientName, item.patientId)}
+                      {formatPatientDisplay(item.patientName || item.patientSummary?.fullName, item.patientId)}
                     </div>
                     <div className={styles.queueMeta}>
-                      <span>Lý do: {item.reason || "Khám thông thường"}</span>
+                      <span>
+                        {item.doctorName || item.doctorSummary?.displayName || "Bác sĩ phụ trách"}
+                        {(item.specialtyName || item.specialtySummary?.name)
+                          ? ` · ${item.specialtyName || item.specialtySummary?.name}`
+                          : ""}
+                      </span>
+                      {item.reason ? <span>· Lý do: {item.reason}</span> : null}
                     </div>
                   </div>
 

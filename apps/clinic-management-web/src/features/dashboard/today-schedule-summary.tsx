@@ -31,16 +31,11 @@ export function formatVietnamTime(iso: string): string {
   }
 }
 
-export function formatPatientDisplay(patientName?: string | null, patientId?: string): string {
+export function formatPatientDisplay(patientName?: string | null, _patientId?: string): string {
   if (patientName && patientName.trim()) {
     return patientName.trim();
   }
-  if (patientId) {
-    const cleanId = patientId.replace(/-/g, "");
-    const last4 = cleanId.slice(-4).toUpperCase();
-    return `Bệnh nhân #${last4}`;
-  }
-  return "Bệnh nhân";
+  return "Bệnh nhân phòng khám";
 }
 
 export function TodayScheduleSummary({

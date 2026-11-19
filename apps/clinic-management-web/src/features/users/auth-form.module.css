@@ -13,8 +13,10 @@
   max-width: 440px;
   padding: 40px 48px;
   border: 1px solid var(--line);
+  border-top: 4px solid var(--brand);
   border-radius: var(--radius-lg);
   background: var(--surface);
+  box-shadow: var(--shadow-md);
 }
 
 .brandHeader {

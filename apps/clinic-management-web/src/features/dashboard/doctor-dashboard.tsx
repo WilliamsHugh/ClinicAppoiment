@@ -29,6 +29,9 @@ export interface AppointmentItem {
   patientName?: string;
   doctorName?: string;
   specialtyName?: string;
+  patientSummary?: { id: string; fullName?: string | null } | null;
+  doctorSummary?: { id: string; displayName?: string | null } | null;
+  specialtySummary?: { id: string; name?: string | null } | null;
 }
 
 export function DoctorDashboard() {
@@ -245,10 +248,11 @@ export function DoctorDashboard() {
                           <StatusBadge status={item.status} size="sm" />
                         </div>
                         <div className={styles.queuePatient}>
-                          {formatPatientDisplay(item.patientName, item.patientId)}
+                          {formatPatientDisplay(item.patientName || item.patientSummary?.fullName, item.patientId)}
                         </div>
                         <div className={styles.queueMeta}>
-                          <span>Lý do: {item.reason || "Khám định kỳ"}</span>
+                          <span>{item.specialtyName || item.specialtySummary?.name || "Khám lâm sàng"}</span>
+                          {item.reason ? <span>· Lý do: {item.reason}</span> : null}
                         </div>
                       </div>
 
@@ -301,10 +305,11 @@ export function DoctorDashboard() {
                           <StatusBadge status={item.status} size="sm" />
                         </div>
                         <div className={styles.queuePatient}>
-                          {formatPatientDisplay(item.patientName, item.patientId)}
+                          {formatPatientDisplay(item.patientName || item.patientSummary?.fullName, item.patientId)}
                         </div>
                         <div className={styles.queueMeta}>
-                          <span>Lý do: {item.reason || "Khám định kỳ"}</span>
+                          <span>{item.specialtyName || item.specialtySummary?.name || "Khám lâm sàng"}</span>
+                          {item.reason ? <span>· Lý do: {item.reason}</span> : null}
                         </div>
                       </div>
 

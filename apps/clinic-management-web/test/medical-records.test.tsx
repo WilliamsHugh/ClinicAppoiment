@@ -194,7 +194,7 @@ describe("Medical Records Feature Components (M3-WEB-011)", () => {
       expect(html).not.toContain("patient-uuid-1234-5678-abcd");
     });
 
-    it("formats short fallback 'Bệnh nhân #xxxx' instead of leaking raw UUID", () => {
+    it("formats clean fallback 'Bệnh nhân ca khám' instead of leaking raw UUID", () => {
       const html = renderToStaticMarkup(
         <AppointmentSelector
           appointments={mockAppointments}
@@ -203,7 +203,8 @@ describe("Medical Records Feature Components (M3-WEB-011)", () => {
           onSelect={vi.fn()}
         />
       );
-      expect(html).toContain("Bệnh nhân #abcd");
+      expect(html).toContain("Bệnh nhân ca khám");
+      expect(html).not.toContain("#abcd");
       expect(html).not.toContain("patient-uuid-1234-5678-abcd");
     });
 

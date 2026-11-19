@@ -167,9 +167,13 @@
 .logoutButton {
   min-height: 44px;
   min-width: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   background: transparent;
   border: none;
-  padding: 4px 6px;
+  padding: 4px 8px;
   cursor: pointer;
   color: var(--danger);
   border-radius: var(--radius-sm, 4px);

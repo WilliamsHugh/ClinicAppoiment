@@ -14,6 +14,10 @@ export interface Appointment {
   scheduledEndAt: string;
   status: AppointmentStatus;
   reason?: string | null;
+  patientName?: string;
+  doctorName?: string;
+  patientSummary?: { id: string; fullName?: string | null } | null;
+  doctorSummary?: { id: string; displayName?: string | null } | null;
 }
 export interface QueueAppointment extends Appointment {
   patientName: string;
@@ -117,10 +121,12 @@ export function appointmentApi(client: ApiClient, role: ClinicRole) {
         const patientKey = role === "DOCTOR" ? `${item.id}:${item.patientId}` : item.patientId;
         // Doctors must not request patient profiles for cancelled/no-show appointments.
         const patientAllowed = role !== "DOCTOR" || !["CANCELLED", "NO_SHOW"].includes(item.status);
-        const patientName = patientAllowed ? await name(patientNames, patientPending, patientKey,
-          `/api/v1/patients/${encodeURIComponent(item.patientId)}`, "fullName", role === "DOCTOR" ? item.id : undefined) : undefined;
-        const doctorName = await name(doctorNames, doctorPending, item.doctorId,
-          `/api/v1/doctors/${encodeURIComponent(item.doctorId)}`, "displayName");
+        const inlinePatientName = readableName(item.patientName) ?? readableName(item.patientSummary?.fullName);
+        const inlineDoctorName = readableName(item.doctorName) ?? readableName(item.doctorSummary?.displayName);
+        const patientName = (patientAllowed ? await name(patientNames, patientPending, patientKey,
+          `/api/v1/patients/${encodeURIComponent(item.patientId)}`, "fullName", role === "DOCTOR" ? item.id : undefined) : undefined) ?? inlinePatientName;
+        const doctorName = (await name(doctorNames, doctorPending, item.doctorId,
+          `/api/v1/doctors/${encodeURIComponent(item.doctorId)}`, "displayName")) ?? inlineDoctorName;
         result[index] = { ...item, patientName: patientName ?? "Chưa có tên bệnh nhân",
           doctorName: doctorName ?? "Chưa có tên bác sĩ", identityUnavailable: !patientName || !doctorName };
       }

@@ -4,7 +4,19 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import React, { useRef, useState, type ReactNode } from "react";
-import { Menu, Bell, X } from "lucide-react";
+import {
+  Activity,
+  Bell,
+  Calendar,
+  FileText,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Stethoscope,
+  UserCircle,
+  Users,
+  X,
+} from "lucide-react";
 import { visibleRoutes } from "../lib/navigation/routes";
 import { formatVietnamDate } from "../lib/formatting/date-time";
 import { useSession } from "../lib/session/session-context";
@@ -35,6 +47,29 @@ function getInitials(name?: string, role?: string): string {
   if (role === "STAFF") return "NV";
   if (role === "ADMIN") return "AD";
   return "HH";
+}
+
+function getNavIcon(href: string): ReactNode {
+  switch (href) {
+    case "/dashboard":
+      return <LayoutDashboard size={17} aria-hidden="true" />;
+    case "/appointments":
+      return <Calendar size={17} aria-hidden="true" />;
+    case "/doctors":
+      return <Stethoscope size={17} aria-hidden="true" />;
+    case "/medical-records":
+      return <FileText size={17} aria-hidden="true" />;
+    case "/notifications":
+      return <Bell size={17} aria-hidden="true" />;
+    case "/users":
+      return <Users size={17} aria-hidden="true" />;
+    case "/health":
+      return <Activity size={17} aria-hidden="true" />;
+    case "/profile":
+      return <UserCircle size={17} aria-hidden="true" />;
+    default:
+      return null;
+  }
 }
 
 export function AppShell({ children, NotificationSlot }: AppShellProps) {
@@ -162,6 +197,7 @@ export function AppShell({ children, NotificationSlot }: AppShellProps) {
                 onClick={() => setMobileMenuOpen(false)}
                 className={`${styles.navItem} ${isActive ? styles.navItemActive : ""}`}
               >
+                {getNavIcon(route.href)}
                 <span>{route.label}</span>
               </Link>
             );
@@ -184,7 +220,8 @@ export function AppShell({ children, NotificationSlot }: AppShellProps) {
               aria-label="Đăng xuất"
               title="Đăng xuất"
             >
-              Thoát
+              <LogOut size={14} aria-hidden="true" />
+              <span>Thoát</span>
             </button>
           </div>
         ) : null}
