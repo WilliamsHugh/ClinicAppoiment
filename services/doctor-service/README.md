@@ -76,3 +76,23 @@ unchanged. Doctor and Appointment test records remain in their separate database
 Stop Appointment Service separately to verify dependent schedule/time-off writes return
 `502`/`503` without changing persisted Doctor data, then restart it; the automated
 smoke command does not stop services or alter their network settings.
+
+## Backend modules (TV3 / M2-BOOKING-007)
+
+`src/index.ts` wires production storage and HTTP dependencies and starts the listener.
+`src/app.ts` composes middleware and routers without starting a server. Its existing
+`createDoctorApp(repository, users, appointments, internalToken)` signature is preserved.
+
+- `modules/specialties/routes.ts`: specialty reads and administration.
+- `modules/doctors/routes.ts`: doctor directory, account linking, profile updates.
+- `modules/schedules/routes.ts`: schedule and time-off operations; `policy.ts` protects booked intervals.
+- `modules/availability/routes.ts`: available slots; `day-window.ts` computes the local-day boundary.
+- `modules/internal/routes.ts`: authenticated slot verification, user lookup and batch lookup.
+- `middleware/guards.ts` and `middleware/errors.ts`: actor/caller checks and error translation.
+- `validation.ts` and `http.ts`: service-local request schemas and response helpers.
+- `swagger/spec.ts` and `swagger/index.ts`: OpenAPI document and HTTP registration.
+
+Router factories declare the repository methods and dependency capabilities they consume.
+The legacy `src/openapi.ts` reexports the document so source imports and
+`dist/openapi.js` consumers remain compatible. This refactor leaves persistence,
+request/response contracts and credential policies unchanged.
