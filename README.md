@@ -66,6 +66,11 @@ flutter doctor -v
 Để chạy Android, cần cài Android Studio và Android SDK, sau đó cấu hình bằng
 `flutter config --android-sdk <đường-dẫn-android-sdk>` nếu SDK không nằm ở vị trí mặc định.
 
+## Tổ chức mã backend
+
+Gateway và các service dùng Express/TypeScript. Quy tắc thêm/bỏ module, middleware,
+Swagger và dependency được mô tả trong [backend-module-structure.md](docs/backend-module-structure.md).
+
 ## Chạy Local
 
 ```bash
