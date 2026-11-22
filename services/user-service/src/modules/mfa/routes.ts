@@ -1,0 +1,165 @@
+import express from "express";
+import type { SessionService } from "../../session-service.js";
+import { formatSessionMetadata } from "../../session-service.js";
+import { success as ok, fail } from "../../http/responses.js";
+import { z } from "zod";
+import type { MfaService } from "../../mfa-service.js";
+import type { ResolveActor } from "../auth/resolve-actor.js";
+
+const challengeCreateSchema = z.object({
+  factorId: z.string().uuid().optional(),
+  purpose: z.enum([
+    "ENROLL_TOTP",
+    "OPEN_CLINICAL_RECORDS",
+    "FINALIZE_MEDICAL_RECORD",
+    "STAFF_ADMIN_LOGIN",
+    "UNLOCK_SESSION",
+    "AUTHORIZE_SENSITIVE_OPERATION",
+  ]),
+  context: z.record(z.string(), z.unknown()).optional(),
+}).strict();
+
+const challengeVerifySchema = z.object({
+  challengeId: z.string().uuid(),
+  code: z.string().regex(/^[0-9]{6}$/, "TOTP code must be 6 digits"),
+  sessionId: z.string().uuid().optional(),
+}).strict();
+
+export function createMfaRouter(resolveActor: ResolveActor,
+  sessions: Pick<SessionService, "listActiveSessions" | "activateMfaLogin" | "unlockSession" | "getSession"> | null,
+  mfas: Pick<MfaService, "listFactors" | "enrollTotp" | "createChallenge" | "verifyChallenge"> | null,
+) {
+  const router = express.Router();
+  // GET /api/v1/auth/mfa/factors
+  router.get("/mfa/factors", async (req, res) => {
+    const actor = await resolveActor(req);
+    if (!actor) return fail(res, 401, "AUTH_REQUIRED", "Valid authentication required");
+    if (!mfas) return fail(res, 503, "MFA_SERVICE_UNAVAILABLE", "MFA service is unavailable");
+
+    const items = await mfas.listFactors(actor.profile.id);
+    return res.json(ok({ items }));
+  });
+
+  // POST /api/v1/auth/mfa/totp/enroll & POST /api/v1/auth/mfa/enroll
+  const handleEnroll: express.RequestHandler = async (req, res) => {
+    const actor = await resolveActor(req);
+    if (!actor) return fail(res, 401, "AUTH_REQUIRED", "Valid authentication required");
+    if (!mfas) return fail(res, 503, "MFA_SERVICE_UNAVAILABLE", "MFA service is unavailable");
+
+    const enrolled = await mfas.enrollTotp(actor.profile.id, actor.profile.email);
+    return res.status(201).json(ok(enrolled));
+  };
+  router.post("/mfa/totp/enroll", handleEnroll);
+  router.post("/mfa/enroll", handleEnroll);
+
+  // POST /api/v1/auth/mfa/challenges & POST /api/v1/auth/mfa/challenge
+  const handleChallenge: express.RequestHandler = async (req, res) => {
+    const actor = await resolveActor(req);
+    if (!actor) return fail(res, 401, "AUTH_REQUIRED", "Valid authentication required");
+    if (!mfas) return fail(res, 503, "MFA_SERVICE_UNAVAILABLE", "MFA service is unavailable");
+
+    const parsed = challengeCreateSchema.safeParse(req.body);
+    if (!parsed.success) return fail(res, 400, "VALIDATION_ERROR", "Invalid request body", parsed.error.issues);
+
+    let sessionId: string | undefined;
+    if (sessions) {
+      const active = await sessions.listActiveSessions(actor.profile.id);
+      const gatewaySessionId = req.header("x-session-id");
+      sessionId = gatewaySessionId ? active.find((item) => item.sessionId === gatewaySessionId)?.sessionId : active[0]?.sessionId;
+      if (!sessionId) return fail(res, 401, "AUTH_SESSION_INVALID", "Active session required for MFA challenge");
+    }
+
+    let factorId = parsed.data.factorId;
+    if (!factorId) {
+      const factors = await mfas.listFactors(actor.profile.id);
+      const verified = factors.find(f => f.status === "verified") ?? factors[0];
+      if (!verified) return fail(res, 404, "MFA_FACTOR_NOT_FOUND", "MFA factor not found");
+      factorId = verified.factorId;
+    }
+
+    try {
+      const challenge = await mfas.createChallenge({
+        factorId,
+        userId: actor.profile.id,
+        sessionId,
+        purpose: parsed.data.purpose,
+        context: parsed.data.context,
+      });
+      return res.status(201).json(ok(challenge));
+    } catch (err) {
+      if (err instanceof Error && err.message === "MFA_FACTOR_NOT_FOUND") {
+        return fail(res, 404, "MFA_FACTOR_NOT_FOUND", "MFA factor not found");
+      }
+      if (err instanceof Error && err.message === "MFA_FACTOR_NOT_VERIFIED") {
+        return fail(res, 403, "MFA_FACTOR_NOT_VERIFIED", "Verified TOTP factor required");
+      }
+      return fail(res, 500, "MFA_CHALLENGE_FAILED", "Failed to create MFA challenge");
+    }
+  };
+  router.post("/mfa/challenges", handleChallenge);
+  router.post("/mfa/challenge", handleChallenge);
+
+  // POST /api/v1/auth/mfa/verify
+  router.post("/mfa/verify", async (req, res) => {
+    if (!mfas) return fail(res, 503, "MFA_SERVICE_UNAVAILABLE", "MFA service is unavailable");
+    const parsed = challengeVerifySchema.safeParse(req.body);
+    if (!parsed.success) return fail(res, 400, "VALIDATION_ERROR", "Invalid request body", parsed.error.issues);
+
+    const actor = await resolveActor(req);
+    if (!actor) return fail(res, 401, "AUTH_REQUIRED", "Valid authentication required");
+    const active = sessions ? await sessions.listActiveSessions(actor.profile.id) : [];
+    const gatewaySessionId = req.header("x-session-id");
+    const sessionId = gatewaySessionId ?? parsed.data.sessionId ?? active[0]?.sessionId;
+    if (!sessionId || !active.some((item) => item.sessionId === sessionId) ||
+      (gatewaySessionId && parsed.data.sessionId && gatewaySessionId !== parsed.data.sessionId)) {
+      return fail(res, 401, "AUTH_SESSION_INVALID", "Active session required for MFA verification");
+    }
+
+    const result = await mfas.verifyChallenge({
+      challengeId: parsed.data.challengeId,
+      code: parsed.data.code,
+      sessionId,
+    });
+
+    if (!result.success) {
+      if (result.error === "MFA_CODE_INVALID") return fail(res, 403, "MFA_CODE_INVALID", "Mã xác thực TOTP không chính xác");
+      if (result.error === "MFA_CHALLENGE_EXPIRED") return fail(res, 403, "MFA_CHALLENGE_EXPIRED", "Yêu cầu xác thực đã hết hạn");
+      if (result.error === "MFA_RATE_LIMITED") return fail(res, 429, "MFA_RATE_LIMITED", "Đã vượt quá số lần thử cho phép. Vui lòng thử lại sau.");
+      if (result.error === "MFA_CHALLENGE_NOT_FOUND") return fail(res, 404, "MFA_CHALLENGE_NOT_FOUND", "MFA challenge not found");
+      if (result.error === "MFA_SESSION_MISMATCH") return fail(res, 403, "MFA_SESSION_MISMATCH", "MFA challenge belongs to another session");
+      if (result.error === "MFA_CHALLENGE_USED") return fail(res, 409, "MFA_CHALLENGE_USED", "MFA challenge already verified");
+      return fail(res, 400, "MFA_VERIFY_FAILED", "MFA verification failed");
+    }
+
+    let sessionMeta: Record<string, unknown> | null = null;
+    if (sessions && sessionId) {
+      if (result.purpose === "STAFF_ADMIN_LOGIN") {
+        const updated = await sessions.activateMfaLogin(sessionId);
+        if (updated) sessionMeta = formatSessionMetadata(updated);
+      } else if (result.purpose === "UNLOCK_SESSION") {
+        const updated = await sessions.unlockSession(sessionId);
+        if (updated) sessionMeta = formatSessionMetadata(updated);
+      } else {
+        const current = await sessions.getSession(sessionId);
+        if (current) sessionMeta = formatSessionMetadata(current);
+      }
+    }
+
+    return res.json(ok({
+      purpose: result.purpose,
+      verifiedAt: new Date().toISOString(),
+      ...(sessionMeta ? { session: sessionMeta } : {}),
+      ...(result.proofId ? {
+        authorization: {
+          proofId: result.proofId,
+          proof_token: result.proofId,
+          purpose: result.purpose,
+          expiresAt: result.expiresAt,
+          context: result.context,
+        },
+      } : {}),
+    }));
+  });
+
+  return router;
+}
