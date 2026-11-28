@@ -332,9 +332,12 @@ describe("MFA Challenges & Proofs", () => {
       c.lastAttemptAt = new Date().toISOString();
       return c.attemptCount;
     },
-    async markChallengeVerified(id: string) {
-      const c = this.challenges.get(id);
-      if (!c || c.verifiedAt) return false;
+    async acceptMfaChallenge(challenge: { id: string; factorId: string }, counter: number) {
+      const c = this.challenges.get(challenge.id);
+      const factor = this.factors.get(challenge.factorId);
+      if (!c || c.verifiedAt || !factor || (factor.lastTotpCounter ?? -1) >= counter) return false;
+      factor.lastTotpCounter = counter;
+      factor.status = "verified";
       c.verifiedAt = new Date().toISOString();
       return true;
     },
@@ -557,16 +560,19 @@ describe("HTTP Endpoints (Auth, Sessions, MFA & Internal Verifications)", () => 
     updatedAt: "2026-11-15T10:00:00.000Z",
   };
 
+  const providerId = "dddddddd-dddd-4ddd-addd-dddddddddddd";
+  const token = `fixture.${Buffer.from(JSON.stringify({ session_id: providerId })).toString("base64url")}.fixture`;
   const mockProvider: AuthProvider = {
     signIn: vi.fn(),
     signUp: vi.fn(),
     refresh: vi.fn(),
     signOut: vi.fn(),
-    verify: vi.fn(async (t) => (t === "valid-token" ? testProfile.supabaseAuthUserId : null)),
+    verify: vi.fn(async (t) => (t === token ? testProfile.supabaseAuthUserId : null)),
   };
 
   const mockRepo = {
     findUserByAuthId: vi.fn(async (id: string) => (id === testProfile.supabaseAuthUserId ? testProfile : null)),
+    findSessionByProviderId: vi.fn(async (userId, id) => userId === testProfile.id && id === providerId ? testSession : null),
     findSessionById: vi.fn(async (id: string) => (id === testSession.id ? testSession : null)),
     listActiveSessions: vi.fn(async () => [testSession]),
     touchSessionActivity: vi.fn(async () => ({ ...testSession, lastActiveAt: new Date().toISOString() })),
@@ -594,7 +600,8 @@ describe("HTTP Endpoints (Auth, Sessions, MFA & Internal Verifications)", () => 
   it("GET /internal/v1/auth/verify returns complete session DTO for Gateway", async () => {
     const res = await request(app)
       .get("/internal/v1/auth/verify")
-      .set("Authorization", "Bearer valid-token");
+      .set("Authorization", `Bearer ${token}`)
+      .set("x-session-id", testSession.id);
 
     expect(res.status).toBe(200);
     expect(res.body.data).toMatchObject({
@@ -611,7 +618,8 @@ describe("HTTP Endpoints (Auth, Sessions, MFA & Internal Verifications)", () => 
   it("POST /api/v1/auth/session/activity updates lastActiveAt and returns session metadata", async () => {
     const res = await request(app)
       .post("/api/v1/auth/session/activity")
-      .set("Authorization", "Bearer valid-token");
+      .set("Authorization", `Bearer ${token}`)
+      .set("x-session-id", testSession.id);
 
     expect(res.status).toBe(200);
     expect(res.body.data.sessionId).toBe(testSession.id);
@@ -622,7 +630,8 @@ describe("HTTP Endpoints (Auth, Sessions, MFA & Internal Verifications)", () => 
   it("DELETE /api/v1/auth/sessions/:sessionId revokes session", async () => {
     const res = await request(app)
       .delete(`/api/v1/auth/sessions/${testSession.id}`)
-      .set("Authorization", "Bearer valid-token");
+      .set("Authorization", `Bearer ${token}`)
+      .set("x-session-id", testSession.id);
 
     expect(res.status).toBe(200);
     expect(res.body.data).toEqual({ sessionId: testSession.id, revoked: true });
@@ -648,10 +657,10 @@ describe("HTTP Endpoints (Auth, Sessions, MFA & Internal Verifications)", () => 
     expect(res.body.data.items[0].fullName).toBe("Patient Test");
   });
 
-  it("POST /api/v1/auth/session/activity targets specific session via x-session-id or body", async () => {
+  it("POST /api/v1/auth/session/activity targets specific session only via the verified x-session-id", async () => {
     const res = await request(app)
       .post("/api/v1/auth/session/activity")
-      .set("Authorization", "Bearer valid-token")
+      .set("Authorization", `Bearer ${token}`)
       .set("x-session-id", testSession.id);
 
     expect(res.status).toBe(200);
@@ -659,10 +668,9 @@ describe("HTTP Endpoints (Auth, Sessions, MFA & Internal Verifications)", () => 
 
     const resBody = await request(app)
       .post("/api/v1/auth/session/activity")
-      .set("Authorization", "Bearer valid-token")
+      .set("Authorization", `Bearer ${token}`)
       .send({ sessionId: testSession.id });
 
-    expect(resBody.status).toBe(200);
-    expect(resBody.body.data.sessionId).toBe(testSession.id);
+    expect(resBody.status).toBe(401);
   });
 });

@@ -107,14 +107,15 @@ describe("User Service application composition", () => {
     const scope = vi.mocked(dependencies.patientScope.patientIdForDoctorAppointment);
     scope.mockResolvedValueOnce(null).mockRejectedValueOnce(new PatientScopeUnavailableError());
     const get = () => request(app).get(`/api/v1/patients?appointmentId=${appointmentId}`)
-      .set("X-User-Id", user.id).set("X-Role", "DOCTOR").set("X-Request-Id", "scope-check");
+      .set("X-User-Id", user.id).set("X-Role", "DOCTOR").set("X-Request-Id", "scope-check")
+      .set("X-Clinical-Grant", "60000000-0000-4000-8000-000000000001").set("X-Session-Id", "70000000-0000-4000-8000-000000000001");
     const denied = await get();
     expect(denied.status).toBe(403);
     expect(denied.body.error.code).toBe("PATIENT_SCOPE_DENIED");
     const unavailable = await get();
     expect(unavailable.status).toBe(503);
     expect(unavailable.body.error.code).toBe("PATIENT_SCOPE_UNAVAILABLE");
-    expect(scope).toHaveBeenCalledWith(user.id, appointmentId, "scope-check");
+    expect(scope).toHaveBeenCalledWith(user.id, appointmentId, "scope-check", { id: "60000000-0000-4000-8000-000000000001", sessionId: "70000000-0000-4000-8000-000000000001" });
     expect(repository.findPatients).not.toHaveBeenCalled();
   });
 

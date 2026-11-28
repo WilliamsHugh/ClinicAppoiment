@@ -7,6 +7,8 @@ export function proxyTo(
   timeoutMs: number,
   corsOrigins: string[],
   onSuccess?: (request: GatewayRequest) => void,
+  invalidateUser?: (userId: string) => void,
+  invalidateSession?: (sessionId: string) => void,
 ) {
   return createProxyMiddleware({
     target,
@@ -36,6 +38,16 @@ export function proxyTo(
         rawResponse.removeHeader("Access-Control-Expose-Headers");
         rawResponse.removeHeader("X-Powered-By");
         rawResponse.removeHeader("Server");
+        const invalidatedUser = proxyResponse.headers["x-clinic-invalidate-user"];
+        rawResponse.removeHeader("X-Clinic-Invalidate-User");
+        if (typeof invalidatedUser === "string" && /^[0-9a-f-]{36}$/i.test(invalidatedUser)) {
+          invalidateUser?.(invalidatedUser);
+        }
+        const invalidatedSession = proxyResponse.headers["x-clinic-invalidate-session"];
+        rawResponse.removeHeader("X-Clinic-Invalidate-Session");
+        if (typeof invalidatedSession === "string" && /^[0-9a-f-]{36}$/i.test(invalidatedSession)) {
+          invalidateSession?.(invalidatedSession);
+        }
         const origin = rawRequest.headers.origin;
         if (origin && corsOrigins.includes(origin)) {
           rawResponse.setHeader("Access-Control-Allow-Origin", origin);

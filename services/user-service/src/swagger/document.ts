@@ -4,6 +4,14 @@ const errorResponse = (description: string) => ({ description, content: {
 } });
 const uuidParameter = (name: string) => ({ name, in: "path", required: true,
   schema: { type: "string", format: "uuid" } });
+const doctorPatientScopeParameters = [
+  { name: "appointmentId", in: "query", required: false,
+    description: "Required for DOCTOR and must identify an assigned checked-in appointment",
+    schema: { type: "string", format: "uuid" } },
+  { name: "X-Clinical-Grant", in: "header", required: false,
+    description: "Required for DOCTOR and bound to the appointment and current session",
+    schema: { type: "string", format: "uuid" } },
+];
 const internalErrorResponses = {
   "400": { description: "Invalid UUID", content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } } },
   "401": { description: "Missing or invalid caller credential", content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } } },
@@ -82,14 +90,13 @@ export const swaggerDocument = {
       patch: { summary: "Cập nhật hồ sơ cá nhân của người dùng hiện tại" }
     },
     "/api/v1/patients": { get: {
-      summary: "Search patients; Doctor access requires an appointment scope check",
+      summary: "Tra cứu bệnh nhân trong phạm vi được cấp quyền",
+      parameters: doctorPatientScopeParameters,
       responses: { "503": errorResponse("Doctor or Appointment scope verification is unavailable") },
     } },
     "/api/v1/patients/{id}": {
       get: { summary: "Xem chi tiết hồ sơ bệnh nhân",
-        parameters: [uuidParameter("id"), { name: "appointmentId", in: "query", required: false,
-          description: "Required for DOCTOR; checks assignment through Doctor and Appointment services",
-          schema: { type: "string", format: "uuid" } }],
+        parameters: [uuidParameter("id"), ...doctorPatientScopeParameters],
         responses: { "503": errorResponse("Doctor or Appointment scope verification is unavailable") },
       },
       patch: { summary: "Cập nhật hồ sơ bệnh nhân (Bệnh nhân chính mình hoặc ADMIN)", parameters: [uuidParameter("id")] }
@@ -153,6 +160,8 @@ Object.assign(mutableDocument.components.schemas, {
       fullName: { type: "string", minLength: 2, maxLength: 120 } } },
   LoginRequest: { type: "object", required: ["email", "password"], additionalProperties: false,
     properties: { email: { type: "string", format: "email" }, password: { type: "string", minLength: 6, maxLength: 128 } } },
+  LogoutRequest: { type: "object", additionalProperties: false,
+    properties: { refreshToken: { type: "string", minLength: 1 }, scope: { type: "string", enum: ["current", "all"], default: "current" } } },
   RefreshRequest: { type: "object", required: ["refreshToken"], additionalProperties: false,
     properties: { refreshToken: { type: "string", minLength: 1 } } },
   UserProfileUpdate: { type: "object", additionalProperties: false,
@@ -174,19 +183,21 @@ Object.assign(mutableDocument.components.schemas, {
     emergencyContact: { type: "string", maxLength: 120, nullable: true },
     insuranceNumber: { type: "string", maxLength: 50, nullable: true },
   } },
-  ChallengeCreateRequest: { type: "object", required: ["factorId", "purpose"], additionalProperties: false,
+  ChallengeCreateRequest: { type: "object", required: ["purpose"], additionalProperties: false,
     properties: { factorId: { type: "string", format: "uuid" }, purpose: { type: "string", enum: [
       "ENROLL_TOTP", "OPEN_CLINICAL_RECORDS", "FINALIZE_MEDICAL_RECORD",
       "STAFF_ADMIN_LOGIN", "UNLOCK_SESSION", "AUTHORIZE_SENSITIVE_OPERATION"
     ] }, context: { type: "object" } } },
   ChallengeVerifyRequest: { type: "object", required: ["challengeId", "code"], additionalProperties: false,
-    properties: { challengeId: { type: "string", format: "uuid" }, code: { type: "string", pattern: "^[0-9]{6}$" }, sessionId: { type: "string", format: "uuid" } } },
+    properties: { challengeId: { type: "string", format: "uuid" }, code: { type: "string", pattern: "^[0-9]{6}$" }, sessionId: { type: "string", format: "uuid", deprecated: true } } },
   PasswordForgotRequest: { type: "object", required: ["email"], additionalProperties: false,
     properties: { email: { type: "string", format: "email" } } },
+  PasswordRecoveryExchangeRequest: { type: "object", required: ["tokenHash"], additionalProperties: false,
+    properties: { tokenHash: { type: "string", minLength: 1, maxLength: 512 } } },
   PasswordResetRequest: { type: "object", required: ["recoveryContextId", "newPassword"], additionalProperties: false,
-    properties: { recoveryContextId: { type: "string", format: "uuid" }, newPassword: { type: "string", minLength: 6, maxLength: 128 } } },
+    properties: { recoveryContextId: { type: "string", pattern: "^[A-Za-z0-9_-]{43}$" }, newPassword: { type: "string", minLength: 8, maxLength: 128 } } },
   PasswordChangeRequest: { type: "object", required: ["currentPassword", "newPassword"], additionalProperties: false,
-    properties: { currentPassword: { type: "string" }, newPassword: { type: "string", minLength: 6, maxLength: 128 } } },
+    properties: { currentPassword: { type: "string", minLength: 1, maxLength: 128 }, newPassword: { type: "string", minLength: 8, maxLength: 128 }, verificationProofId: { type: "string", format: "uuid" } } },
   InvalidationRequest: { type: "object", required: ["userId", "scope", "reason"], additionalProperties: false,
     properties: { userId: { type: "string", format: "uuid" }, sessionId: { type: "string", format: "uuid", nullable: true }, scope: { type: "string", enum: ["CURRENT", "ALL", "ACCOUNT"] }, reason: { type: "string" }, sessionVersion: { type: "integer" }, invalidatedAt: { type: "string", format: "date-time" } } },
   ProofVerifyRequest: { type: "object", required: ["proofId", "purpose", "actorUserId", "sessionId", "context"], additionalProperties: false,
@@ -212,13 +223,13 @@ const errorStatusesByOperation: Record<string, string[]> = {
   "GET /api/v1/auth/mfa/factors": ["401", "503"],
   "POST /api/v1/auth/mfa/totp/enroll": ["401", "503"],
   "POST /api/v1/auth/mfa/challenges": ["400", "401", "404", "503"],
-  "POST /api/v1/auth/mfa/verify": ["400", "403", "404", "429", "503"],
-  "POST /api/v1/auth/password/forgot": ["400"],
-  "POST /api/v1/auth/password/recovery/exchange": ["400"],
-  "POST /api/v1/auth/password/reset": ["400"],
-  "POST /api/v1/auth/password/change": ["400", "401"],
+  "POST /api/v1/auth/mfa/verify": ["400", "401", "403", "404", "409", "429", "503"],
+  "POST /api/v1/auth/password/forgot": ["400", "429", "503"],
+  "POST /api/v1/auth/password/recovery/exchange": ["400", "429", "503"],
+  "POST /api/v1/auth/password/reset": ["400", "429", "503"],
+  "POST /api/v1/auth/password/change": ["400", "401", "403", "429", "503"],
   "GET /api/v1/users": ["400", "401", "403"],
-  "GET /api/v1/users/{id}": ["401", "403", "404"],
+  "GET /api/v1/users/{id}": ["400", "401", "403", "404"],
   "PATCH /api/v1/users/{id}/status": ["400", "401", "403", "404"],
   "PATCH /api/v1/users/{id}/role": ["400", "401", "403", "404"],
   "GET /api/v1/users/me": ["401", "404"],
@@ -259,10 +270,11 @@ const requestBodySchemas: Record<string, string> = {
   "POST /api/v1/auth/register": "RegisterRequest",
   "POST /api/v1/auth/login": "LoginRequest",
   "POST /api/v1/auth/refresh": "RefreshRequest",
-  "POST /api/v1/auth/logout": "RefreshRequest",
+  "POST /api/v1/auth/logout": "LogoutRequest",
   "POST /api/v1/auth/mfa/challenges": "ChallengeCreateRequest",
   "POST /api/v1/auth/mfa/verify": "ChallengeVerifyRequest",
   "POST /api/v1/auth/password/forgot": "PasswordForgotRequest",
+  "POST /api/v1/auth/password/recovery/exchange": "PasswordRecoveryExchangeRequest",
   "POST /api/v1/auth/password/reset": "PasswordResetRequest",
   "POST /api/v1/auth/password/change": "PasswordChangeRequest",
   "POST /internal/v1/auth/invalidate": "InvalidationRequest",
@@ -277,7 +289,7 @@ const requestBodySchemas: Record<string, string> = {
 for (const [operationKey, schemaName] of Object.entries(requestBodySchemas)) {
   const [method, path] = operationKey.split(" ");
   const operation = mutableDocument.paths[path]?.[method.toLowerCase()] as Record<string, unknown> | undefined;
-  if (operation) operation.requestBody = { required: true, content: {
+  if (operation) operation.requestBody = { required: schemaName !== "LogoutRequest", content: {
     "application/json": { schema: { $ref: `#/components/schemas/${schemaName}` } },
   } };
 }

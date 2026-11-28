@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import type { MfaChallengeRecord, MfaFactorRecord, MfaProofRecord, UserRepository } from "./repository.js";
-import { buildOtpauthUrl, generateTotpSecret, verifyTotpCode } from "./totp.js";
+import { buildOtpauthUrl, generateTotpSecret, matchTotpCounter } from "./totp.js";
 import type { MfaPurpose } from "./types/internal-proof-verify.js";
 
 export const CHALLENGE_TTL_MS = 5 * 60 * 1000; // 5 minutes
@@ -14,6 +14,9 @@ export class MfaService {
     userId: string,
     userEmail: string,
   ): Promise<{ factorId: string; secret: string; qrCode: string }> {
+    if ((await this.repository.findMfaFactorsByUserId(userId)).some(factor => factor.status === "verified")) {
+      throw new Error("MFA_ENROLLMENT_NOT_ALLOWED");
+    }
     const secret = generateTotpSecret(20);
     const factor = await this.repository.createMfaFactor(userId, secret, "totp", "unverified");
     const qrCode = buildOtpauthUrl("Health&Human Clinic", userEmail, secret);
@@ -75,6 +78,8 @@ export class MfaService {
     challengeId: string;
     code: string;
     sessionId?: string;
+    userId?: string;
+    allowedPurposes?: readonly MfaPurpose[];
     now?: Date;
   }): Promise<{
     success: boolean;
@@ -95,10 +100,14 @@ export class MfaService {
     if (challenge.verifiedAt) {
       return { success: false, purpose: challenge.purpose as MfaPurpose, factorId: challenge.factorId, error: "MFA_CHALLENGE_USED" };
     }
-    if (challenge.sessionId && input.sessionId !== challenge.sessionId) {
+    if ((input.userId && input.userId !== challenge.userId) ||
+      (challenge.sessionId && input.sessionId !== challenge.sessionId)) {
       return { success: false, purpose: challenge.purpose as MfaPurpose, factorId: challenge.factorId, error: "MFA_SESSION_MISMATCH" };
     }
-    if (now.getTime() > expMs) {
+    if (input.allowedPurposes && !input.allowedPurposes.includes(challenge.purpose as MfaPurpose)) {
+      return { success: false, purpose: challenge.purpose as MfaPurpose, factorId: challenge.factorId, error: "MFA_PURPOSE_NOT_ALLOWED" };
+    }
+    if (now.getTime() >= expMs) {
       return { success: false, purpose: challenge.purpose as MfaPurpose, factorId: challenge.factorId, error: "MFA_CHALLENGE_EXPIRED" };
     }
 
@@ -121,19 +130,12 @@ export class MfaService {
       return { success: false, purpose: challenge.purpose as MfaPurpose, factorId: challenge.factorId, error: "MFA_FACTOR_NOT_FOUND" };
     }
 
-    const valid = verifyTotpCode(factor.secretEncrypted, input.code, 1, now.getTime());
-    if (!valid) {
+    const counter = matchTotpCounter(factor.secretEncrypted, input.code, 1, now.getTime());
+    if (counter === null) {
       return { success: false, purpose: challenge.purpose as MfaPurpose, factorId: challenge.factorId, error: "MFA_CODE_INVALID" };
     }
-
-    // Code is valid! Mark challenge verified
-    if (!await this.repository.markChallengeVerified(challenge.id)) {
+    if (!await this.repository.acceptMfaChallenge(challenge, counter)) {
       return { success: false, purpose: challenge.purpose as MfaPurpose, factorId: challenge.factorId, error: "MFA_CHALLENGE_USED" };
-    }
-
-    // If enrolling, verify factor status
-    if (challenge.purpose === "ENROLL_TOTP") {
-      await this.repository.updateMfaFactorStatus(factor.id, "verified");
     }
 
     // For purpose requiring proof, generate single-use proof

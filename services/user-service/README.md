@@ -41,6 +41,14 @@ services explicitly. `src/internal-auth.ts` reexports the caller guard, and
 integration contract harness. Public/internal paths, aliases, validation, guard
 policies, response envelopes, and existing error mappings are preserved.
 
+## API v2 release configuration
+
+- Run `npm run db:migrate:user` with the User Service database selected before starting the new User Service. Migration `005_session_and_mfa_binding` adds the provider session binding, the TOTP counter, and the password recovery context table. Sessions created before this migration require a fresh login. Existing verified TOTP enrollments still work.
+- Set `RECORD_USER_INTERNAL_API_TOKEN` to the same distinct secret in User and Medical Record. Set `MEDICAL_RECORD_SERVICE_URL` in User to the private Record address. A doctor opens the assigned, checked-in encounter and sends its grant as `X-Clinical-Grant` when reading the patient profile through Gateway.
+- Use the next six-digit TOTP after using one to enroll, open an encounter, or authorize a separate operation. A TOTP time step can succeed once per factor, even across different challenges.
+- For password recovery, set `PASSWORD_RECOVERY_REDIRECT_URL` to an HTTPS recovery page on the release client and allowlist it in Supabase Auth. Configure the recovery email to send the token hash to that page. The client exchanges the hash through Gateway and sends the returned context to `/api/v1/auth/password/reset`. Configure SMTP and store `PASSWORD_RECOVERY_CONTEXT_KEY` as a random 32-byte secret encoded as 64 hex characters. The recovery context expires after five minutes and can be taken once. New passwords in change/reset must contain 8–128 characters. Password changes by doctors, staff and admins require an `AUTHORIZE_SENSITIVE_OPERATION` proof with context `{ "operation": "CHANGE_PASSWORD", "targetUserId": "<actor-user-id>" }`.
+- Verify SMTP delivery and the recovery callback in staging, then confirm an old client session is rejected after reset. See [Supabase Auth password recovery](https://supabase.com/docs/guides/auth/passwords).
+
 ## Verification
 
 Run from the workspace root:
@@ -51,5 +59,4 @@ npm run build --workspace=@clinic/user-service
 npm test --workspace=@clinic/user-service
 ```
 
-Tests use synthetic fixtures and mocked persistence/provider dependencies. They do
-not establish live PostgreSQL, Supabase, or end-to-end integration acceptance.
+Most tests use synthetic fixtures. For the PostgreSQL security transaction suite, migrate a disposable database and run the User Service tests with `USER_TEST_DATABASE_URL` pointing to it and `USER_TEST_DATABASE_DISPOSABLE=1`. Test email delivery and Supabase Auth separately in staging.

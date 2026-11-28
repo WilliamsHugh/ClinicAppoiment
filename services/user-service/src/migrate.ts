@@ -36,6 +36,10 @@ const migrations = [
     version: "004_mfa_challenge_backoff",
     file: "../migrations/20261116_mfa_challenge_backoff.up.sql",
   },
+  {
+    version: "005_session_and_mfa_binding",
+    file: "../migrations/20261129_session_and_mfa_binding.up.sql",
+  },
 ];
 
 const client = await pool.connect();

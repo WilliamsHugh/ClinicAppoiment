@@ -76,7 +76,8 @@ describe("User Service authorization", () => {
     const response = await request(app)
       .get("/api/v1/patients?appointmentId=30000000-0000-4000-8000-000000000001")
       .set("X-User-Id", "50000000-0000-4000-8000-000000000001")
-      .set("X-Role", "DOCTOR");
+      .set("X-Role", "DOCTOR")
+      .set("X-Clinical-Grant", "60000000-0000-4000-8000-000000000001").set("X-Session-Id", "70000000-0000-4000-8000-000000000001");
 
     expect(response.status).toBe(503);
     expect(response.body.error.code).toBe("PATIENT_SCOPE_UNAVAILABLE");

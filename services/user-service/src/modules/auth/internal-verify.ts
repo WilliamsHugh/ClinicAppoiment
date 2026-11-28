@@ -1,12 +1,12 @@
 import type express from "express";
 import type { UserRepository } from "../../repository.js";
 import type { SessionService } from "../../session-service.js";
-import type { AuthProvider } from "./provider.js";
+import { providerSessionId, type AuthProvider } from "./provider.js";
 import { success as ok, fail } from "../../http/responses.js";
 
 export function createInternalVerifyHandler(
   provider: AuthProvider | null,
-  repository: Pick<UserRepository, "findUserByAuthId" | "listActiveSessions">,
+  repository: Pick<UserRepository, "findUserByAuthId" | "findSessionByProviderId">,
   sessions: Pick<SessionService, "buildVerifyResponse"> | null,
 ): express.RequestHandler {
   return async (req, res) => {
@@ -19,16 +19,14 @@ export function createInternalVerifyHandler(
       const profile = await repository.findUserByAuthId(authUserId);
       if (!profile) return fail(res, 404, "USER_PROFILE_NOT_FOUND", "No application profile is linked to this account");
 
-      if (sessions && typeof repository.listActiveSessions === "function") {
-        const activeSessions = await repository.listActiveSessions(profile.id);
-        const session = activeSessions[0];
-        if (session) {
-          const verifyData = sessions.buildVerifyResponse(profile, session);
-          return res.json(ok(verifyData));
-        }
+      const providerId = providerSessionId(accessToken);
+      const session = providerId && sessions
+        ? await repository.findSessionByProviderId(profile.id, providerId)
+        : null;
+      if (!session || !sessions || session.role !== profile.role) {
+        return fail(res, 401, "AUTH_TOKEN_INVALID", "Token is not bound to an application session");
       }
-
-      return res.json(ok({ id: profile.id, authUserId, role: profile.role, status: profile.status }));
+      return res.json(ok(sessions.buildVerifyResponse(profile, session)));
     } catch {
       return fail(res, 503, "AUTH_SERVICE_UNAVAILABLE", "Authentication service is unavailable");
     }

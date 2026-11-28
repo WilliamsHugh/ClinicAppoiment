@@ -1,3 +1,5 @@
+import type { MfaPurpose } from "../../types/internal-proof-verify.js";
+import type { SessionRecord } from "../../repository.js";
 import express from "express";
 import type { SessionService } from "../../session-service.js";
 import { formatSessionMetadata } from "../../session-service.js";
@@ -25,11 +27,28 @@ const challengeVerifySchema = z.object({
   sessionId: z.string().uuid().optional(),
 }).strict();
 
+function allowedPurposes(session: SessionRecord): readonly MfaPurpose[] {
+  if (session.role === "STAFF" || session.role === "ADMIN") {
+    if (session.status === "PENDING_MFA") return ["ENROLL_TOTP", "STAFF_ADMIN_LOGIN"];
+    if (session.status === "LOCKED") return ["UNLOCK_SESSION"];
+    if (session.status === "ACTIVE") return ["AUTHORIZE_SENSITIVE_OPERATION"];
+  }
+  if (session.role === "DOCTOR" && session.status === "ACTIVE") {
+    return ["ENROLL_TOTP", "OPEN_CLINICAL_RECORDS", "FINALIZE_MEDICAL_RECORD", "AUTHORIZE_SENSITIVE_OPERATION"];
+  }
+  return [];
+}
+
 export function createMfaRouter(resolveActor: ResolveActor,
-  sessions: Pick<SessionService, "listActiveSessions" | "activateMfaLogin" | "unlockSession" | "getSession"> | null,
+  sessions: Pick<SessionService, "activateMfaLogin" | "unlockSession" | "getSession"> | null,
   mfas: Pick<MfaService, "listFactors" | "enrollTotp" | "createChallenge" | "verifyChallenge"> | null,
 ) {
   const router = express.Router();
+  const currentSession = async (req: express.Request, userId: string) => {
+    const sessionId = req.header("x-session-id");
+    const session = sessionId ? await sessions?.getSession(sessionId) : null;
+    return session?.userId === userId ? session : null;
+  };
   // GET /api/v1/auth/mfa/factors
   router.get("/mfa/factors", async (req, res) => {
     const actor = await resolveActor(req);
@@ -46,8 +65,18 @@ export function createMfaRouter(resolveActor: ResolveActor,
     if (!actor) return fail(res, 401, "AUTH_REQUIRED", "Valid authentication required");
     if (!mfas) return fail(res, 503, "MFA_SERVICE_UNAVAILABLE", "MFA service is unavailable");
 
-    const enrolled = await mfas.enrollTotp(actor.profile.id, actor.profile.email);
-    return res.status(201).json(ok(enrolled));
+    const session = await currentSession(req, actor.profile.id);
+    if (!session || !allowedPurposes(session).includes("ENROLL_TOTP")) {
+      return fail(res, 403, "MFA_ENROLLMENT_NOT_ALLOWED", "TOTP enrollment is not allowed for this session");
+    }
+    try {
+      return res.status(201).json(ok(await mfas.enrollTotp(actor.profile.id, actor.profile.email)));
+    } catch (error) {
+      if (error instanceof Error && error.message === "MFA_ENROLLMENT_NOT_ALLOWED") {
+        return fail(res, 403, "MFA_ENROLLMENT_NOT_ALLOWED", "A verified factor already exists");
+      }
+      throw error;
+    }
   };
   router.post("/mfa/totp/enroll", handleEnroll);
   router.post("/mfa/enroll", handleEnroll);
@@ -61,13 +90,12 @@ export function createMfaRouter(resolveActor: ResolveActor,
     const parsed = challengeCreateSchema.safeParse(req.body);
     if (!parsed.success) return fail(res, 400, "VALIDATION_ERROR", "Invalid request body", parsed.error.issues);
 
-    let sessionId: string | undefined;
-    if (sessions) {
-      const active = await sessions.listActiveSessions(actor.profile.id);
-      const gatewaySessionId = req.header("x-session-id");
-      sessionId = gatewaySessionId ? active.find((item) => item.sessionId === gatewaySessionId)?.sessionId : active[0]?.sessionId;
-      if (!sessionId) return fail(res, 401, "AUTH_SESSION_INVALID", "Active session required for MFA challenge");
+    const session = await currentSession(req, actor.profile.id);
+    if (!session) return fail(res, 401, "AUTH_SESSION_INVALID", "A verified session is required");
+    if (!allowedPurposes(session).includes(parsed.data.purpose)) {
+      return fail(res, 403, "MFA_PURPOSE_NOT_ALLOWED", "Challenge purpose is not allowed for this session");
     }
+    const sessionId = session.id;
 
     let factorId = parsed.data.factorId;
     if (!factorId) {
@@ -107,21 +135,21 @@ export function createMfaRouter(resolveActor: ResolveActor,
 
     const actor = await resolveActor(req);
     if (!actor) return fail(res, 401, "AUTH_REQUIRED", "Valid authentication required");
-    const active = sessions ? await sessions.listActiveSessions(actor.profile.id) : [];
-    const gatewaySessionId = req.header("x-session-id");
-    const sessionId = gatewaySessionId ?? parsed.data.sessionId ?? active[0]?.sessionId;
-    if (!sessionId || !active.some((item) => item.sessionId === sessionId) ||
-      (gatewaySessionId && parsed.data.sessionId && gatewaySessionId !== parsed.data.sessionId)) {
-      return fail(res, 401, "AUTH_SESSION_INVALID", "Active session required for MFA verification");
+    const session = await currentSession(req, actor.profile.id);
+    if (!session || (parsed.data.sessionId && parsed.data.sessionId !== session.id)) {
+      return fail(res, 401, "AUTH_SESSION_INVALID", "A verified session is required");
     }
-
+    const sessionId = session.id;
     const result = await mfas.verifyChallenge({
       challengeId: parsed.data.challengeId,
       code: parsed.data.code,
       sessionId,
+      userId: actor.profile.id,
+      allowedPurposes: allowedPurposes(session),
     });
 
     if (!result.success) {
+      if (result.error === "MFA_PURPOSE_NOT_ALLOWED") return fail(res, 403, result.error, "Challenge purpose is not allowed for this session");
       if (result.error === "MFA_CODE_INVALID") return fail(res, 403, "MFA_CODE_INVALID", "Mã xác thực TOTP không chính xác");
       if (result.error === "MFA_CHALLENGE_EXPIRED") return fail(res, 403, "MFA_CHALLENGE_EXPIRED", "Yêu cầu xác thực đã hết hạn");
       if (result.error === "MFA_RATE_LIMITED") return fail(res, 429, "MFA_RATE_LIMITED", "Đã vượt quá số lần thử cho phép. Vui lòng thử lại sau.");

@@ -4,8 +4,6 @@ import type { UserRepository } from "../../repository.js";
 import { actor, requireRoles } from "../../middleware/guards.js";
 import { success, error } from "../../http/responses.js";
 import { publicUser } from "./presenter.js";
-import type { SessionService } from "../../session-service.js";
-import type { MfaService } from "../../mfa-service.js";
 
 const updateOwnUserSchema = z.object({
   fullName: z.string().trim().min(2).max(120).optional(),
@@ -18,12 +16,10 @@ const listUsersQuerySchema = z.object({
   role: z.enum(["PATIENT", "DOCTOR", "STAFF", "ADMIN"]).optional(),
   status: z.enum(["ACTIVE", "INACTIVE", "LOCKED"]).optional(),
   q: z.string().trim().optional(),
-});
+}).strict();
 
 export function createUsersRouter(
-  repository: Pick<UserRepository, "findUserById" | "findPatientByUserId" | "updateUser" | "findUsers">,
-  sessionService: Pick<SessionService, "revokeAllUserSessions">,
-  mfaService: Pick<MfaService, "verifyProof" | "consumeProof">,
+  repository: Pick<UserRepository, "findUserById" | "findPatientByUserId" | "updateUser" | "findUsers" | "updateUserWithMfaProof">,
 ) {
   const router = express.Router();
   router.get("/api/v1/auth/me", async (req, res) => {
@@ -66,111 +62,48 @@ export function createUsersRouter(
   });
 
   router.get("/api/v1/users/:id", requireRoles("ADMIN"), async (req, res) => {
-    const user = await repository.findUserById(String(req.params.id));
+    const target = z.string().uuid().safeParse(req.params.id);
+    if (!target.success) return res.status(400).json(error("VALIDATION_ERROR", "Invalid user ID"));
+    const user = await repository.findUserById(target.data);
     if (!user) return res.status(404).json(error("USER_NOT_FOUND", "User not found"));
     return res.json(success(publicUser(user)));
   });
 
-  router.patch("/api/v1/users/:id/status", requireRoles("ADMIN"), async (req, res) => {
-    const parsed = z.object({
-      status: z.enum(["ACTIVE", "INACTIVE", "LOCKED"]),
-      verificationProofId: z.string().min(1, "verificationProofId is required"),
-    }).strict().safeParse(req.body);
-    if (!parsed.success) return res.status(400).json(error("VALIDATION_ERROR", "Invalid request body", parsed.error.issues));
-
-    const who = actor(req)!;
-    const targetUserId = String(req.params.id);
-
-    const proofVerify = await mfaService.verifyProof({
-      proofId: parsed.data.verificationProofId,
-      purpose: "AUTHORIZE_SENSITIVE_OPERATION",
-      actorUserId: who.userId,
+  for (const field of ["status", "role"] as const) {
+    const valueSchema = field === "status"
+      ? z.enum(["ACTIVE", "INACTIVE", "LOCKED"])
+      : z.enum(["PATIENT", "DOCTOR", "STAFF", "ADMIN"]);
+    const schema = z.object({ [field]: valueSchema, verificationProofId: z.string().uuid() }).strict();
+    router.patch(`/api/v1/users/:id/${field}`, requireRoles("ADMIN"), async (req, res) => {
+      const body = schema.safeParse(req.body);
+      const target = z.string().uuid().safeParse(req.params.id);
+      if (!body.success || !target.success) return res.status(400).json(error("VALIDATION_ERROR", "Invalid user update"));
+      const sessionId = req.header("x-session-id");
+      if (!sessionId) return res.status(401).json(error("AUTH_SESSION_INVALID", "A verified session is required"));
+      const targetUserId = target.data;
+      const value = body.data[field];
+      const changes = field === "role"
+        ? { role: z.enum(["PATIENT", "DOCTOR", "STAFF", "ADMIN"]).parse(value) }
+        : { status: z.enum(["ACTIVE", "INACTIVE", "LOCKED"]).parse(value) };
+      const user = await repository.updateUserWithMfaProof({
+        targetId: targetUserId,
+        actorId: actor(req)!.userId,
+        sessionId,
+        proofId: String(body.data.verificationProofId),
+        context: {
+          operation: field === "role" ? "UPDATE_USER_ROLE" : "UPDATE_USER_STATUS",
+          targetUserId,
+          resource: targetUserId,
+          ...changes,
+        },
+        changes,
+      });
+      if (user === "INVALID_PROOF") return res.status(403).json(error("STEP_UP_MFA_REQUIRED", "An unused proof for this session and change is required"));
+      if (!user) return res.status(404).json(error("USER_NOT_FOUND", "User not found"));
+      res.setHeader("X-Clinic-Invalidate-User", user.id);
+      return res.json(success(publicUser(user)));
     });
-
-    if (!proofVerify.valid || !proofVerify.proof) {
-      return res.status(403).json(error("STEP_UP_MFA_REQUIRED", `MFA proof verification failed: ${proofVerify.reason ?? "invalid proof"}`));
-    }
-
-    const context = proofVerify.proof.context as Record<string, unknown> | undefined;
-    if (context) {
-      if (context.operation && context.operation !== "UPDATE_USER_STATUS") {
-        return res.status(403).json(error("STEP_UP_MFA_REQUIRED", "Proof context operation mismatch"));
-      }
-      if (context.targetUserId && context.targetUserId !== targetUserId) {
-        return res.status(403).json(error("STEP_UP_MFA_REQUIRED", "Proof context target user mismatch"));
-      }
-      if (context.resource && context.resource !== targetUserId) {
-        return res.status(403).json(error("STEP_UP_MFA_REQUIRED", "Proof context resource mismatch"));
-      }
-      if (context.status && context.status !== parsed.data.status) {
-        return res.status(403).json(error("STEP_UP_MFA_REQUIRED", "Proof context status mismatch"));
-      }
-    }
-
-    const consumed = await mfaService.consumeProof(proofVerify.proof.id, "user-service");
-    if (!consumed) {
-      return res.status(403).json(error("STEP_UP_MFA_REQUIRED", "MFA proof already consumed"));
-    }
-
-    const user = await repository.updateUser(targetUserId, { status: parsed.data.status });
-    if (!user) return res.status(404).json(error("USER_NOT_FOUND", "User not found"));
-
-    if (parsed.data.status === "LOCKED" || parsed.data.status === "INACTIVE") {
-      await sessionService.revokeAllUserSessions(user.id);
-    }
-
-    return res.json(success(publicUser(user)));
-  });
-
-  router.patch("/api/v1/users/:id/role", requireRoles("ADMIN"), async (req, res) => {
-    const parsed = z.object({
-      role: z.enum(["PATIENT", "DOCTOR", "STAFF", "ADMIN"]),
-      verificationProofId: z.string().min(1, "verificationProofId is required"),
-    }).strict().safeParse(req.body);
-    if (!parsed.success) return res.status(400).json(error("VALIDATION_ERROR", "Invalid request body", parsed.error.issues));
-
-    const who = actor(req)!;
-    const targetUserId = String(req.params.id);
-
-    const proofVerify = await mfaService.verifyProof({
-      proofId: parsed.data.verificationProofId,
-      purpose: "AUTHORIZE_SENSITIVE_OPERATION",
-      actorUserId: who.userId,
-    });
-
-    if (!proofVerify.valid || !proofVerify.proof) {
-      return res.status(403).json(error("STEP_UP_MFA_REQUIRED", `MFA proof verification failed: ${proofVerify.reason ?? "invalid proof"}`));
-    }
-
-    const context = proofVerify.proof.context as Record<string, unknown> | undefined;
-    if (context) {
-      if (context.operation && context.operation !== "UPDATE_USER_ROLE") {
-        return res.status(403).json(error("STEP_UP_MFA_REQUIRED", "Proof context operation mismatch"));
-      }
-      if (context.targetUserId && context.targetUserId !== targetUserId) {
-        return res.status(403).json(error("STEP_UP_MFA_REQUIRED", "Proof context target user mismatch"));
-      }
-      if (context.resource && context.resource !== targetUserId) {
-        return res.status(403).json(error("STEP_UP_MFA_REQUIRED", "Proof context resource mismatch"));
-      }
-      if (context.role && context.role !== parsed.data.role) {
-        return res.status(403).json(error("STEP_UP_MFA_REQUIRED", "Proof context role mismatch"));
-      }
-    }
-
-    const consumed = await mfaService.consumeProof(proofVerify.proof.id, "user-service");
-    if (!consumed) {
-      return res.status(403).json(error("STEP_UP_MFA_REQUIRED", "MFA proof already consumed"));
-    }
-
-    const user = await repository.updateUser(targetUserId, { role: parsed.data.role });
-    if (!user) return res.status(404).json(error("USER_NOT_FOUND", "User not found"));
-
-    // Invalidate all active sessions for the user so previous role grants cannot be reused
-    await sessionService.revokeAllUserSessions(user.id);
-
-    return res.json(success(publicUser(user)));
-  });
+  }
 
   return router;
 }

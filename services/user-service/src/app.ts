@@ -1,3 +1,4 @@
+import { createPasswordRouter } from "./modules/password/routes.js";
 import cors from "cors";
 import express from "express";
 import { createRequestLoggingMiddleware } from "@clinic/request-logging";
@@ -30,10 +31,11 @@ export interface AppDependencies {
   internalCredentials: InternalCredentials;
   patientScope: PatientScopeVerifier;
   checkDatabase: () => Promise<unknown>;
+  passwordRecovery?: { redirectTo?: string; contextKey?: string };
 }
 
 export function createApp({ repository, sessionService, mfaService, authProvider,
-  internalCredentials, patientScope, checkDatabase }: AppDependencies) {
+  internalCredentials, patientScope, checkDatabase, passwordRecovery }: AppDependencies) {
   const app = express();
   app.use(cors());
   app.use(express.json());
@@ -42,6 +44,7 @@ export function createApp({ repository, sessionService, mfaService, authProvider
 
   const resolveActor = createActorResolver(authProvider, repository);
   app.use("/api/v1/auth", createAuthenticationRouter(authProvider, repository, sessionService));
+  app.use("/api/v1/auth", createPasswordRouter(authProvider, repository, sessionService, mfaService, passwordRecovery));
   app.use("/api/v1/auth", createSessionsRouter(resolveActor, sessionService));
   app.use("/api/v1/auth", createMfaRouter(resolveActor, sessionService, mfaService));
   app.get("/internal/v1/auth/verify", requireInternalCaller(["gateway"], internalCredentials),
@@ -51,7 +54,7 @@ export function createApp({ repository, sessionService, mfaService, authProvider
   app.use(createInternalMfaRouter(mfaService, internalCredentials));
   app.use(createInternalPatientsRouter(repository, internalCredentials));
   app.use(createHealthRouter(checkDatabase));
-  app.use(createUsersRouter(repository, sessionService, mfaService));
+  app.use(createUsersRouter(repository));
   app.use(createPatientsRouter(repository, patientScope));
   app.use(publicRouteNotFound);
   app.use(serviceErrorHandler);

@@ -89,6 +89,7 @@ export class SessionService {
     refreshToken?: string,
     deviceInfo?: string,
     now = new Date(),
+    providerSessionId?: string,
   ): Promise<SessionRecord> {
     const refreshTokenHash = refreshToken ? hashToken(refreshToken) : null;
 
@@ -106,6 +107,7 @@ export class SessionService {
         mfaState: "NONE",
         sessionVersion: 1,
         refreshTokenHash,
+        providerSessionId,
         deviceInfo: deviceInfo ?? null,
       });
     }
@@ -124,6 +126,7 @@ export class SessionService {
         mfaState: "NONE",
         sessionVersion: 1,
         refreshTokenHash,
+        providerSessionId,
         deviceInfo: deviceInfo ?? null,
       });
     }
@@ -142,6 +145,7 @@ export class SessionService {
       mfaState: "PENDING",
       sessionVersion: 1,
       refreshTokenHash,
+      providerSessionId,
       deviceInfo: deviceInfo ?? null,
     });
   }
@@ -152,8 +156,7 @@ export class SessionService {
 
     const evaluated = evaluateSessionStatus(session, now);
     if (evaluated !== session.status) {
-      const updated = await this.repository.updateSession(session.id, { status: evaluated });
-      return updated ?? { ...session, status: evaluated };
+      return this.repository.updateSession(session.id, { status: evaluated }, session.status);
     }
     return session;
   }
@@ -165,8 +168,7 @@ export class SessionService {
 
     const evaluated = evaluateSessionStatus(session, now);
     if (evaluated !== session.status) {
-      const updated = await this.repository.updateSession(session.id, { status: evaluated });
-      return updated ?? { ...session, status: evaluated };
+      return this.repository.updateSession(session.id, { status: evaluated }, session.status);
     }
     return session;
   }
@@ -213,7 +215,7 @@ export class SessionService {
       if (session.absoluteExpiresAt) {
         const absMs = new Date(session.absoluteExpiresAt).getTime();
         if (now.getTime() >= absMs) {
-          await this.repository.updateSession(session.id, { status: "EXPIRED" });
+          await this.repository.updateSession(session.id, { status: "EXPIRED" }, session.status);
           return null;
         }
       }
@@ -229,7 +231,7 @@ export class SessionService {
     if (!session) return null;
 
     const evaluated = evaluateSessionStatus(session, now);
-    if (evaluated === "EXPIRED" || evaluated === "REVOKED") return null;
+    if (evaluated !== "PENDING_MFA") return null;
 
     const lockAt = new Date(now.getTime() + STAFF_ADMIN_IDLE_LOCK_SECONDS * 1000);
     return this.repository.updateSession(session.id, {
@@ -238,21 +240,14 @@ export class SessionService {
       lastActiveAt: now.toISOString(),
       lockAt: lockAt.toISOString(),
       sessionVersion: session.sessionVersion + 1,
-    });
+    }, session.status);
   }
 
   async unlockSession(sessionId: string, now = new Date()): Promise<SessionRecord | null> {
     const session = await this.getSession(sessionId, now);
     if (!session) return null;
 
-    // Cannot unlock if absolute timeout reached
-    if (session.absoluteExpiresAt) {
-      const absMs = new Date(session.absoluteExpiresAt).getTime();
-      if (now.getTime() >= absMs) {
-        await this.repository.updateSession(session.id, { status: "EXPIRED" });
-        return null;
-      }
-    }
+    if (session.status !== "LOCKED") return null;
 
     const lockAt = new Date(now.getTime() + STAFF_ADMIN_IDLE_LOCK_SECONDS * 1000);
     return this.repository.updateSession(session.id, {
@@ -260,7 +255,7 @@ export class SessionService {
       lastActiveAt: now.toISOString(),
       lockAt: lockAt.toISOString(),
       sessionVersion: session.sessionVersion + 1,
-    });
+    }, session.status);
   }
 
   async revokeSession(sessionId: string): Promise<SessionRecord | null> {

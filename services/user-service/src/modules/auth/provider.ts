@@ -5,6 +5,7 @@ export type AuthTokens = {
   accessToken: string;
   refreshToken: string;
   expiresIn: number;
+  providerSessionId?: string;
 };
 
 type SignUpResult = { authUserId: string; tokens: AuthTokens | null };
@@ -24,9 +25,24 @@ export type AuthProvider = {
   signIn(email: string, password: string): Promise<AuthTokens>;
   signUp(fullName: string, email: string, password: string): Promise<SignUpResult>;
   refresh(refreshToken: string): Promise<AuthTokens>;
-  signOut(accessToken: string, refreshToken: string): Promise<void>;
+  signOut(accessToken: string, refreshToken?: string, scope?: "local" | "global"): Promise<void>;
   verify(accessToken: string): Promise<string | null>;
+  requestPasswordRecovery?(email: string, redirectTo: string): Promise<void>;
+  exchangePasswordRecovery?(tokenHash: string): Promise<AuthTokens>;
+  updatePassword?(accessToken: string, password: string): Promise<void>;
 };
+
+// Read the session claim only from tokens issued by, or verified with, Supabase.
+export function providerSessionId(accessToken: string): string | undefined {
+  try {
+    const encoded = accessToken.split(".")[1];
+    const value: unknown = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8")).session_id;
+    return typeof value === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value)
+      ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 function toTokens(data: {
   session: { access_token: string; refresh_token: string; expires_in: number; user: { id: string } } | null;
@@ -37,6 +53,7 @@ function toTokens(data: {
     accessToken: data.session.access_token,
     refreshToken: data.session.refresh_token,
     expiresIn: data.session.expires_in,
+    providerSessionId: providerSessionId(data.session.access_token),
   };
 }
 
@@ -85,12 +102,32 @@ export function createSupabaseAuthProvider(url?: string, anonKey?: string, timeo
       if (!tokens) throw new AuthProviderError("AUTH_REFRESH_INVALID");
       return tokens;
     },
-    async signOut(accessToken, refreshToken) {
-      const auth = client().auth;
-      const { error: sessionError } = await auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
-      if (sessionError) throw new Error("AUTH_SESSION_INVALID");
-      const { error } = await auth.signOut({ scope: "global" });
-      if (error) throw new Error("AUTH_SIGN_OUT_FAILED");
+    async signOut(accessToken, _refreshToken, scope = "local") {
+      const { error } = await client().auth.admin.signOut(accessToken, scope);
+      if (error && error.status !== 404) throw providerError("AUTH_SIGN_OUT_FAILED", error);
+    },
+    async requestPasswordRecovery(email, redirectTo) {
+      const { error } = await client().auth.resetPasswordForEmail(email, { redirectTo });
+      if (error && error.code !== "user_not_found") throw providerError("AUTH_RECOVERY_REQUEST_FAILED", error);
+    },
+    async exchangePasswordRecovery(tokenHash) {
+      const { data, error } = await client().auth.verifyOtp({ token_hash: tokenHash, type: "recovery" });
+      const tokens = toTokens(data);
+      if (error) throw providerError("AUTH_RECOVERY_INVALID", error);
+      if (!tokens) throw new AuthProviderError("AUTH_RECOVERY_INVALID");
+      return tokens;
+    },
+    async updatePassword(accessToken, password) {
+      // GoTrue's user update needs the verified bearer token without a refresh.
+      const response = await timedFetch(new URL("/auth/v1/user", url), {
+        method: "PUT",
+        headers: { apikey: anonKey, Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ password }),
+      });
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({})) as { code?: string };
+        throw new AuthProviderError("AUTH_PASSWORD_UPDATE_FAILED", body.code, response.status);
+      }
     },
     async verify(accessToken) {
       const { data, error } = await client().auth.getUser(accessToken);

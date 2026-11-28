@@ -44,19 +44,21 @@ export function registerRoutingModule(app: Express, config: GatewayConfig, authe
             if (token) authenticate.invalidateToken(token);
             if (req.method === "DELETE" && revokedSessionMatch) {
               authenticate.invalidateBySession(decodeURIComponent(revokedSessionMatch[1]));
-            } else {
-              if (req.user?.id) authenticate.invalidateByUser(req.user.id);
-              if (req.user?.sessionId) authenticate.invalidateBySession(req.user.sessionId);
+            } else if (req.user?.sessionId) {
+              authenticate.invalidateBySession(req.user.sessionId);
             }
           }
         },
+        userId => authenticate.invalidateByUser(userId),
+        sessionId => authenticate.invalidateBySession(sessionId),
       )
   );
   for (const route of routeGroups) {
     app.use(
       route.prefix,
       authenticate,
-      proxyTo(config.serviceTargets[route.service], route.prefix, config.proxyTimeoutMs, config.corsOrigins)
+      proxyTo(config.serviceTargets[route.service], route.prefix, config.proxyTimeoutMs, config.corsOrigins,
+        undefined, route.service === "users" ? userId => authenticate.invalidateByUser(userId) : undefined)
     );
   }
 

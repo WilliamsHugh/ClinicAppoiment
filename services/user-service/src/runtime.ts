@@ -42,9 +42,14 @@ export function createRuntimeApp() {
     appointmentServiceUrl: process.env.APPOINTMENT_SERVICE_URL ?? "http://localhost:3003",
     doctorInternalToken: process.env.DOCTOR_USER_INTERNAL_API_TOKEN,
     appointmentInternalToken: process.env.APPOINTMENT_USER_INTERNAL_API_TOKEN,
+    medicalRecordServiceUrl: process.env.MEDICAL_RECORD_SERVICE_URL ?? "http://localhost:3004",
+    medicalRecordInternalToken: process.env.RECORD_USER_INTERNAL_API_TOKEN,
     reservedTokens: Object.values(internalCredentials).filter((token): token is string => Boolean(token)),
   });
 
   return createApp({ repository, sessionService, mfaService, authProvider, internalCredentials,
-    patientScope, checkDatabase: () => pool.query("SELECT 1") });
+    patientScope, passwordRecovery: {
+      redirectTo: process.env.PASSWORD_RECOVERY_REDIRECT_URL,
+      contextKey: process.env.PASSWORD_RECOVERY_CONTEXT_KEY,
+    }, checkDatabase: () => pool.query("SELECT 1") });
 }

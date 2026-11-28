@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
 import pg from "pg";
 import { generateTotpCode, getTotpCounter } from "../services/user-service/dist/totp.js";
 import { assertDatabaseIdentity, readM2E2EAccounts, readM2E2EConfig } from "./m2-e2e-config.mjs";
@@ -421,7 +422,8 @@ async function runLiveJourney() {
   const grantChallengeId = grantChallengeRes.data.data.challengeId;
 
   // 2. Verify MFA Challenge to obtain proofId
-  const grantCode = generateTotpCode(FIXTURES.doctor.totpSecret, getTotpCounter());
+  const grantCounter = getTotpCounter();
+  const grantCode = generateTotpCode(FIXTURES.doctor.totpSecret, grantCounter);
   const grantVerifyRes = await requestGateway("/api/v1/auth/mfa/verify", {
     method: "POST",
     headers: { Authorization: `Bearer ${doctorAuth.token}` },
@@ -574,6 +576,7 @@ async function runLiveJourney() {
   assert.equal(finalChallengeRes.status, 201, "Failed to create finalization challenge");
   const finalChallengeId = finalChallengeRes.data.data.challengeId;
 
+  if (getTotpCounter() === grantCounter) await wait((grantCounter + 1) * 30_000 - Date.now() + 200);
   const finalCode = generateTotpCode(FIXTURES.doctor.totpSecret, getTotpCounter());
   const finalVerifyRes = await requestGateway("/api/v1/auth/mfa/verify", {
     method: "POST",

@@ -72,19 +72,20 @@ export function getTotpCounter(timeMs = Date.now(), stepSeconds = 30): number {
   return Math.floor(timeMs / 1000 / stepSeconds);
 }
 
-export function verifyTotpCode(secret: string, inputCode: string, window = 1, timeMs = Date.now()): boolean {
+export function matchTotpCounter(secret: string, inputCode: string, window = 1, timeMs = Date.now()): number | null {
   const cleanCode = inputCode.trim();
-  if (!/^\d{6}$/.test(cleanCode)) return false;
+  if (!/^\d{6}$/.test(cleanCode)) return null;
 
   const currentCounter = getTotpCounter(timeMs);
-  for (let offset = -window; offset <= window; offset++) {
-    const expected = generateTotpCode(secret, currentCounter + offset);
-    if (timingSafeEqual(Buffer.from(expected), Buffer.from(cleanCode))) {
-      return true;
-    }
+  for (let counter = currentCounter + window; counter >= Math.max(0, currentCounter - window); counter -= 1) {
+    const expected = generateTotpCode(secret, counter);
+    if (timingSafeEqual(Buffer.from(expected), Buffer.from(cleanCode))) return counter;
   }
+  return null;
+}
 
-  return false;
+export function verifyTotpCode(secret: string, inputCode: string, window = 1, timeMs = Date.now()): boolean {
+  return matchTotpCounter(secret, inputCode, window, timeMs) !== null;
 }
 
 export function buildOtpauthUrl(issuer: string, accountName: string, secret: string): string {

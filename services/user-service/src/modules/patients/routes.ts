@@ -41,8 +41,13 @@ export function createPatientsRouter(
       if (!parsed.data.appointmentId) {
         return res.status(400).json(error("APPOINTMENT_SCOPE_REQUIRED", "appointmentId is required for doctor patient access"));
       }
+      const grantId = idSchema.safeParse(req.header("x-clinical-grant"));
+      const sessionId = idSchema.safeParse(req.header("x-session-id"));
+      if (!grantId.success || !sessionId.success) {
+        return res.status(403).json(error("CLINICAL_VERIFICATION_REQUIRED", "A clinical grant and verified session are required"));
+      }
       const patientId = await patientScope.patientIdForDoctorAppointment(who.userId, parsed.data.appointmentId,
-        req.header("X-Request-Id"));
+        req.header("X-Request-Id"), { id: grantId.data, sessionId: sessionId.data });
       if (!patientId) {
         return res.status(403).json(error("PATIENT_SCOPE_DENIED", "Patient is outside the doctor's appointment scope"));
       }
@@ -55,28 +60,37 @@ export function createPatientsRouter(
   });
 
   router.get("/api/v1/patients/:id", requireRoles("PATIENT", "DOCTOR", "STAFF", "ADMIN"), async (req, res) => {
-    const patient = await repository.findPatientById(String(req.params.id));
-    if (!patient) return res.status(404).json(error("PATIENT_NOT_FOUND", "Patient not found"));
+    const patientId = idSchema.safeParse(req.params.id);
+    if (!patientId.success) return res.status(400).json(error("VALIDATION_ERROR", "Invalid patient ID"));
     const who = actor(req)!;
-    if (who.role === "PATIENT" && patient.userId !== who.userId) {
-      return res.status(403).json(error("ACCESS_DENIED", "Access denied"));
-    }
     if (who.role === "DOCTOR") {
       const appointmentId = idSchema.safeParse(req.query.appointmentId);
       if (!appointmentId.success) {
         return res.status(400).json(error("APPOINTMENT_SCOPE_REQUIRED", "A valid appointmentId is required for doctor patient access"));
       }
+      const grantId = idSchema.safeParse(req.header("x-clinical-grant"));
+      const sessionId = idSchema.safeParse(req.header("x-session-id"));
+      if (!grantId.success || !sessionId.success) {
+        return res.status(403).json(error("CLINICAL_VERIFICATION_REQUIRED", "A clinical grant and verified session are required"));
+      }
       const scopedPatientId = await patientScope.patientIdForDoctorAppointment(who.userId, appointmentId.data,
-        req.header("X-Request-Id"));
-      if (scopedPatientId !== patient.id) {
+        req.header("X-Request-Id"), { id: grantId.data, sessionId: sessionId.data });
+      if (scopedPatientId !== patientId.data) {
         return res.status(403).json(error("PATIENT_SCOPE_DENIED", "Patient is outside the doctor's appointment scope"));
       }
+    }
+    const patient = await repository.findPatientById(patientId.data);
+    if (!patient) return res.status(404).json(error("PATIENT_NOT_FOUND", "Patient not found"));
+    if (who.role === "PATIENT" && patient.userId !== who.userId) {
+      return res.status(403).json(error("ACCESS_DENIED", "Access denied"));
     }
     return res.json(success(patient));
   });
 
   router.patch("/api/v1/patients/:id", requireRoles("PATIENT", "ADMIN"), async (req, res) => {
-    const patientId = String(req.params.id);
+    const id = idSchema.safeParse(req.params.id);
+    if (!id.success) return res.status(400).json(error("VALIDATION_ERROR", "Invalid patient ID"));
+    const patientId = id.data;
     const parsed = updatePatientSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json(error("VALIDATION_ERROR", "Invalid request body", parsed.error.issues));
     const existing = await repository.findPatientById(patientId);
