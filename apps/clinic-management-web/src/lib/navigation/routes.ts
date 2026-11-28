@@ -23,7 +23,14 @@ export function canAccessRoute(route: AppRoute, session: Session): boolean {
 }
 
 export function visibleRoutes(session: Session): readonly AppRoute[] {
-  return appRoutes.filter((route) => canAccessRoute(route, session));
+  const isDoctor = session.identity?.role === "DOCTOR";
+  return appRoutes
+    .filter((route) => canAccessRoute(route, session))
+    .map((route) =>
+      route.href === "/doctors" && isDoctor
+        ? { ...route, label: "Lịch làm việc" }
+        : route
+    );
 }
 
 export function routeForPath(pathname: string): AppRoute | undefined {

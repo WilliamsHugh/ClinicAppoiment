@@ -96,45 +96,65 @@
 .main {
   flex: 1;
   width: 100%;
+}
+
+.contentContainer {
+  width: 100%;
   max-width: 1160px;
-  padding: 0 24px 48px;
+  padding: 0 24px 56px;
   margin: 0 auto;
 }
 
-/* Hero Section */
-.hero {
+/* Full-Bleed Clinical Hero Banner */
+.heroBanner {
+  width: 100%;
+  background:
+    radial-gradient(circle at 82% 28%, rgba(37, 99, 235, 0.14) 0%, rgba(37, 99, 235, 0) 52%),
+    radial-gradient(circle at 14% 80%, rgba(14, 165, 233, 0.1) 0%, rgba(14, 165, 233, 0) 48%),
+    linear-gradient(135deg, #ffffff 0%, #f0f7ff 52%, #e0edff 100%);
+  border-bottom: 1px solid #cfe0fc;
+  overflow: hidden;
+  position: relative;
+}
+
+.heroInner {
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 52px 24px 0;
   display: grid;
-  grid-template-columns: 1.15fr 1fr;
-  align-items: center;
-  gap: 48px;
-  padding: 56px 0 48px;
+  grid-template-columns: 1.12fr 0.88fr;
+  align-items: end;
+  gap: 40px;
 }
 
 .heroContent {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
+  padding-bottom: 52px;
 }
 
 .heroEyebrow {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 12px;
+  padding: 6px 14px;
   border-radius: var(--radius-full);
-  background: var(--primary-light);
+  background: #ffffff;
+  border: 1px solid #bfdbfe;
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.08);
   color: var(--primary);
   font-size: 0.8125rem;
-  font-weight: 600;
-  margin-bottom: 16px;
+  font-weight: 700;
+  margin-bottom: 18px;
 }
 
-.hero h1 {
-  font-size: clamp(2rem, 3.6vw, 2.75rem);
-  line-height: 1.2;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  margin: 0 0 16px;
+.heroBanner h1 {
+  font-size: clamp(2.1rem, 3.8vw, 2.9rem);
+  line-height: 1.18;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  margin: 0 0 18px;
   color: var(--ink);
 }
 
@@ -143,9 +163,9 @@
 }
 
 .heroLead {
-  color: var(--muted);
-  font-size: 1rem;
-  line-height: 1.65;
+  color: #334155;
+  font-size: 1.025rem;
+  line-height: 1.68;
   max-width: 54ch;
   margin: 0 0 28px;
 }
@@ -155,42 +175,123 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
+  margin-bottom: 28px;
+}
+
+.heroTrustStrip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  padding-top: 18px;
+  border-top: 1px solid rgba(148, 163, 184, 0.28);
+  width: 100%;
+}
+
+.heroTrustItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #334155;
+}
+
+.heroTrustItem svg {
+  color: var(--primary);
+  flex-shrink: 0;
 }
 
 .heroVisual {
   display: flex;
   justify-content: center;
+  align-items: flex-end;
+  position: relative;
 }
 
-.illustrationFrame {
+.heroStage {
+  position: relative;
   width: 100%;
-  max-width: 520px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  padding: 24px 24px 16px;
-  box-shadow: var(--shadow-sm);
+  max-width: 540px;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  padding-top: 12px;
+}
+
+.heroAura {
+  position: absolute;
+  inset: 14% 6% 0 6%;
+  background: linear-gradient(180deg, rgba(37, 99, 235, 0.16) 0%, rgba(37, 99, 235, 0.28) 100%);
+  border-radius: 260px 260px 0 0;
+  border: 1px solid rgba(147, 197, 253, 0.65);
+  border-bottom: none;
+  box-shadow: inset 0 12px 32px rgba(255, 255, 255, 0.65);
+  z-index: 1;
+}
+
+.heroDoctorImage {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 510px;
+  height: auto;
+  display: block;
+  object-fit: contain;
+  object-position: bottom center;
+  filter: drop-shadow(0 14px 28px rgba(15, 23, 42, 0.14));
+}
+
+.heroFloatingBadgeLeft,
+.heroFloatingBadgeRight {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(8px);
+  border: 1px solid #bfdbfe;
+  border-radius: 12px;
+  box-shadow: 0 10px 24px -4px rgba(15, 23, 42, 0.14);
+}
+
+.heroFloatingBadgeLeft {
+  left: -8px;
+  bottom: 24px;
+}
+
+.heroFloatingBadgeRight {
+  right: -8px;
+  top: 26%;
+}
+
+.heroFloatingBadgeLeft svg,
+.heroFloatingBadgeRight svg {
+  color: var(--primary);
+  flex-shrink: 0;
+}
+
+.heroFloatingBadgeLeft div,
+.heroFloatingBadgeRight div {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 12px;
+  line-height: 1.25;
 }
 
-.illustration {
-  width: 100%;
-  height: auto;
-  border-radius: var(--radius-md);
-  background: var(--primary-light);
-  padding: 12px 16px 0;
+.heroFloatingBadgeLeft strong,
+.heroFloatingBadgeRight strong {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #0f172a;
 }
 
-.illustrationCaption {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 0.8125rem;
+.heroFloatingBadgeLeft span,
+.heroFloatingBadgeRight span {
+  font-size: 0.7rem;
   font-weight: 500;
-  color: var(--muted);
+  color: #475569;
 }
 
 .captionDot {
@@ -243,8 +344,12 @@
 .section,
 .workSection {
   padding: 48px 0;
-  border-top: 1px solid var(--line);
   scroll-margin-top: 84px;
+}
+
+.workSection,
+.section + .section {
+  border-top: 1px solid var(--line);
 }
 
 .sectionHeading {
@@ -521,7 +626,7 @@
 
 @media (max-width: 768px) {
   .headerInner,
-  .main {
+  .contentContainer {
     padding-inline: 16px;
   }
   .headerInner {
@@ -540,16 +645,20 @@
     width: 100%;
     justify-content: space-between;
   }
-  .hero {
+  .heroInner {
     grid-template-columns: 1fr;
-    gap: 28px;
-    padding: 32px 0;
+    gap: 24px;
+    padding: 32px 16px 0;
   }
-  .hero h1 {
+  .heroContent {
+    padding-bottom: 12px;
+  }
+  .heroBanner h1 {
     font-size: 2rem;
   }
-  .illustrationFrame {
-    max-width: 380px;
+  .heroFloatingBadgeLeft,
+  .heroFloatingBadgeRight {
+    display: none;
   }
   .section,
   .workSection {

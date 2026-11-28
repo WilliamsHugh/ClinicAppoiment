@@ -80,50 +80,76 @@ export function ClinicLandingPage() {
       </header>
 
       <main id="noi-dung" className={styles.main}>
-        {/* Hero Section */}
-        <section className={styles.hero} aria-labelledby="home-title">
-          <div className={styles.heroContent}>
-            <div className={styles.heroEyebrow}>
-              <HeartPulse size={15} aria-hidden="true" />
-              <span>Nền tảng Điều phối Lịch khám &amp; Hồ sơ Lâm sàng</span>
-            </div>
-            <h1 id="home-title">
-              Đồng bộ lịch hẹn khám.
-              <br />
-              <span className={styles.heroHighlight}>Chăm sóc bệnh nhân trọn vẹn.</span>
-            </h1>
-            <p className={styles.heroLead}>
-              Health&amp;Human kết nối liền mạch hành trình đặt lịch của bệnh nhân với quy trình
-              tiếp đón, thăm khám lâm sàng và quản lý bệnh án điện tử tại phòng khám.
-            </p>
-            <div className={styles.heroActions}>
-              <Link href={workforce ? "/dashboard" : "/auth"} className={styles.primaryLink}>
-                <span>{workforce ? "Mở bàn làm việc phòng khám" : "Đăng nhập cổng nhân sự"}</span>
-                <ArrowRight size={16} aria-hidden="true" />
-              </Link>
-              <a href="#benh-nhan" className={styles.secondaryLink}>
-                Xem quy trình đặt lịch khám
-              </a>
-            </div>
-          </div>
+        {/* Full-Width Clinical Hero Banner */}
+        <section className={styles.heroBanner} aria-labelledby="home-title">
+          <div className={styles.heroInner}>
+            <div className={styles.heroContent}>
+              <div className={styles.heroEyebrow}>
+                <HeartPulse size={15} aria-hidden="true" />
+                <span>Nền tảng Điều phối Lịch khám &amp; Hồ sơ Lâm sàng</span>
+              </div>
+              <h1 id="home-title">
+                Đồng bộ lịch hẹn khám.
+                <br />
+                <span className={styles.heroHighlight}>Chăm sóc bệnh nhân trọn vẹn.</span>
+              </h1>
+              <p className={styles.heroLead}>
+                Health&amp;Human kết nối liền mạch hành trình đặt lịch của bệnh nhân với quy trình
+                tiếp đón, thăm khám lâm sàng và quản lý bệnh án điện tử tại phòng khám.
+              </p>
+              <div className={styles.heroActions}>
+                <Link href={workforce ? "/dashboard" : "/auth"} className={styles.primaryLink}>
+                  <span>{workforce ? "Mở bàn làm việc phòng khám" : "Đăng nhập cổng nhân sự"}</span>
+                  <ArrowRight size={16} aria-hidden="true" />
+                </Link>
+                <a href="#benh-nhan" className={styles.secondaryLink}>
+                  Xem quy trình đặt lịch khám
+                </a>
+              </div>
 
-          <div className={styles.heroVisual}>
-            <div className={styles.illustrationFrame}>
-              <Image
-                src="/images/doctor-figure.png"
-                alt="Minh họa đội ngũ y bác sĩ phòng khám Health&Human"
-                width={520}
-                height={372}
-                priority
-                className={styles.illustration}
-              />
-              <div className={styles.illustrationCaption}>
-                <span className={styles.captionDot} aria-hidden="true" />
-                <span>Không gian tác nghiệp dành cho Bác sĩ, Lễ tân &amp; Quản trị viên</span>
+              <div className={styles.heroTrustStrip}>
+                <div className={styles.heroTrustItem}>
+                  <span className={styles.captionDot} aria-hidden="true" />
+                  <span>Không gian tác nghiệp cho Bác sĩ, Lễ tân &amp; Quản trị viên</span>
+                </div>
+                <div className={styles.heroTrustItem}>
+                  <ShieldCheck size={15} aria-hidden="true" />
+                  <span>Xác thực bảo mật 2 lớp (TOTP) chuẩn y tế</span>
+                </div>
+              </div>
+            </div>
+
+            <div className={styles.heroVisual}>
+              <div className={styles.heroStage}>
+                <div className={styles.heroAura} aria-hidden="true" />
+                <Image
+                  src="/images/doctor-figure.png"
+                  alt="Đội ngũ y bác sĩ chuyên khoa phòng khám Health&Human"
+                  width={560}
+                  height={400}
+                  priority
+                  className={styles.heroDoctorImage}
+                />
+                <div className={styles.heroFloatingBadgeLeft}>
+                  <CalendarCheck size={16} aria-hidden="true" />
+                  <div>
+                    <strong>Lịch hẹn &amp; Hàng đợi</strong>
+                    <span>Đồng bộ thời gian thực</span>
+                  </div>
+                </div>
+                <div className={styles.heroFloatingBadgeRight}>
+                  <Stethoscope size={16} aria-hidden="true" />
+                  <div>
+                    <strong>Hồ sơ bệnh án điện tử</strong>
+                    <span>Bảo mật lâm sàng 2 lớp</span>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
         </section>
+
+        <div className={styles.contentContainer}>
 
         {/* Patient Journey Steps */}
         <section id="benh-nhan" className={styles.section} aria-labelledby="patient-title">
@@ -289,6 +315,7 @@ export function ClinicLandingPage() {
             </details>
           </div>
         </section>
+        </div>
       </main>
 
       <footer className={styles.footer}>

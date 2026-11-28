@@ -219,11 +219,16 @@ function RealSessionProvider({ children }: { children: ReactNode }) {
     const syncLogout = (event: StorageEvent) => {
       if (event.key === SESSION_STORAGE_KEY && !event.newValue) clearLocalSession();
     };
+    const onSessionLocked = () => {
+      if (current.current) setStatus("locked");
+    };
     window.addEventListener("online", recoverOnline);
     window.addEventListener("storage", syncLogout);
+    window.addEventListener("clinic:session-locked", onSessionLocked);
     return () => {
       window.removeEventListener("online", recoverOnline);
       window.removeEventListener("storage", syncLogout);
+      window.removeEventListener("clinic:session-locked", onSessionLocked);
     };
   }, [clearLocalSession, refreshSession]);
 
