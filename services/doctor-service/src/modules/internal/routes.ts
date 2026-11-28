@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { Router } from "express";
 import { ok, wrap } from "../../http.js";
 import { ApiError } from "../../middleware/errors.js";
@@ -8,7 +9,7 @@ import { doctorLookupBody, parse, uuid, verifyBody } from "../../validation.js";
 import { dayWindow } from "../availability/day-window.js";
 
 type RouteRepository = Pick<DoctorRepository,
-  "allSchedules" | "allTimeOffs" | "findDoctor" | "findDoctorByUser" | "findDoctorsByIds"
+  "allSchedules" | "allTimeOffs" | "findDoctor" | "findDoctorByUser" | "findDoctorsByIds" | "listDoctors"
 >;
 
 export function createInternalDoctorRouter(
@@ -16,6 +17,14 @@ export function createInternalDoctorRouter(
   guards: Pick<DoctorGuards, "requireInternalCaller" | "requireDoctorByUserCaller">) {
   const router = Router();
   const { requireInternalCaller, requireDoctorByUserCaller } = guards;
+  router.get("/internal/v1/doctors/name-matches", wrap(async (req, res) => {
+    requireInternalCaller(req);
+    const query = parse(z.object({ q: z.string().trim().min(1).max(100),
+      page: z.coerce.number().int().min(1).max(1000000).default(1) }).strict(), req.query);
+    const result = await repository.listDoctors({ ...query, limit: 100, literalNameMatch: true });
+    ok(res, { items: result.items.map(({ id }) => ({ id })), total: result.total });
+  }));
+
   router.post("/internal/v1/doctors/verify-slot", wrap(async (req, res) => {
     requireInternalCaller(req);
     const input = parse(verifyBody, req.body);

@@ -5,8 +5,8 @@ import { app, repository } from "../src/index.js";
 const patientHeaders = { "X-User-Id": "00000000-0000-4000-8000-000000000301", "X-Role": "PATIENT" };
 const slot = {
   doctorId: "00000000-0000-4000-8000-000000000011",
-  scheduledStartAt: "2026-10-01T08:00:00.000Z",
-  scheduledEndAt: "2026-10-01T08:30:00.000Z"
+  scheduledStartAt: "2030-10-01T08:00:00.000Z",
+  scheduledEndAt: "2030-10-01T08:30:00.000Z"
 };
 const internalToken = "doctor-internal-test-token-with-32-bytes";
 const userToken = "appointment-to-user-test-token-at-least-32-bytes";
@@ -127,9 +127,9 @@ describe("Appointment booking contract", () => {
   it("replays only the same actor, key and payload", async () => {
     const make = (body: object, key: string) => request(app).post("/api/v1/appointments")
       .set(patientHeaders).set("Idempotency-Key", key).send(body);
-    const first = await make(futureSlot, "stable-key");
-    const replay = await make(futureSlot, "stable-key");
-    const mismatch = await make({ ...futureSlot, reason: "different" }, "stable-key");
+    const first = await make(futureSlot, "appointment-stable-key-test");
+    const replay = await make(futureSlot, "appointment-stable-key-test");
+    const mismatch = await make({ ...futureSlot, reason: "different" }, "appointment-stable-key-test");
     expect(first.status).toBe(201);
     expect(replay.status).toBe(200);
     expect(replay.body.data.id).toBe(first.body.data.id);
@@ -140,11 +140,11 @@ describe("Appointment booking contract", () => {
   it("rejects partial overlap and invalid intervals", async () => {
     const make = (body: object, key: string) => request(app).post("/api/v1/appointments")
       .set(patientHeaders).set("Idempotency-Key", key).send(body);
-    expect((await make(futureSlot, "first")).status).toBe(201);
+    expect((await make(futureSlot, "appointment-first-test")).status).toBe(201);
     const overlap = await make({ ...futureSlot, scheduledStartAt: "2030-01-07T01:15:00.000Z",
-      scheduledEndAt: "2030-01-07T01:45:00.000Z" }, "second");
+      scheduledEndAt: "2030-01-07T01:45:00.000Z" }, "appointment-second-test");
     expect(overlap.status).toBe(409);
     expect(overlap.body.error.code).toBe("APPOINTMENT_SLOT_UNAVAILABLE");
-    expect((await make({ ...futureSlot, scheduledEndAt: futureSlot.scheduledStartAt }, "third")).status).toBe(422);
+    expect((await make({ ...futureSlot, scheduledEndAt: futureSlot.scheduledStartAt }, "appointment-third-test")).status).toBe(422);
   });
 });

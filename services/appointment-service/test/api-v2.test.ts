@@ -15,10 +15,12 @@ const staffHeaders = { "X-User-Id": staffUserId, "X-Role": "STAFF" };
 const internalRecordToken = "appointment-to-record-test-token-32-bytes";
 const internalDoctorToken = "doctor-internal-test-token-with-32-bytes";
 const internalUserToken = "appointment-to-user-test-token-at-least-32-bytes";
+let grantedAppointmentId: string;
 const grantToken = "appointment-to-record-grant-verification-test-token";
 
 beforeEach(() => {
   repository.clear();
+  grantedAppointmentId = "";
   vi.stubEnv("APPOINTMENT_RECORD_INTERNAL_API_TOKEN", internalRecordToken);
   vi.stubEnv("DOCTOR_INTERNAL_API_TOKEN", internalDoctorToken);
   vi.stubEnv("USER_APPOINTMENT_INTERNAL_API_TOKEN", internalUserToken);
@@ -29,8 +31,15 @@ beforeEach(() => {
     if (url.includes("/internal/v1/medical-records/access-grants/verify")) {
       const body = JSON.parse(String(init?.body ?? "{}"));
       const valid = body.grantId === "grant-test-token-123" && body.patientId === patientOwnedId &&
-        body.doctorId === doctorOwnedId && body.sessionId === "session-test-123";
-      return new Response(JSON.stringify({ success: true, data: { valid } }), { status: 200 });
+        body.doctorId === doctorOwnedId && body.sessionId === "session-test-123" &&
+        (!body.appointmentId || body.appointmentId === grantedAppointmentId);
+      return new Response(JSON.stringify({ success: true, data: { valid, appointmentId: grantedAppointmentId } }), { status: 200 });
+    }
+    if (url.includes("/name-matches")) {
+      const { pathname, searchParams } = new URL(url);
+      const q = searchParams.get("q");
+      const matches = pathname.includes("/patients/") && q === "Fixture Patient" ? [{ id: patientOwnedId }] : [];
+      return Response.json({ success: true, data: { items: matches, total: matches.length } });
     }
     if (url.includes("/internal/v1/patients/by-user/")) {
       return new Response(JSON.stringify({ success: true, data: { id: patientOwnedId, userId: patientUserId } }), { status: 200 });
@@ -124,7 +133,7 @@ describe("Appointment Service v2 APIs", () => {
     });
 
     it("allows doctor detail view with clinical grant", async () => {
-      repository.create({
+      const scoped = repository.create({
         patientId: patientOwnedId,
         doctorId: doctorOwnedId,
         scheduledStartAt: "2026-11-15T08:00:00.000Z",
@@ -133,12 +142,17 @@ describe("Appointment Service v2 APIs", () => {
         createdBy: patientUserId
       });
 
+      grantedAppointmentId = scoped.id;
+      repository.create({ patientId: patientOwnedId, doctorId: doctorOwnedId, createdBy: patientUserId,
+        scheduledStartAt: "2026-11-15T10:00:00.000Z", scheduledEndAt: "2026-11-15T10:30:00.000Z" });
       const res = await request(app)
         .get(`/api/v1/appointments?view=detail&patientId=${patientOwnedId}`)
         .set(doctorHeaders)
         .set("X-Session-Id", "session-test-123")
         .set("X-Clinical-Grant", "grant-test-token-123");
       expect(res.status).toBe(200);
+      expect(res.body.data.items).toHaveLength(1);
+      expect(res.body.data.items[0].id).toBe(scoped.id);
       expect(res.body.data.items[0].reason).toBe("Secret clinical reason");
     });
 
@@ -150,6 +164,18 @@ describe("Appointment Service v2 APIs", () => {
         .set(doctorHeaders).set("X-Session-Id", "session-test-123").set("X-Clinical-Grant", "invented-grant");
       expect(res.status).toBe(403);
       expect(JSON.stringify(res.body)).not.toContain("Private reason");
+    });
+
+    it("filters by patient name before paginating and preserves staff scope", async () => {
+      const otherPatient = "00000000-0000-4000-8000-000000000402";
+      for (const [patientId, hour] of [[otherPatient, "08"], [patientOwnedId, "09"]]) {
+        repository.create({ patientId, doctorId: doctorOwnedId, createdBy: staffUserId,
+          scheduledStartAt: `2026-11-15T${hour}:00:00.000Z`, scheduledEndAt: `2026-11-15T${hour}:30:00.000Z` });
+      }
+      const res = await request(app).get("/api/v1/appointments").query({ q: "Fixture Patient", limit: 1 }).set(staffHeaders);
+      expect(res.status).toBe(200);
+      expect(res.body.data.total).toBe(1);
+      expect(res.body.data.items[0].patientId).toBe(patientOwnedId);
     });
 
     it("filters by multi-value status", async () => {
@@ -302,7 +328,7 @@ describe("Appointment Service v2 APIs", () => {
       const res1 = await request(app)
         .patch(`/api/v1/appointments/${appt.id}/reschedule`)
         .set(patientHeaders)
-        .set("Idempotency-Key", "resched-key-101")
+        .set("Idempotency-Key", "test-resched-key-101")
         .send(body);
       expect(res1.status).toBe(200);
       expect(res1.body.data.scheduledStartAt).toBe(rescheduledStart);
@@ -311,7 +337,7 @@ describe("Appointment Service v2 APIs", () => {
       const res2 = await request(app)
         .patch(`/api/v1/appointments/${appt.id}/reschedule`)
         .set(patientHeaders)
-        .set("Idempotency-Key", "resched-key-101")
+        .set("Idempotency-Key", "test-resched-key-101")
         .send(body);
       expect(res2.status).toBe(200);
       expect(res2.body.data.id).toBe(appt.id);
@@ -320,7 +346,7 @@ describe("Appointment Service v2 APIs", () => {
       const resMismatch = await request(app)
         .patch(`/api/v1/appointments/${appt.id}/reschedule`)
         .set(patientHeaders)
-        .set("Idempotency-Key", "resched-key-101")
+        .set("Idempotency-Key", "test-resched-key-101")
         .send({ scheduledStartAt: "2030-01-10T14:00:00.000Z", scheduledEndAt: "2030-01-10T14:30:00.000Z", reason: "Afternoon" });
       expect(resMismatch.status).toBe(409);
       expect(resMismatch.body.error.code).toBe("IDEMPOTENCY_KEY_REUSED");
@@ -340,7 +366,7 @@ describe("Appointment Service v2 APIs", () => {
       const res1 = await request(app)
         .patch(`/api/v1/appointments/${appt.id}/cancel`)
         .set(patientHeaders)
-        .set("Idempotency-Key", "cancel-key-202")
+        .set("Idempotency-Key", "test-cancel-key-202")
         .send(body);
       expect(res1.status).toBe(200);
       expect(res1.body.data.status).toBe("CANCELLED");
@@ -349,7 +375,7 @@ describe("Appointment Service v2 APIs", () => {
       const res2 = await request(app)
         .patch(`/api/v1/appointments/${appt.id}/cancel`)
         .set(patientHeaders)
-        .set("Idempotency-Key", "cancel-key-202")
+        .set("Idempotency-Key", "test-cancel-key-202")
         .send(body);
       expect(res2.status).toBe(200);
       expect(res2.body.data.status).toBe("CANCELLED");
@@ -358,7 +384,7 @@ describe("Appointment Service v2 APIs", () => {
       const resMismatch = await request(app)
         .patch(`/api/v1/appointments/${appt.id}/cancel`)
         .set(patientHeaders)
-        .set("Idempotency-Key", "cancel-key-202")
+        .set("Idempotency-Key", "test-cancel-key-202")
         .send({ reason: "Different reason" });
       expect(resMismatch.status).toBe(409);
       expect(resMismatch.body.error.code).toBe("IDEMPOTENCY_KEY_REUSED");
@@ -378,7 +404,7 @@ describe("Appointment Service v2 APIs", () => {
       const res1 = await request(app)
         .patch(`/api/v1/appointments/${appt.id}/confirm`)
         .set(staffHeaders)
-        .set("Idempotency-Key", "confirm-key-303")
+        .set("Idempotency-Key", "test-confirm-key-303")
         .send(body);
       expect(res1.status).toBe(200);
       expect(res1.body.data.status).toBe("CONFIRMED");
@@ -387,7 +413,7 @@ describe("Appointment Service v2 APIs", () => {
       const res2 = await request(app)
         .patch(`/api/v1/appointments/${appt.id}/confirm`)
         .set(staffHeaders)
-        .set("Idempotency-Key", "confirm-key-303")
+        .set("Idempotency-Key", "test-confirm-key-303")
         .send(body);
       expect(res2.status).toBe(200);
       expect(res2.body.data.status).toBe("CONFIRMED");
@@ -396,7 +422,7 @@ describe("Appointment Service v2 APIs", () => {
       const resMismatch = await request(app)
         .patch(`/api/v1/appointments/${appt.id}/confirm`)
         .set(staffHeaders)
-        .set("Idempotency-Key", "confirm-key-303")
+        .set("Idempotency-Key", "test-confirm-key-303")
         .send({ reason: "Different notes" });
       expect(resMismatch.status).toBe(409);
       expect(resMismatch.body.error.code).toBe("IDEMPOTENCY_KEY_REUSED");
@@ -416,7 +442,7 @@ describe("Appointment Service v2 APIs", () => {
       const res1 = await request(app)
         .patch(`/api/v1/appointments/${appt.id}/check-in`)
         .set(staffHeaders)
-        .set("Idempotency-Key", "checkin-key-404")
+        .set("Idempotency-Key", "test-checkin-key-404")
         .send(body);
       expect(res1.status).toBe(200);
       expect(res1.body.data.status).toBe("CHECKED_IN");
@@ -425,7 +451,7 @@ describe("Appointment Service v2 APIs", () => {
       const res2 = await request(app)
         .patch(`/api/v1/appointments/${appt.id}/check-in`)
         .set(staffHeaders)
-        .set("Idempotency-Key", "checkin-key-404")
+        .set("Idempotency-Key", "test-checkin-key-404")
         .send(body);
       expect(res2.status).toBe(200);
       expect(res2.body.data.status).toBe("CHECKED_IN");
@@ -434,7 +460,7 @@ describe("Appointment Service v2 APIs", () => {
       const resMismatch = await request(app)
         .patch(`/api/v1/appointments/${appt.id}/check-in`)
         .set(staffHeaders)
-        .set("Idempotency-Key", "checkin-key-404")
+        .set("Idempotency-Key", "test-checkin-key-404")
         .send({ reason: "Different checkin notes" });
       expect(resMismatch.status).toBe(409);
       expect(resMismatch.body.error.code).toBe("IDEMPOTENCY_KEY_REUSED");
@@ -454,7 +480,7 @@ describe("Appointment Service v2 APIs", () => {
       const res1 = await request(app)
         .patch(`/api/v1/appointments/${appt.id}/no-show`)
         .set(staffHeaders)
-        .set("Idempotency-Key", "noshow-key-505")
+        .set("Idempotency-Key", "test-noshow-key-505")
         .send(body);
       expect(res1.status).toBe(200);
       expect(res1.body.data.status).toBe("NO_SHOW");
@@ -463,7 +489,7 @@ describe("Appointment Service v2 APIs", () => {
       const res2 = await request(app)
         .patch(`/api/v1/appointments/${appt.id}/no-show`)
         .set(staffHeaders)
-        .set("Idempotency-Key", "noshow-key-505")
+        .set("Idempotency-Key", "test-noshow-key-505")
         .send(body);
       expect(res2.status).toBe(200);
       expect(res2.body.data.status).toBe("NO_SHOW");
@@ -472,7 +498,7 @@ describe("Appointment Service v2 APIs", () => {
       const resMismatch = await request(app)
         .patch(`/api/v1/appointments/${appt.id}/no-show`)
         .set(staffHeaders)
-        .set("Idempotency-Key", "noshow-key-505")
+        .set("Idempotency-Key", "test-noshow-key-505")
         .send({ reason: "Other reason" });
       expect(resMismatch.status).toBe(409);
       expect(resMismatch.body.error.code).toBe("IDEMPOTENCY_KEY_REUSED");

@@ -11,7 +11,7 @@ const failure = { description: "Standard API error", content: { "application/jso
 const errors = { "400": failure, "401": failure, "403": failure, "404": failure,
   "409": failure, "422": failure, "503": failure };
 const id = parameter("id", "path", true, uuid);
-const idempotencyKeyParam = parameter("Idempotency-Key", "header", false, { type: "string", minLength: 1, maxLength: 255 });
+const idempotencyKeyParam = parameter("Idempotency-Key", "header", true, { type: "string", minLength: 16, maxLength: 255 });
 const transitionBody = json(ref("TransitionRequest"), false);
 const transition = (summary: string, roles: string[]) => ({ summary, "x-roles": roles,
   parameters: [id, idempotencyKeyParam], requestBody: transitionBody, responses: { "200": response(ref("Appointment")), ...errors } });
@@ -33,10 +33,10 @@ export const appointmentOpenApi = {
           parameter("from", "query", false, dateTime), parameter("to", "query", false, dateTime),
           parameter("q", "query", false, { type: "string" }), parameter("include", "query", false, { type: "string", enum: ["names"] }),
           parameter("view", "query", false, { type: "string", enum: ["summary", "detail"], default: "summary" }),
-          parameter("sort", "query", false, { type: "string" })],
+          parameter("sort", "query", false, { type: "string", enum: ["scheduledStartAt:asc", "scheduledStartAt:desc"] })],
         responses: { "200": response(ref("AppointmentPage")), ...errors } },
       post: { summary: "Create a booking with durable idempotency", "x-roles": ["PATIENT", "STAFF", "ADMIN"],
-        parameters: [parameter("Idempotency-Key", "header", true, { type: "string", minLength: 1, maxLength: 255 })],
+        parameters: [parameter("Idempotency-Key", "header", true, { type: "string", minLength: 16, maxLength: 255 })],
         requestBody: json(ref("CreateAppointmentRequest")),
         responses: { "201": response(ref("Appointment"), "Created"),
           "200": response(ref("Appointment"), "Exact idempotency replay"), ...errors } }

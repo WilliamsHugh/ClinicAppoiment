@@ -1,3 +1,4 @@
+import { createNameSearch } from "./name-search.js";
 import { UpstreamUnavailableError } from "../middleware/errors.js";
 import { appointmentIdSchema } from "../validation.js";
 import type { DoctorSummary } from "./types.js";
@@ -106,6 +107,6 @@ export function createDoctorClient(doctorServiceUrl: string) {
     }
   }
 
-  return { verifyDoctorSlot, doctorIdForUser, lookupDoctors };
+  return { searchNames: createNameSearch(doctorServiceUrl, "/internal/v1/doctors/name-matches", "DOCTOR_INTERNAL_API_TOKEN"), verifyDoctorSlot, doctorIdForUser, lookupDoctors };
 }
 export type DoctorClient = ReturnType<typeof createDoctorClient>;

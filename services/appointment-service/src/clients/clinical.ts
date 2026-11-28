@@ -3,10 +3,11 @@ import { UpstreamUnavailableError } from "../middleware/errors.js";
 
 export function createClinicalClient(medicalRecordServiceUrl: string) {
   async function verifyClinicalGrant(req: Request, grantId: string, patientId: string,
-    appointmentId: string, doctorId: string): Promise<boolean | null> {
+    appointmentId: string | undefined, doctorId: string): Promise<string | false | null> {
     const token = process.env.RECORD_APPOINTMENT_INTERNAL_API_TOKEN;
     const sessionId = req.header("X-Session-Id");
-    if (!token || Buffer.byteLength(token, "utf8") < 32 || !sessionId) return null;
+    if (!sessionId) return false;
+    if (!token || Buffer.byteLength(token, "utf8") < 32) return null;
     try {
       const response = await fetch(`${medicalRecordServiceUrl}/internal/v1/medical-records/access-grants/verify`, {
         method: "POST",
@@ -15,8 +16,10 @@ export function createClinicalClient(medicalRecordServiceUrl: string) {
         redirect: "error", signal: AbortSignal.timeout(3000)
       });
       if (!response.ok) return null;
-      const body = await response.json() as { success?: boolean; data?: { valid?: boolean } };
-      return body.success === true && typeof body.data?.valid === "boolean" ? body.data.valid : null;
+      const body = await response.json() as { success?: boolean; data?: { valid?: boolean; appointmentId?: string } };
+      if (body.success !== true || typeof body.data?.valid !== "boolean") return null;
+      if (!body.data.valid) return false;
+      return typeof body.data.appointmentId === "string" ? body.data.appointmentId : null;
     } catch { return null; }
   }
 

@@ -20,6 +20,7 @@ export type TransitionFingerprint = {
 };
 export type BookingInput = BookingFingerprint & { createdBy: string };
 export type AppointmentFilters = {
+  appointmentId?: string;
   patientId?: string;
   doctorId?: string;
   status?: AppointmentStatus | AppointmentStatus[];
@@ -130,6 +131,7 @@ export class PostgresAppointmentRepository {
     const add = (column: string, value: unknown, operator = "=") => {
       if (value !== undefined) { values.push(value); where.push(`${column} ${operator} $${values.length}`); }
     };
+    add("id", filters.appointmentId);
     add("patient_id", filters.patientId);
     add("doctor_id", filters.doctorId);
     if (filters.status) {
@@ -147,8 +149,8 @@ export class PostgresAppointmentRepository {
     if (filters.q) {
       const qConds: string[] = [];
       if (filters.allowedReasonSearch) {
-        values.push(`%${filters.q}%`);
-        qConds.push(`reason ILIKE $${values.length}`);
+        values.push(filters.q);
+        qConds.push(`strpos(lower(reason), lower($${values.length})) > 0`);
       }
       if (filters.matchedPatientIds?.length) {
         values.push(filters.matchedPatientIds);

@@ -8,7 +8,7 @@ import { currentRole, currentUserId, requireRoles } from "../../middleware/guard
 import type { BookingFingerprint } from "../../postgres-repository.js";
 import { canReschedule } from "../../state-machine.js";
 import type { AppointmentStore } from "../../store.js";
-import { appointmentIdSchema, createAppointmentSchema, normalized, rescheduleSchema, validInterval } from "../../validation.js";
+import { appointmentIdSchema, createAppointmentSchema, idempotencyKeySchema, normalized, rescheduleSchema, validInterval } from "../../validation.js";
 
 export function createBookingRouter(store: Pick<AppointmentStore, "findReplay" | "createBooking" | "findById" | "rescheduleBooking">,
   patient: Pick<PatientClient, "patientIdForUser" | "patientExists">,
@@ -21,9 +21,10 @@ export function createBookingRouter(store: Pick<AppointmentStore, "findReplay" |
     if (!parsed.success) return res.status(400).json(error("VALIDATION_ERROR", "Invalid request body", parsed.error.issues));
     if (!validInterval(parsed.data.scheduledStartAt, parsed.data.scheduledEndAt))
       return res.status(422).json(error("APPOINTMENT_SLOT_INVALID", "End time must follow start time"));
-    const idempotencyKey = req.header("idempotency-key")?.trim();
-    if (!idempotencyKey || idempotencyKey.length > 255)
-      return res.status(400).json(error("VALIDATION_ERROR", "Idempotency-Key is required and must be at most 255 characters"));
+    const key = idempotencyKeySchema.safeParse(req.header("idempotency-key"));
+    if (!key.success)
+      return res.status(400).json(error("VALIDATION_ERROR", "Idempotency-Key must be 16 to 255 characters"));
+    const idempotencyKey = key.data;
 
     const patientId = currentRole(req) === "PATIENT"
       ? await patientIdForUser(currentUserId(req))
@@ -49,6 +50,8 @@ export function createBookingRouter(store: Pick<AppointmentStore, "findReplay" |
       if (existing) return res.status(200).json(success(existing));
     } catch (caught) { return bookingError(res, caught); }
 
+    if (Date.parse(parsed.data.scheduledStartAt) <= Date.now())
+      return res.status(422).json(error("APPOINTMENT_SLOT_INVALID", "Appointment slot must be in the future"));
     const slotValid = await verifyDoctorSlot(parsed.data.doctorId, parsed.data.scheduledStartAt,
       parsed.data.scheduledEndAt, req.header("X-Request-Id") ?? undefined);
     if (slotValid === null) return res.status(503).json(error("DOCTOR_VERIFICATION_UNAVAILABLE", "Doctor slot verification is unavailable"));
@@ -68,11 +71,10 @@ export function createBookingRouter(store: Pick<AppointmentStore, "findReplay" |
     if (!parsed.success) return res.status(400).json(error("VALIDATION_ERROR", "Invalid request body", parsed.error.issues));
     if (!validInterval(parsed.data.scheduledStartAt, parsed.data.scheduledEndAt))
       return res.status(422).json(error("APPOINTMENT_SLOT_INVALID", "End time must follow start time"));
-    if (Date.parse(parsed.data.scheduledStartAt) <= Date.now())
-      return res.status(422).json(error("APPOINTMENT_SLOT_INVALID", "Rescheduled slot must be in the future"));
-    const idempotencyKey = req.header("idempotency-key")?.trim();
-    if (idempotencyKey !== undefined && (idempotencyKey.length === 0 || idempotencyKey.length > 255))
-      return res.status(400).json(error("VALIDATION_ERROR", "Idempotency-Key must be at most 255 characters"));
+    const key = idempotencyKeySchema.safeParse(req.header("idempotency-key"));
+    if (!key.success)
+      return res.status(400).json(error("VALIDATION_ERROR", "Idempotency-Key must be 16 to 255 characters"));
+    const idempotencyKey = key.data;
 
     const appointment = await store.findById(id);
     if (!appointment) return res.status(404).json(error("APPOINTMENT_NOT_FOUND", "Appointment not found"));
@@ -94,6 +96,8 @@ export function createBookingRouter(store: Pick<AppointmentStore, "findReplay" |
       } catch (caught) { return bookingError(res, caught); }
     }
 
+    if (Date.parse(parsed.data.scheduledStartAt) <= Date.now())
+      return res.status(422).json(error("APPOINTMENT_SLOT_INVALID", "Rescheduled slot must be in the future"));
     if (!canReschedule(appointment.status))
       return res.status(409).json(error("APPOINTMENT_INVALID_STATUS_TRANSITION", "Appointment cannot be rescheduled in this status"));
     const slotValid = await verifyDoctorSlot(appointment.doctorId, parsed.data.scheduledStartAt,

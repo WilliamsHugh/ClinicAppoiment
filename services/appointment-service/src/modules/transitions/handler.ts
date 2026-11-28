@@ -6,7 +6,7 @@ import { bookingError } from "../../middleware/errors.js";
 import { currentUserId } from "../../middleware/guards.js";
 import { canTransition } from "../../state-machine.js";
 import type { AppointmentStore } from "../../store.js";
-import { appointmentIdSchema, transitionBodySchema } from "../../validation.js";
+import { appointmentIdSchema, idempotencyKeySchema, transitionBodySchema } from "../../validation.js";
 
 export function createTransitionHandler(
   store: Pick<AppointmentStore, "findById" | "findReplay" | "transition">,
@@ -20,9 +20,10 @@ export function createTransitionHandler(
       const parsed = transitionBodySchema.safeParse(req.body ?? {});
       if (!parsed.success)
         return res.status(400).json(error("VALIDATION_ERROR", "Invalid request body", parsed.error.issues));
-      const idempotencyKey = req.header("idempotency-key")?.trim();
-      if (idempotencyKey !== undefined && (idempotencyKey.length === 0 || idempotencyKey.length > 255))
-        return res.status(400).json(error("VALIDATION_ERROR", "Idempotency-Key must be at most 255 characters"));
+      const key = idempotencyKeySchema.safeParse(req.header("idempotency-key"));
+      if (!key.success)
+        return res.status(400).json(error("VALIDATION_ERROR", "Idempotency-Key must be 16 to 255 characters"));
+      const idempotencyKey = key.data;
 
       const appointment = await store.findById(id);
       if (!appointment) return res.status(404).json(error("APPOINTMENT_NOT_FOUND", "Appointment not found"));

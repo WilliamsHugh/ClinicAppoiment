@@ -12,8 +12,8 @@ import { appointmentIdSchema, listQuerySchema, summaryQuerySchema, validInterval
 import { toDetailView, toSummaryView } from "./views.js";
 
 export function createAppointmentQueryRouter(store: Pick<AppointmentStore, "list" | "summary" | "findById">,
-  patient: Pick<PatientClient, "patientIdForUser" | "lookupPatients">,
-  doctor: Pick<DoctorClient, "doctorIdForUser" | "lookupDoctors">,
+  patient: Pick<PatientClient, "patientIdForUser" | "lookupPatients" | "searchNames">,
+  doctor: Pick<DoctorClient, "doctorIdForUser" | "lookupDoctors" | "searchNames">,
   verifyClinicalGrant: ClinicalClient["verifyClinicalGrant"],
   canAccessAppointment: AppointmentAccess["canAccessAppointment"]) {
   const router = Router();
@@ -39,32 +39,35 @@ export function createAppointmentQueryRouter(store: Pick<AppointmentStore, "list
 
     const { page, limit, view, include, q, sort, ...filters } = parsed.data;
 
-    if (view === "detail" && role === "DOCTOR" && !filters.patientId)
+    const doctorDetail = view === "detail" && role === "DOCTOR";
+    if (doctorDetail && !filters.patientId)
       return res.status(400).json(error("VALIDATION_ERROR", "patientId is required for doctor detail view"));
-    const allowedReasonSearch = role !== "DOCTOR" || view === "detail";
 
     try {
+      let appointmentId: string | undefined;
+      if (doctorDetail) {
+        const grant = req.header("X-Clinical-Grant");
+        if (!grant) return res.status(403).json(error("CLINICAL_VERIFICATION_REQUIRED", "Clinical access grant is required"));
+        const verified = await verifyClinicalGrant(req, grant, filters.patientId!, undefined, ownDoctorId!);
+        if (verified === null) return res.status(503).json(error("DEPENDENCY_UNAVAILABLE", "Clinical grant verification is unavailable"));
+        if (!verified) return res.status(403).json(error("CLINICAL_VERIFICATION_REQUIRED", "Clinical grant is invalid for this encounter"));
+        appointmentId = verified;
+      }
+      const requestId = req.header("X-Request-Id");
+      const [matchedPatientIds, matchedDoctorIds] = q
+        ? await Promise.all([patient.searchNames(q, requestId), doctor.searchNames(q, requestId)])
+        : [undefined, undefined];
       const listResult = await store.list({
+        matchedPatientIds,
+        matchedDoctorIds,
+        appointmentId,
         ...filters,
         patientId: ownPatientId ?? filters.patientId,
         doctorId: ownDoctorId ?? filters.doctorId,
         q,
         sort,
-        allowedReasonSearch
+        allowedReasonSearch: role !== "DOCTOR" || doctorDetail
       }, page, limit);
-
-      if (view === "detail" && role === "DOCTOR") {
-        const grant = req.header("X-Clinical-Grant");
-        if (!grant) return res.status(403).json(error("CLINICAL_VERIFICATION_REQUIRED", "Clinical access grant is required"));
-        for (const item of listResult.items) {
-          if (item.status === "CANCELLED" || item.status === "NO_SHOW") {
-            return res.status(403).json(error("CLINICAL_ACCESS_DENIED", "Cancelled or no-show appointments do not grant clinical access"));
-          }
-          const valid = await verifyClinicalGrant(req, grant, item.patientId, item.id, item.doctorId);
-          if (valid === null) return res.status(503).json(error("DEPENDENCY_UNAVAILABLE", "Clinical grant verification is unavailable"));
-          if (!valid) return res.status(403).json(error("CLINICAL_VERIFICATION_REQUIRED", "Clinical grant is invalid for this appointment"));
-        }
-      }
 
       let namesMap: { patients: Map<string, PatientSummary>; doctors: Map<string, DoctorSummary> } | undefined;
       if (include === "names") {
@@ -146,7 +149,7 @@ export function createAppointmentQueryRouter(store: Pick<AppointmentStore, "list
       }
       const valid = await verifyClinicalGrant(req, grant, appointment.patientId, appointment.id, appointment.doctorId);
       if (valid === null) return res.status(503).json(error("DEPENDENCY_UNAVAILABLE", "Clinical grant verification is unavailable"));
-      if (!valid) return res.status(403).json(error("CLINICAL_VERIFICATION_REQUIRED", "Clinical grant is invalid for this appointment"));
+      if (valid !== appointment.id) return res.status(403).json(error("CLINICAL_VERIFICATION_REQUIRED", "Clinical grant is invalid for this appointment"));
     }
 
     let namesMap: { patients: Map<string, PatientSummary>; doctors: Map<string, DoctorSummary> } | undefined;

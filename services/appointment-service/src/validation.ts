@@ -5,11 +5,11 @@ export const createAppointmentSchema = z.object({
   specialtyId: z.string().uuid().optional(),
   scheduledStartAt: z.string().datetime(),
   scheduledEndAt: z.string().datetime(),
-  reason: z.string().optional()
-});
+  reason: z.string().trim().max(500).optional()
+}).strict();
 export const statusEnum = z.enum(["PENDING", "CONFIRMED", "CHECKED_IN", "COMPLETED", "CANCELLED", "NO_SHOW"]);
 export const statusQuery = z.preprocess((val) => {
-  if (!val) return undefined;
+  if (val === undefined) return undefined;
   const rawList = Array.isArray(val) ? val : [val];
   const items: string[] = [];
   for (const raw of rawList) {
@@ -18,6 +18,7 @@ export const statusQuery = z.preprocess((val) => {
       items.push(part);
     }
   }
+  if (items.length === 0) return "__INVALID__";
   return items.length === 1 ? items[0] : items;
 }, z.union([statusEnum, z.array(statusEnum)]).optional());
 
@@ -32,14 +33,14 @@ export const listQuerySchema = z.object({
   q: z.string().trim().min(1).max(100).optional(),
   include: z.enum(["names"]).optional(),
   view: z.enum(["summary", "detail"]).default("summary"),
-  sort: z.string().trim().optional()
-});
+  sort: z.enum(["scheduledStartAt:asc", "scheduledStartAt:desc"]).optional()
+}).strict();
 export const summaryQuerySchema = z.object({
   from: z.string().datetime(),
   to: z.string().datetime(),
   doctorId: z.string().uuid().optional(),
   status: statusQuery
-});
+}).strict();
 export const rescheduleSchema = z.object({
   scheduledStartAt: z.string().datetime(),
   scheduledEndAt: z.string().datetime(), reason: z.string().trim().max(500).optional()
@@ -64,3 +65,5 @@ export const occupiedSlotsQuerySchema = z.object({
   from: z.string().datetime(),
   to: z.string().datetime().optional()
 });
+
+export const idempotencyKeySchema = z.string().trim().min(16).max(255);
