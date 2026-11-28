@@ -376,30 +376,17 @@ export function DoctorPanel() {
         {!selectedId && <p className={styles.muted}>{role === "DOCTOR" ? "Chưa xác định hồ sơ bác sĩ của bạn. Chọn đúng hồ sơ trong danh sách để xem lịch; chỉ hồ sơ của bạn có quyền chỉnh sửa." : "Chọn bác sĩ để xem lịch làm việc, thời gian nghỉ và khung giờ khả dụng."}</p>}
       </section>}
 
-      {tab === "schedule" && role === "DOCTOR" && selected && !isViewingOwnDoctor && (
+      {tab === "schedule" && role === "DOCTOR" && selected && !isViewingOwnDoctor && ownDoctor && (
         <div className={styles.roleModeNotice}>
-          <span>
-            Đang tra cứu lịch làm việc của đồng nghiệp <strong>{selected.displayName}</strong> (Chế độ chỉ xem — Bạn chỉ có quyền chỉnh sửa lịch làm việc của chính mình).
-          </span>
-          {ownDoctor && (
-            <Button type="button" variant="primary" size="sm" onClick={() => selectDoctor(ownDoctor)}>
-              Quay về lịch của tôi
-            </Button>
-          )}
+          <span>Đang xem lịch của <strong>{selected.displayName}</strong></span>
+          <Button type="button" variant="secondary" size="sm" onClick={() => selectDoctor(ownDoctor)}>
+            Quay về lịch của tôi
+          </Button>
         </div>
       )}
 
       {/* Danh sách & Tìm kiếm bác sĩ */}
       {tab === "doctors" && <>
-      {!admin && (
-        <div className={styles.roleModeNotice}>
-          <span>
-            {role === "DOCTOR"
-              ? "Chế độ Bác sĩ: Chọn một bác sĩ trong danh sách để tra cứu lịch làm việc. Quyền thêm mới hoặc chỉnh sửa hồ sơ bác sĩ thuộc về Quản trị viên (ADMIN)."
-              : "Chế độ Lễ tân & Điều phối: Chọn một bác sĩ để kiểm tra khung giờ trống và điều phối lịch làm việc / thời gian nghỉ. Quyền tạo hồ sơ bác sĩ mới thuộc về Quản trị viên (ADMIN)."}
-          </span>
-        </div>
-      )}
       <DoctorList
         doctors={doctors}
         specialties={specialties}
@@ -543,11 +530,6 @@ export function DoctorPanel() {
       {tab === "specialties" && (
         <section className={styles.card} aria-label={admin ? "Quản lý chuyên khoa" : "Danh sách chuyên khoa"}>
           <h2>Chuyên khoa</h2>
-          {!admin && (
-            <p className={styles.muted}>
-              Danh mục chuyên khoa đang hoạt động tại phòng khám (Chế độ chỉ xem — Chỉ Quản trị viên mới có quyền thêm hoặc chỉnh sửa chuyên khoa).
-            </p>
-          )}
           {specialtyError && <div role="alert" className={styles.error}><span>{specialtyError}</span><Button type="button" variant="secondary" onClick={() => setRevision((value) => value + 1)}>Thử lại chuyên khoa</Button></div>}
           <div className={styles.list}>
             {specialtyLoading && specialties.length === 0 ? (

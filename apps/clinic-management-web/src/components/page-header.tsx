@@ -59,40 +59,8 @@ export interface PageHeaderProps extends Partial<PageHeaderConfig> {
   children?: ReactNode;
 }
 
-const ROLE_SCOPE_MESSAGES: Record<string, Partial<Record<"DOCTOR" | "STAFF" | "ADMIN", string>>> = {
-  "/dashboard": {
-    DOCTOR: "Phạm vi Bác sĩ · Chỉ hiển thị lịch khám và bệnh nhân chờ khám được phân công cho bạn",
-    STAFF: "Phạm vi Lễ tân & Điều phối · Duyệt lịch hẹn mới và Check-in tiếp đón bệnh nhân toàn phòng khám",
-    ADMIN: "Phạm vi Quản trị viên · Giám sát sức khỏe hệ thống, quản trị tài khoản và điều hành toàn phòng khám",
-  },
-  "/appointments": {
-    DOCTOR: "Phạm vi Bác sĩ · Chỉ hiển thị lịch hẹn của bạn — Nhấn Khám bệnh với các ca Đã check-in",
-    STAFF: "Phạm vi Lễ tân & Điều phối · Điều phối lịch hẹn toàn phòng khám: Xác nhận, Check-in, Không đến, Hủy",
-    ADMIN: "Phạm vi Quản trị viên · Toàn quyền điều phối lịch hẹn của tất cả bác sĩ và chuyên khoa",
-  },
-  "/doctors": {
-    DOCTOR: "Phạm vi Bác sĩ · Quản lý lịch làm việc, thời gian nghỉ cá nhân và tra cứu danh mục chuyên khoa",
-    STAFF: "Phạm vi Lễ tân & Điều phối · Tra cứu khung giờ trống và điều phối lịch làm việc của toàn bộ bác sĩ",
-    ADMIN: "Phạm vi Quản trị viên · Toàn quyền thêm/sửa hồ sơ bác sĩ, chuyên khoa và cấu hình lịch trực",
-  },
-  "/medical-records": {
-    DOCTOR: "Phạm vi Bác sĩ lâm sàng · Lập bệnh án, kê đơn thuốc và xác thực TOTP để hoàn tất hồ sơ khám",
-  },
-};
-
-function getRoleScopeMessage(pathname?: string, role?: "DOCTOR" | "STAFF" | "ADMIN" | "PATIENT"): string | undefined {
-  if (!pathname || !role || role === "PATIENT") return undefined;
-  for (const [routePath, roleMap] of Object.entries(ROLE_SCOPE_MESSAGES)) {
-    if (pathname === routePath || pathname.startsWith(`${routePath}/`)) {
-      return roleMap[role];
-    }
-  }
-  return undefined;
-}
-
 export function PageHeader({
   pathname,
-  role,
   title: propTitle,
   subtitle: propSubtitle,
   actions,
@@ -102,19 +70,12 @@ export function PageHeader({
   const config = pathname ? getPageHeaderConfig(pathname) : undefined;
   const title = propTitle ?? config?.title ?? "";
   const subtitle = propSubtitle ?? config?.subtitle;
-  const roleScopeText = getRoleScopeMessage(pathname, role);
 
   return (
     <header className={`page-heading ${styles.header} ${className || ""}`.trim()}>
       <div className={styles.textContainer}>
         <h1 className={styles.title}>{title}</h1>
         {subtitle && <p className={styles.subtitle}>{subtitle}</p>}
-        {roleScopeText && role && (
-          <div className={`${styles.roleScopeBadge} ${styles[`roleScope_${role}`] || ""}`}>
-            <span className={styles.roleScopeDot} aria-hidden="true" />
-            <span>{roleScopeText}</span>
-          </div>
-        )}
         {children}
       </div>
       {actions && <div className={styles.actions}>{actions}</div>}
