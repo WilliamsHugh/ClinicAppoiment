@@ -112,7 +112,7 @@ export function DoctorDashboard() {
               include: "names",
             },
           });
-          const allItems = recentRes.data.items || [];
+          const allItems = (recentRes.data.items || []).filter((item) => item.status !== "PENDING");
           if (allItems.length > 0) {
             const countsByDate = new Map<string, number>();
             for (const appt of allItems) {
@@ -156,6 +156,7 @@ export function DoctorDashboard() {
 
   const todayAppointments = useMemo(() => {
     return appointments.filter((item) => {
+      if (item.status === "PENDING") return false;
       try {
         return toVietnamDateKey(item.scheduledStartAt) === selectedDate;
       } catch {
@@ -522,12 +523,6 @@ export function DoctorDashboard() {
                     style={{ width: `${(statusCounts.confirmed / statusCounts.total) * 100}%` }}
                   />
                 )}
-                {statusCounts.pending > 0 && (
-                  <div
-                    className={styles.progressSegPending}
-                    style={{ width: `${(statusCounts.pending / statusCounts.total) * 100}%` }}
-                  />
-                )}
               </>
             ) : (
               <div className={styles.progressSegEmpty} />
@@ -562,16 +557,6 @@ export function DoctorDashboard() {
               </div>
               <span className={styles.summaryItemCount} style={{ color: "var(--success)" }}>
                 {loading && appointments.length === 0 ? <Skeleton height={20} width={24} /> : statusCounts.completed}
-              </span>
-            </div>
-
-            <div className={styles.summaryItem}>
-              <div className={styles.summaryItemLabel}>
-                <span className={styles.summaryDot} style={{ background: "var(--warning)" }} aria-hidden="true" />
-                <span>Chờ xác nhận</span>
-              </div>
-              <span className={styles.summaryItemCount} style={{ color: "var(--warning)" }}>
-                {loading && appointments.length === 0 ? <Skeleton height={20} width={24} /> : statusCounts.pending}
               </span>
             </div>
 

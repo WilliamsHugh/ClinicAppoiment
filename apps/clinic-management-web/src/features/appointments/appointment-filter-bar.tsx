@@ -1,11 +1,13 @@
 import React from "react";
 import { Calendar, Search } from "lucide-react";
 import type { AppointmentStatus } from "@clinic/shared-types";
+import type { ClinicRole } from "../../lib/session/session";
 import { getVietnamTodayISO } from "../../lib/formatting/date-time";
 import styles from "./appointments-panel.module.css";
 import { Button } from "../../components/ui";
 
 export interface AppointmentFilterBarProps {
+  role?: ClinicRole;
   date: string;
   onDateChange: (date: string) => void;
   status: AppointmentStatus | "ALL";
@@ -28,6 +30,7 @@ const STATUS_OPTIONS: Array<{ key: AppointmentStatus | "ALL"; label: string }> =
 ];
 
 export function AppointmentFilterBar({
+  role,
   date,
   onDateChange,
   status,
@@ -40,6 +43,10 @@ export function AppointmentFilterBar({
 }: AppointmentFilterBarProps) {
   const today = getVietnamTodayISO();
   const isFiltered = status !== "ALL" || search.trim().length > 0 || date !== today;
+  const visibleStatusOptions =
+    role === "DOCTOR"
+      ? STATUS_OPTIONS.filter((opt) => opt.key !== "PENDING")
+      : STATUS_OPTIONS;
 
   return (
     <section className={styles.filterBar} aria-label="Bộ lọc lịch hẹn">
@@ -116,7 +123,7 @@ export function AppointmentFilterBar({
 
       {/* Status Filter Tabs */}
       <div className={styles.statusTabs} role="tablist" aria-label="Lọc theo trạng thái">
-        {STATUS_OPTIONS.map((opt) => {
+        {visibleStatusOptions.map((opt) => {
           const isActive = status === opt.key;
           return (
             <button

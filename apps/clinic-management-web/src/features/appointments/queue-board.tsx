@@ -69,7 +69,9 @@ function AuthenticatedQueue({ session, PatientLookup, hideHeader = false }: Queu
   }, [api, date, revision]);
 
   const refresh = () => setRevision((value) => value + 1);
-  const visible = loadedDate === date ? items : [];
+  const rawVisible = loadedDate === date ? items : [];
+  const visible = role === "DOCTOR" ? rawVisible.filter((item) => item.status !== "PENDING") : rawVisible;
+  const visibleColumns = role === "DOCTOR" ? columns.filter((col) => col.status !== "PENDING") : columns;
   const canAct = !loading && !error && !busyId && !!date && loadedDate === date;
   function updated(item: Appointment, label: string) {
     setItems((rows) => rows.map((row) => row.id === item.id ? { ...row, ...item } : row));
@@ -133,7 +135,7 @@ function AuthenticatedQueue({ session, PatientLookup, hideHeader = false }: Queu
         <p>Chọn ngày khác hoặc tải lại để kiểm tra lịch mới.</p><button type="button" onClick={refresh}>Kiểm tra lại</button>
       </section>}
       <div className={styles.columns} aria-label="Bảng hàng đợi" aria-busy={loading ? "true" : undefined} style={{ opacity: loading ? 0.75 : 1, transition: "opacity 0.2s ease" }}>
-        {columns.map((column) => {
+        {visibleColumns.map((column) => {
           const rows = visible.filter((item) => item.status === column.status);
           return <section key={column.status} className={styles.column} aria-label={column.title}>
             <header className={styles.columnHeader}><h2>{column.title}</h2><span aria-label={`${rows.length} lịch hẹn`}>{rows.length}</span></header>

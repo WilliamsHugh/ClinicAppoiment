@@ -158,10 +158,18 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
         });
 
         if (request !== requestRef.current) return;
-        const items = res.data.items;
+        const rawItems = res.data.items;
+        const items =
+          role === "DOCTOR"
+            ? rawItems.filter((item) => item.status !== "PENDING")
+            : rawItems;
         setAppointments(items);
         setLoadedQuery(queryKey);
-        setTotalCount(res.data.total ?? items.length);
+        setTotalCount(
+          role === "DOCTOR" && (res.data.total ?? rawItems.length) <= rawItems.length
+            ? items.length
+            : (res.data.total ?? items.length)
+        );
         setIsStaleData(false);
 
         const inlinePatientNames: Record<string, string> = {};
@@ -548,6 +556,7 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
 
       {/* Filter Bar */}
       <AppointmentFilterBar
+        role={role}
         date={selectedDate}
         onDateChange={(d) => {
           setSelectedDate(d);
