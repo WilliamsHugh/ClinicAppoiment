@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import crypto from "node:crypto";
 
-const GATEWAY_URL = "http://127.0.0.1:8080";
-const STAFF_EMAIL = "staff.live.e2e@clinic.test";
-const ADMIN_EMAIL = "admin.live.e2e@clinic.test";
-const PASSWORD = "Password123!";
-const TOTP_SECRET = "JBSWY3DPEHPK3PXP";
+const GATEWAY_URL = process.env.GATEWAY_URL || "http://127.0.0.1:8080";
+const STAFF_EMAIL = process.env.M2_E2E_STAFF_EMAIL ?? "";
+const ADMIN_EMAIL = process.env.M2_E2E_ADMIN_EMAIL ?? "";
+const PASSWORD = process.env.M2_E2E_TEST_PASSWORD ?? "";
+const TOTP_SECRET = process.env.M2_E2E_TEST_TOTP_SECRET ?? "";
+const liveEnabled = process.env.M2_E2E_RUN_LIVE === "1";
 
 function generateTotp(secret: string): string {
   const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
@@ -34,7 +35,7 @@ function generateTotp(secret: string): string {
   return code.toString().padStart(6, "0");
 }
 
-describe("M2-INTEGRATION-006: Staff/Admin Live Auth, MFA & Session Lifecycle via Gateway (port 8080)", () => {
+describe.skipIf(!liveEnabled)("M2-INTEGRATION-006: Staff/Admin Live Auth, MFA & Session Lifecycle via Gateway (port 8080)", () => {
   it("E2E-AUTH-STAFF: login PENDING_MFA -> TOTP verify -> ACTIVE -> session revocation via /profile", async () => {
     // 1. Staff Login returns PENDING_MFA
     const loginRes = await fetch(`${GATEWAY_URL}/api/v1/auth/login`, {

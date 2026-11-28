@@ -11,15 +11,19 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   HttpOverrides.global = null;
 
-  const gatewayUrl = 'http://127.0.0.1:8080';
-  const patientEmail = 'patient.live.e2e@clinic.test';
-  const patientPassword = 'Password123!';
+  final liveEnabled = Platform.environment['M2_E2E_RUN_LIVE'] == '1';
+  final gatewayUrl =
+      Platform.environment['GATEWAY_URL'] ?? 'http://127.0.0.1:8080';
+  final patientEmail = Platform.environment['M2_E2E_PATIENT_EMAIL'] ?? '';
+  final patientPassword = Platform.environment['M2_E2E_TEST_PASSWORD'] ?? '';
 
   setUp(() {
     FlutterSecureStorage.setMockInitialValues({});
   });
 
-  group('M2-INTEGRATION-006: Patient Live Auth & Session via Gateway (port 8080)', () {
+  group(
+      'M2-INTEGRATION-006: Patient Live Auth & Session via Gateway (port 8080)',
+      () {
     test(
       'E2E-AUTH-PATIENT: Live login -> activity -> restore -> logout lifecycle',
       () async {
@@ -92,6 +96,7 @@ void main() {
 
         realClient.close();
       },
+      skip: !liveEnabled,
     );
   });
 }

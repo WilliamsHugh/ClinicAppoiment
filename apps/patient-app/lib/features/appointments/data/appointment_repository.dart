@@ -77,7 +77,7 @@ class AppointmentRepository {
     RequestCancellation? cancellation,
   }) async {
     final items = <String, PatientAppointment>{};
-    for (var page = 1; ; page++) {
+    for (var page = 1;; page++) {
       final response = await _api.get(
         '/api/v1/appointments',
         query: {
@@ -181,7 +181,7 @@ class AppointmentRepository {
     RequestCancellation? cancellation,
   }) async {
     try {
-      for (var page = 1; ; page++) {
+      for (var page = 1;; page++) {
         final response = await _api.get(
           '/api/v1/specialties',
           query: {'page': page, 'limit': 100},
@@ -230,8 +230,8 @@ class AppointmentRepository {
     final specialty = item.specialty != 'Lịch khám'
         ? item.specialty
         : (effectiveSpecialtyId != null
-              ? (_specialtyNames[effectiveSpecialtyId] ?? item.specialty)
-              : item.specialty);
+            ? (_specialtyNames[effectiveSpecialtyId] ?? item.specialty)
+            : item.specialty);
     return item.withNames(
       doctorName: doctorName,
       specialty: specialty,
@@ -288,52 +288,15 @@ class AppointmentRepository {
     String? idempotencyKey,
   }) {
     final trimmedReason = reason?.trim();
-    return _change(id, 'cancel', {
-      if (trimmedReason != null && trimmedReason.isNotEmpty)
-        'reason': trimmedReason,
-    }, idempotencyKey: idempotencyKey);
+    return _change(
+        id,
+        'cancel',
+        {
+          if (trimmedReason != null && trimmedReason.isNotEmpty)
+            'reason': trimmedReason,
+        },
+        idempotencyKey: idempotencyKey);
   }
-
-  Future<List<Map<String, dynamic>>> _withDoctorNames(
-    List<Map<String, dynamic>> items,
-  ) async {
-    final ids = items
-        .where((item) => item['doctorName'] == null)
-        .map((item) => item['doctorId'])
-        .whereType<String>()
-        .toSet();
-    await Future.wait(
-      ids.where((id) => !_doctorNames.containsKey(id)).map((id) async {
-        try {
-          final response = await _api.get('/api/v1/doctors/$id');
-          final name = (response.data as Map<String, dynamic>)['displayName'];
-          if (name is String && name.isNotEmpty) _doctorNames[id] = name;
-        } catch (_) {
-          // Keep the appointment visible when the directory is temporarily unavailable.
-        }
-      }),
-    );
-    return items
-        .map(
-          (item) => <String, dynamic>{
-            ...item,
-            'doctorName':
-                item['doctorName'] ??
-                _doctorNames[item['doctorId']] ??
-                'Bác sĩ phụ trách',
-            'specialty': item['specialty'] ?? 'Lịch khám',
-          },
-        )
-        .toList(growable: false);
-  }
-
-  Future<PatientAppointment> cancel(
-    String id, {
-    String? reason,
-    String? idempotencyKey,
-  }) => _change(id, 'cancel', {
-    if (reason != null) 'reason': reason.trim(),
-  }, idempotencyKey: idempotencyKey);
 
   Future<PatientAppointment> reschedule(
     String id,
@@ -349,12 +312,16 @@ class AppointmentRepository {
       );
     }
     final trimmedReason = reason?.trim();
-    return _change(id, 'reschedule', {
-      'scheduledStartAt': start.toUtc().toIso8601String(),
-      'scheduledEndAt': end.toUtc().toIso8601String(),
-      if (trimmedReason != null && trimmedReason.isNotEmpty)
-        'reason': trimmedReason,
-    }, idempotencyKey: idempotencyKey);
+    return _change(
+        id,
+        'reschedule',
+        {
+          'scheduledStartAt': start.toUtc().toIso8601String(),
+          'scheduledEndAt': end.toUtc().toIso8601String(),
+          if (trimmedReason != null && trimmedReason.isNotEmpty)
+            'reason': trimmedReason,
+        },
+        idempotencyKey: idempotencyKey);
   }
 }
 
