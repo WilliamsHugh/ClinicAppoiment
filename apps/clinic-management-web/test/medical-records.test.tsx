@@ -353,7 +353,7 @@ describe("Medical Records Feature Components (M3-WEB-011)", () => {
 
       expect(container.textContent).toContain("Hồ sơ bệnh án gần đây");
       expect(container.textContent).toContain("Viêm họng cấp");
-      expect(container.textContent).toContain("Bản nháp (DRAFT)");
+      expect(container.textContent).toContain("Đang cập nhật");
     });
 
     it("supports doctor draft save flow without confirm modal and keeps form editable", async () => {
@@ -405,9 +405,9 @@ describe("Medical Records Feature Components (M3-WEB-011)", () => {
         changeInputValue(diagnosisInput, "Cảm cúm thông thường");
       });
 
-      // Click "Lưu nháp (DRAFT)"
+      // Click "Lưu tạm hồ sơ"
       const draftBtn = Array.from(container.querySelectorAll("button")).find(
-        (b) => b.textContent?.includes("Lưu nháp")
+        (b) => b.textContent?.includes("Lưu tạm")
       );
       expect(draftBtn).toBeDefined();
 
@@ -426,8 +426,8 @@ describe("Medical Records Feature Components (M3-WEB-011)", () => {
 
       // Verify form is still editable (not locked readonly)
       expect(symptomsInput.readOnly).toBe(false);
-      expect(container.textContent).toContain("Đã lưu nháp hồ sơ khám bệnh thành công");
-      expect(container.textContent).toContain("Bản nháp (DRAFT)");
+      expect(container.textContent).toContain("Đã lưu tạm hồ sơ khám bệnh thành công");
+      expect(container.textContent).toContain("Đang cập nhật");
     });
 
     it("requires ConfirmModal before FINAL and locks form to readonly only after server success", async () => {
@@ -479,9 +479,9 @@ describe("Medical Records Feature Components (M3-WEB-011)", () => {
         changeInputValue(diagnosisInput, "Viêm amidan");
       });
 
-      // Click "Chốt bệnh án (FINAL)"
+      // Click "Hoàn tất bệnh án"
       const finalBtn = Array.from(container.querySelectorAll("button")).find(
-        (b) => b.textContent?.includes("Chốt bệnh án")
+        (b) => b.textContent?.includes("Hoàn tất bệnh án")
       );
       expect(finalBtn).toBeDefined();
 
@@ -490,13 +490,13 @@ describe("Medical Records Feature Components (M3-WEB-011)", () => {
       });
 
       // ConfirmModal MUST be shown
-      expect(document.body.textContent).toContain("Xác nhận chốt bệnh án (FINAL)");
-      expect(document.body.textContent).toContain("Sau khi chốt bệnh án ở trạng thái FINAL");
+      expect(document.body.textContent).toContain("Xác nhận hoàn tất bệnh án");
+      expect(document.body.textContent).toContain("Sau khi hoàn tất bệnh án");
       expect(postCalled).toBe(false);
 
       // Confirm in dialog
       const confirmBtn = Array.from(document.body.querySelectorAll("button")).find(
-        (b) => b.textContent?.includes("Xác nhận chốt bệnh án")
+        (b) => b.textContent?.includes("Xác nhận hoàn tất")
       );
       expect(confirmBtn).toBeDefined();
 
@@ -523,10 +523,10 @@ describe("Medical Records Feature Components (M3-WEB-011)", () => {
       // Form is now locked (readonly)
       const symptomsInput = container.querySelector("#symptoms-input") as HTMLTextAreaElement;
       expect(symptomsInput.readOnly).toBe(true);
-      expect(container.textContent).toContain("Hồ sơ đã được chốt hoàn tất (FINAL)");
-      expect(container.textContent).toContain("FINAL · ĐÃ CHỐT HOÀN TẤT");
+      expect(container.textContent).toContain("Hồ sơ bệnh án đã hoàn tất");
+      expect(container.textContent).toContain("HỒ SƠ ĐÃ HOÀN TẤT");
       expect(container.textContent).toContain("Trạng thái hoàn thành lịch hẹn chưa được xác nhận.");
-      expect(container.textContent).not.toContain("Lịch hẹn đã hoàn thành (COMPLETED)");
+      expect(container.textContent).not.toContain("Ca khám đã hoàn thành.");
       expect(container.textContent).toContain("Lập hồ sơ ca khám mới");
     });
 
@@ -609,7 +609,7 @@ describe("Medical Records Feature Components (M3-WEB-011)", () => {
 
       // Click draft
       const draftBtn = Array.from(container.querySelectorAll("button")).find(
-        (b) => b.textContent?.includes("Lưu nháp")
+        (b) => b.textContent?.includes("Lưu tạm")
       );
       await act(async () => {
         draftBtn?.click();
@@ -638,7 +638,7 @@ describe("Medical Records Feature Components (M3-WEB-011)", () => {
       });
 
       expect(attempts).toBe(2);
-      expect(container.textContent).toContain("Đã lưu nháp hồ sơ khám bệnh thành công");
+      expect(container.textContent).toContain("Đã lưu tạm hồ sơ khám bệnh thành công");
       expect(symptomsInput.value).toBe("Đau tức ngực trái");
     });
 
@@ -688,7 +688,7 @@ describe("Medical Records Feature Components (M3-WEB-011)", () => {
       const diagnosisInput = container.querySelector("#diagnosis-input") as HTMLTextAreaElement;
       await act(async () => { changeInputValue(diagnosisInput, "Cúm A mức độ nhẹ"); });
 
-      const draftBtn = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("Lưu nháp"));
+      const draftBtn = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("Lưu tạm"));
       await act(async () => { draftBtn?.click(); });
       await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
 
@@ -704,7 +704,7 @@ describe("Medical Records Feature Components (M3-WEB-011)", () => {
 
       expect(capturedKeys.length).toBe(2);
       expect(capturedKeys[1]).toBe(capturedKeys[0]); // EXACT same key preserved across retries
-      expect(container.textContent).toContain("Đã lưu nháp hồ sơ khám bệnh thành công");
+      expect(container.textContent).toContain("Đã lưu tạm hồ sơ khám bệnh thành công");
       expect(diagnosisInput.value).toBe("Cúm A mức độ nhẹ");
     });
 
@@ -754,7 +754,7 @@ describe("Medical Records Feature Components (M3-WEB-011)", () => {
       const diagnosisInput = container.querySelector("#diagnosis-input") as HTMLTextAreaElement;
       await act(async () => { changeInputValue(diagnosisInput, "Chẩn đoán sửa đổi bởi bác sĩ"); });
 
-      const draftBtn = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("Lưu nháp"));
+      const draftBtn = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("Lưu tạm"));
       await act(async () => { draftBtn?.click(); });
       await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
 
@@ -775,7 +775,7 @@ describe("Medical Records Feature Components (M3-WEB-011)", () => {
       await act(async () => { draftBtn?.click(); });
       await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
 
-      expect(container.textContent).toContain("Đã lưu nháp hồ sơ khám bệnh thành công");
+      expect(container.textContent).toContain("Đã lưu tạm hồ sơ khám bệnh thành công");
       expect(lastExpectedVersion).toBe(2);
     });
 
@@ -885,7 +885,7 @@ describe("Medical Records Feature Components (M3-WEB-011)", () => {
 
       // Old record is visible
       expect(container.textContent).toContain("Viêm họng cấp");
-      expect(container.textContent).toContain("Đã chốt (FINAL)");
+      expect(container.textContent).toContain("Đã hoàn tất");
 
       // Click "Làm mới"
       const refreshBtn = Array.from(container.querySelectorAll("button")).find(
@@ -958,7 +958,7 @@ describe("Medical Records Feature Components (M3-WEB-011)", () => {
       await act(async () => { root.render(<MedicalRecordsPanel />); });
       await unlockRecord(container);
       expect(container.querySelector<HTMLTextAreaElement>("#symptoms-input")?.value).toBe(target.symptoms);
-      await act(async () => { Array.from(container.querySelectorAll("button")).find((button) => button.textContent?.includes("Lưu nháp"))?.click(); });
+      await act(async () => { Array.from(container.querySelectorAll("button")).find((button) => button.textContent?.includes("Lưu tạm"))?.click(); });
       expect(patchUrl).toBe(`/api/v1/medical-records/${target.id}`);
     });
 
@@ -981,7 +981,7 @@ describe("Medical Records Feature Components (M3-WEB-011)", () => {
       const select = container.querySelector<HTMLSelectElement>("#appointment-select")!;
       expect(select.options.length).toBe(22);
       await act(async () => { select.value = target.id; select.dispatchEvent(new Event("change", { bubbles: true })); });
-      await act(async () => { Array.from(container.querySelectorAll("button")).find((button) => button.textContent?.includes("Lưu nháp"))?.click(); });
+      await act(async () => { Array.from(container.querySelectorAll("button")).find((button) => button.textContent?.includes("Lưu tạm"))?.click(); });
       expect(savedAppointment).toBe(target.id);
       expect(queries.map((query) => [query.get("status"), query.get("page")])).toEqual([["CHECKED_IN", "1"], ["CHECKED_IN", "2"]]);
     });
@@ -1022,7 +1022,7 @@ describe("Medical Records Feature Components (M3-WEB-011)", () => {
 
     it.each([
       ["PENDING", "Đang đồng bộ trạng thái lịch hẹn."],
-      ["COMPLETED", "Lịch hẹn đã hoàn thành (COMPLETED)."],
+      ["COMPLETED", "Ca khám đã hoàn thành."],
     ] as const)("uses authoritative record completion evidence: %s", async (completion, expected) => {
       currentSession = makeSession("DOCTOR");
       const target = { ...mockFinalRecord, appointmentCompletion: completion };
@@ -1036,11 +1036,11 @@ describe("Medical Records Feature Components (M3-WEB-011)", () => {
         return failure("Not found", 404);
       });
       await act(async () => { root.render(<MedicalRecordsPanel />); });
-      await act(async () => { Array.from(container.querySelectorAll("button")).find((button) => button.textContent?.includes("Xem hồ sơ (Chỉ đọc)"))?.click(); });
+      await act(async () => { Array.from(container.querySelectorAll("button")).find((button) => button.textContent?.includes("Xem chi tiết hồ sơ"))?.click(); });
       await unlockRecord(container);
       expect(container.textContent).toContain(expected);
       expect(container.querySelector<HTMLTextAreaElement>("#diagnosis-input")?.readOnly).toBe(true);
-      if (completion === "PENDING") expect(container.textContent).not.toContain("Lịch hẹn đã hoàn thành (COMPLETED).");
+      if (completion === "PENDING") expect(container.textContent).not.toContain("Ca khám đã hoàn thành.");
     });
   });
 });

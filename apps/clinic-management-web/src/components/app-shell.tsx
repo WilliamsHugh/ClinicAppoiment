@@ -243,6 +243,8 @@ export function AppShell({ children, NotificationSlot }: AppShellProps) {
         >
           {visibleRoutes(session).map((route) => {
             const isActive = pathname === route.href;
+            const showUnreadPill =
+              route.href === "/notifications" && unreadCount !== null && unreadCount > 0;
             return (
               <Link
                 key={route.href}
@@ -252,7 +254,12 @@ export function AppShell({ children, NotificationSlot }: AppShellProps) {
                 className={`${styles.navItem} ${isActive ? styles.navItemActive : ""}`}
               >
                 {getNavIcon(route.href)}
-                <span>{route.label}</span>
+                <span className={styles.navItemLabel}>{route.label}</span>
+                {showUnreadPill && (
+                  <span className={styles.sidebarUnreadPill}>
+                    {unreadCount > 99 ? "99+" : unreadCount}
+                  </span>
+                )}
               </Link>
             );
           })}
@@ -298,7 +305,7 @@ export function AppShell({ children, NotificationSlot }: AppShellProps) {
             </span>
           </div>
 
-          {/* Right actions: Notification + Clean Profile Dropdown */}
+          {/* Right status summary: non-redundant identity indicator (since Notifications & Profile live in Sidebar) */}
           <div className={`${styles.topbarRight} session-summary`}>
             {session.status === "authenticated" && (
               <>
@@ -310,7 +317,7 @@ export function AppShell({ children, NotificationSlot }: AppShellProps) {
                   <Link
                     href="/notifications"
                     title="Thông báo"
-                    className={styles.notificationLink}
+                    className={styles.notificationIconBtn}
                     aria-label={
                       unreadCount !== null && unreadCount > 0
                         ? `Thông báo (${unreadCount} chưa đọc)`
@@ -329,7 +336,7 @@ export function AppShell({ children, NotificationSlot }: AppShellProps) {
                         </span>
                       )}
                     </div>
-                    <span className={styles.notificationText}>Thông báo</span>
+                    <span className="sr-only">Thông báo</span>
                     {isLoadingUnread && unreadCount === null ? (
                       <span
                         className={styles.notificationBadgeSkeleton}
@@ -340,79 +347,13 @@ export function AppShell({ children, NotificationSlot }: AppShellProps) {
                   </Link>
                 )}
 
-                <div ref={profileMenuRef} className={styles.profileMenuContainer}>
-                  <button
-                    type="button"
-                    className={`${styles.profileTriggerButton} ${
-                      profileMenuOpen ? styles.profileTriggerButtonActive : ""
-                    }`}
-                    onClick={() => setProfileMenuOpen((prev) => !prev)}
-                    aria-expanded={profileMenuOpen}
-                    aria-haspopup="menu"
-                    title="Tài khoản & Hồ sơ cá nhân"
-                  >
-                    <span className={styles.profileTriggerAvatar} aria-hidden="true">
-                      {initials}
-                      <span
-                        className={`session-dot session-dot-${session.status} ${styles.profileStatusDot}`}
-                      />
-                    </span>
-                    <span className={styles.profileTriggerInfo}>
-                      <span className={styles.profileTriggerName}>{displayName}</span>
-                      <span className={styles.profileTriggerRole}>{clinicRoleLabel(role)}</span>
-                    </span>
-                    <ChevronDown
-                      size={14}
-                      aria-hidden="true"
-                      className={`${styles.profileChevron} ${
-                        profileMenuOpen ? styles.profileChevronOpen : ""
-                      }`}
-                    />
-                  </button>
-
-                  {profileMenuOpen && (
-                    <div
-                      className={styles.profileDropdown}
-                      role="menu"
-                      aria-label="Menu tài khoản người dùng"
-                    >
-                      <div className={styles.profileDropdownHeader}>
-                        <div className={styles.profileDropdownName}>{displayName}</div>
-                        {session.identity?.email && (
-                          <div className={styles.profileDropdownEmail}>
-                            {session.identity.email}
-                          </div>
-                        )}
-                      </div>
-
-                      <div className={styles.profileDropdownList}>
-                        <Link
-                          href="/profile"
-                          role="menuitem"
-                          className={styles.profileDropdownItem}
-                          onClick={() => setProfileMenuOpen(false)}
-                        >
-                          <UserCircle size={16} aria-hidden="true" />
-                          <span>Hồ sơ cá nhân</span>
-                        </Link>
-                      </div>
-
-                      <div className={styles.profileDropdownFooter}>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          className={styles.profileDropdownLogout}
-                          onClick={() => {
-                            setProfileMenuOpen(false);
-                            setConfirmSignOutOpen(true);
-                          }}
-                        >
-                          <LogOut size={15} aria-hidden="true" />
-                          <span>Đăng xuất</span>
-                        </button>
-                      </div>
-                    </div>
-                  )}
+                <div className={styles.shiftIdentityChip}>
+                  <span
+                    className={`session-dot session-dot-${session.status}`}
+                    aria-hidden="true"
+                  />
+                  <span className={styles.shiftIdentityName}>{displayName}</span>
+                  <span className={styles.shiftIdentityRole}>{clinicRoleLabel(role)}</span>
                 </div>
               </>
             )}

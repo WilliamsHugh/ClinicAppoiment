@@ -337,33 +337,66 @@
   align-items: center;
 }
 
-.notificationLink {
-  min-height: 40px;
-  min-width: 44px;
-  justify-content: center;
-  color: #1e293b;
-  text-decoration: none;
+.navItemLabel {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebarUnreadPill {
+  background: var(--danger);
+  color: #ffffff;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 999px;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.notificationIconBtn {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
   display: inline-flex;
   align-items: center;
-  padding: 6px 12px;
-  border-radius: 10px;
-  background-color: #ffffff;
-  border: 1px solid #cbd5e1;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
-  font-size: 0.8125rem;
-  gap: 8px;
-  font-weight: 600;
-  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  justify-content: center;
+  color: #64748b;
+  background: transparent;
+  border: 1px solid transparent;
+  text-decoration: none;
+  transition: background-color 0.15s ease, color 0.15s ease;
 }
 
-.notificationLink svg {
-  color: var(--primary);
-}
-
-.notificationLink:hover {
-  background-color: #f8fafc;
-  border-color: #93c5fd;
+.notificationIconBtn:hover {
+  background: #f1f5f9;
   color: #0f172a;
+}
+
+.shiftIdentityChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+}
+
+.shiftIdentityName {
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.shiftIdentityRole {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #2563eb;
+  padding-left: 8px;
+  border-left: 1px solid #cbd5e1;
 }
 
 /* Interactive Profile Trigger & Dropdown Popover */
