@@ -130,20 +130,6 @@ export function ClinicLandingPage() {
                   priority
                   className={styles.heroDoctorImage}
                 />
-                <div className={styles.heroFloatingBadgeLeft}>
-                  <CalendarCheck size={16} aria-hidden="true" />
-                  <div>
-                    <strong>Lịch hẹn &amp; Hàng đợi</strong>
-                    <span>Đồng bộ thời gian thực</span>
-                  </div>
-                </div>
-                <div className={styles.heroFloatingBadgeRight}>
-                  <Stethoscope size={16} aria-hidden="true" />
-                  <div>
-                    <strong>Hồ sơ bệnh án điện tử</strong>
-                    <span>Bảo mật lâm sàng 2 lớp</span>
-                  </div>
-                </div>
               </div>
             </div>
           </div>

@@ -242,58 +242,6 @@
   filter: drop-shadow(0 14px 28px rgba(15, 23, 42, 0.14));
 }
 
-.heroFloatingBadgeLeft,
-.heroFloatingBadgeRight {
-  position: absolute;
-  z-index: 3;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 14px;
-  background: rgba(255, 255, 255, 0.96);
-  backdrop-filter: blur(8px);
-  border: 1px solid #bfdbfe;
-  border-radius: 12px;
-  box-shadow: 0 10px 24px -4px rgba(15, 23, 42, 0.14);
-}
-
-.heroFloatingBadgeLeft {
-  left: -8px;
-  bottom: 24px;
-}
-
-.heroFloatingBadgeRight {
-  right: -8px;
-  top: 26%;
-}
-
-.heroFloatingBadgeLeft svg,
-.heroFloatingBadgeRight svg {
-  color: var(--primary);
-  flex-shrink: 0;
-}
-
-.heroFloatingBadgeLeft div,
-.heroFloatingBadgeRight div {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.25;
-}
-
-.heroFloatingBadgeLeft strong,
-.heroFloatingBadgeRight strong {
-  font-size: 0.78rem;
-  font-weight: 700;
-  color: #0f172a;
-}
-
-.heroFloatingBadgeLeft span,
-.heroFloatingBadgeRight span {
-  font-size: 0.7rem;
-  font-weight: 500;
-  color: #475569;
-}
-
 .captionDot {
   width: 8px;
   height: 8px;
