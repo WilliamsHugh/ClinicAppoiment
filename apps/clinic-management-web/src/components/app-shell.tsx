@@ -301,7 +301,7 @@ export function AppShell({ children, NotificationSlot }: AppShellProps) {
 
             <span className={styles.topbarSubtitle}>
               <Calendar size={14} aria-hidden="true" />
-              <span>{todayLabel} · GMT+7</span>
+              <span>{todayLabel}</span>
             </span>
           </div>
 
@@ -377,7 +377,7 @@ export function AppShell({ children, NotificationSlot }: AppShellProps) {
             ) : null}
           </div>
         </header>
-        <div className={styles.mobileDate}>{todayLabel} · UTC+7</div>
+        <div className={styles.mobileDate}>{todayLabel}</div>
 
         {session.recovery && (
           <div className={styles.recoveryBanner} role="alert">

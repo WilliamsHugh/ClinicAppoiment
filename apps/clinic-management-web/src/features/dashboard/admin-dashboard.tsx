@@ -118,7 +118,7 @@ export function AdminDashboard() {
                 {isRefreshing
                   ? "Đang kiểm tra lại dịch vụ..."
                   : lastHealthChecked
-                  ? `Thời điểm nhận kết quả tại trình duyệt: ${formattedHealthTime} (UTC+7)`
+                  ? `Thời điểm nhận kết quả tại trình duyệt: ${formattedHealthTime}`
                   : "Đang kiểm tra kết nối"}
               </span>
             </div>

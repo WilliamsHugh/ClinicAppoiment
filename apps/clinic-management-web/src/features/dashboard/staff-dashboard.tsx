@@ -401,7 +401,7 @@ export function StaffDashboard() {
               })}
             </div>
             <p style={{ fontSize: "0.75rem", color: "var(--muted)", margin: 0, textAlign: "center" }}>
-              Số liệu cập nhật theo giờ Việt Nam (UTC+7)
+              Số liệu cập nhật theo ca trực trong ngày
             </p>
           </section>
 

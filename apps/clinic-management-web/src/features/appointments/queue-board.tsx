@@ -109,7 +109,7 @@ function AuthenticatedQueue({ session, PatientLookup, hideHeader = false }: Queu
   }
   return <div className={styles.board}>
     {!hideHeader && <header><h1>Hàng đợi khám</h1>
-      <p className={styles.muted}>{role === "DOCTOR" ? "Lịch khám được phân công cho bạn." : "Theo dõi lịch hẹn và đón tiếp bệnh nhân trong ngày."} Giờ Việt Nam (UTC+7).</p>
+      <p className={styles.muted}>{role === "DOCTOR" ? "Lịch khám được phân công cho bạn." : "Theo dõi lịch hẹn và đón tiếp bệnh nhân trong ngày."}</p>
     </header>}
     <section className={styles.toolbar} aria-label="Bộ lọc lịch hẹn">
       <label>Ngày khám<input type="date" required value={date} disabled={!!busyId}
@@ -156,7 +156,7 @@ function AuthenticatedQueue({ session, PatientLookup, hideHeader = false }: Queu
       onConfirm={() => confirmation ? quickAction(confirmation.item, confirmation.action) : undefined}>
       {confirmation && <>
         <p><strong>{confirmation.item.patientName}</strong> · {confirmation.item.doctorName}</p>
-        <p>{date} · {clinicTime(confirmation.item.scheduledStartAt)}–{clinicTime(confirmation.item.scheduledEndAt)} (UTC+7)</p>
+        <p>{date} · {clinicTime(confirmation.item.scheduledStartAt)}–{clinicTime(confirmation.item.scheduledEndAt)}</p>
         <p>{confirmation.action === "check-in"
           ? "Ghi nhận bệnh nhân đã có mặt tại phòng khám và chuyển vào hàng đợi chờ khám?"
           : "Xác nhận lịch hẹn khám cho bệnh nhân này?"}</p>

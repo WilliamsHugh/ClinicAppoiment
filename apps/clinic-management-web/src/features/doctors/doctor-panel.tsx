@@ -452,7 +452,7 @@ export function DoctorPanel() {
                 <div className={styles.doctorSlotGrid}>
                   <div className={styles.datePickerPanel}>
                     <label>
-                      Ngày khám (UTC+7)
+                      Ngày khám
                       <input
                         type="date"
                         min={localToday()}
@@ -461,7 +461,7 @@ export function DoctorPanel() {
                       />
                     </label>
                     <p className={styles.muted}>
-                      Giờ Việt Nam (UTC+7). Khung giờ được kiểm tra lại khi tạo lịch hẹn.
+                      Khung giờ được kiểm tra lại khi tạo lịch hẹn.
                     </p>
                   </div>
 
@@ -493,7 +493,7 @@ export function DoctorPanel() {
                     ) : slots.length === 0 ? (
                       <p className={styles.emptySlotNotice}>Không có khung giờ phù hợp trong ngày này.</p>
                     ) : (
-                      <div className={styles.chips} aria-label="Khung giờ khả dụng (UTC+7)">
+                      <div className={styles.chips} aria-label="Khung giờ khả dụng">
                         {slots.map((slot) => (
                           <span key={slot.startAt}>
                             {displayTime(slot.startAt)} – {displayTime(slot.endAt)}

@@ -133,7 +133,7 @@ export function AppointmentsTable({
                     <td className={styles.appointmentTime}>
                       <div className={styles.timeCell}>
                         <span className={styles.timeHours}>{timeRange}</span>
-                        <span className={styles.timeDate}>{dateStr} · UTC+7</span>
+                        <span className={styles.timeDate}>{dateStr}</span>
                       </div>
                     </td>
                     <td className={styles.appointmentPatient}>

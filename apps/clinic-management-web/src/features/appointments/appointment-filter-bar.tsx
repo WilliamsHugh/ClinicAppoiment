@@ -48,7 +48,7 @@ export function AppointmentFilterBar({
         <div className={styles.dateFilterGroup}>
           <label htmlFor="appointment-date-filter" className={styles.dateLabel}>
             <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-              <Calendar size={14} aria-hidden="true" /> Ngày khám (UTC+7):
+              <Calendar size={14} aria-hidden="true" /> Ngày khám:
             </span>
           </label>
           <input

@@ -500,7 +500,7 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
       appointment.doctorSummary?.displayName ||
       doctorsMap[appointment.doctorId] ||
       "Chưa có tên bác sĩ";
-    return `${doctorLabel} · ${dateTime} (UTC+7).`;
+    return `${doctorLabel} · ${dateTime}.`;
   }
 
   const handleResetFilters = () => {

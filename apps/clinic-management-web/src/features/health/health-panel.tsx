@@ -154,8 +154,8 @@ export function HealthPanel() {
             {isRefreshing
               ? `Đang kiểm tra lại dịch vụ... (hiển thị kết quả nhận lúc ${formattedTime})`
               : error
-              ? `Lần nhận phản hồi thành công gần nhất tại trình duyệt: ${formattedTime} (Giờ Việt Nam UTC+7)`
-              : `Thời điểm nhận kết quả tại trình duyệt: ${formattedTime} (Giờ Việt Nam UTC+7)`}
+              ? `Lần nhận phản hồi thành công gần nhất tại trình duyệt: ${formattedTime}`
+              : `Thời điểm nhận kết quả tại trình duyệt: ${formattedTime}`}
           </span>
         </div>
         <Button

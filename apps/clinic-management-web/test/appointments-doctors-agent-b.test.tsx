@@ -162,7 +162,7 @@ describe("TV3 / M2-BOOKING-005 doctor task tabs", () => {
     });
     expect(host.textContent).toContain("Không thể tải ca làm việc");
     expect(host.textContent).toContain("Nghỉ tập huấn");
-    expect(host.querySelector('[aria-label="Khung giờ khả dụng (UTC+7)"]')).not.toBeNull();
+    expect(host.querySelector('[aria-label="Khung giờ khả dụng"]')).not.toBeNull();
     expect(host.textContent).not.toContain("Chưa có lịch làm việc định kỳ");
   });
 
