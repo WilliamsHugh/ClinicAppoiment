@@ -220,12 +220,15 @@ export function AppShell({ children, NotificationSlot }: AppShellProps) {
               <Image
                 src="/images/logo.png"
                 alt="Health&Human Logo"
-                width={26}
-                height={26}
+                width={24}
+                height={24}
                 style={{ objectFit: "contain" }}
               />
             </span>
-            <span className={styles.brandText}>Health&amp;Human</span>
+            <span className={styles.brandTextGroup}>
+              <span className={styles.brandText}>Health&amp;Human</span>
+              <span className={styles.brandSubtext}>Cổng điều hành</span>
+            </span>
           </Link>
           <button ref={drawerCloseRef} type="button" className={styles.drawerClose}
             aria-label="Đóng menu điều hướng" onClick={() => setMobileMenuOpen(false)}>
@@ -255,15 +258,9 @@ export function AppShell({ children, NotificationSlot }: AppShellProps) {
           })}
         </nav>
 
-        {/* Sidebar Footer User Box (Compact 1-row) */}
+        {/* Sidebar Footer Logout Action (Positioned cleanly away from bottom-left dev badge, no duplicate profile text) */}
         {session.status === "authenticated" ? (
           <div className={styles.sidebarFooter}>
-            <div className={styles.userAvatar} aria-hidden="true">
-              {initials}
-            </div>
-            <div className={styles.userInfo}>
-              <div className={styles.userName}>{displayName}</div>
-            </div>
             <button
               type="button"
               onClick={() => setConfirmSignOutOpen(true)}
@@ -271,7 +268,7 @@ export function AppShell({ children, NotificationSlot }: AppShellProps) {
               aria-label="Đăng xuất"
               title="Đăng xuất khỏi hệ thống"
             >
-              <LogOut size={14} aria-hidden="true" />
+              <LogOut size={15} aria-hidden="true" />
               <span>Đăng xuất</span>
             </button>
           </div>
