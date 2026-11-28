@@ -219,7 +219,7 @@ describe("M2-INTEGRATION-006: Staff/Admin Live Auth, MFA & Session Lifecycle via
     });
     const adminChData = await adminChRes.json();
     if (!adminChRes.ok) {
-      console.error("adminChRes error:", adminChData);
+      throw new Error(`Admin challenge failed (${adminChRes.status})`);
     }
     expect(adminChRes.status).toBe(201);
     const adminTotp = generateTotp(TOTP_SECRET);
