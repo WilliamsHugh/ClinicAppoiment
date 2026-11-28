@@ -49,8 +49,31 @@
 }
 
 .passwordField { position: relative; }
-.passwordField input { padding-right: 48px !important; }
-.passwordToggle { position: absolute; right: 0; top: 24px; min-width: 44px; min-height: 44px; padding: 8px; }
+.passwordField input { padding-right: 44px !important; }
+.passwordField input::-ms-reveal,
+.passwordField input::-ms-clear {
+  display: none;
+}
+.passwordToggle {
+  position: absolute;
+  right: 5px;
+  top: 28px;
+  width: 34px;
+  height: 34px;
+  min-width: 34px !important;
+  min-height: 34px !important;
+  padding: 0 !important;
+  border: none !important;
+  border-radius: 6px;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #64748b;
+}
+.passwordToggle:hover:not(:disabled) {
+  background: #f1f5f9 !important;
+  color: #0f172a !important;
+  border: none !important;
+}
 .rememberLabel { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 0.875rem; cursor: pointer; }
 .rememberLabel input { width: 20px; height: 20px; min-height: 0; margin: 0; accent-color: var(--brand); }
 .actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 12px; }
