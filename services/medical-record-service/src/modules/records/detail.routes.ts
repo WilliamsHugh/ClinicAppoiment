@@ -1,3 +1,4 @@
+import { isCurrentEncounter } from "../access-grants/current-encounter.js";
 import { Router } from "express";
 import { fail } from "../../middleware/errors.js";
 import { actor } from "../../middleware/guards.js";
@@ -6,7 +7,7 @@ import type { ClinicalClients } from "../../clients/clinical.js";
 
 export function createRecordDetailRouter(
   repository: Pick<MedicalRecordRepository, "findById" | "findGrantById">,
-  clients: Pick<ClinicalClients, "patientByUser" | "doctorByUser">
+  clients: Pick<ClinicalClients, "patientByUser" | "doctorByUser" | "appointmentEligibility">
 ) {
   const { patientByUser, doctorByUser } = clients;
   const router = Router();
@@ -54,6 +55,9 @@ export function createRecordDetailRouter(
           (grant.accessMode === "CURRENT_ENCOUNTER" && ((grant.recordId && grant.recordId !== record.id) ||
             (record.status === "DRAFT" && (record.doctorId !== doctor.id || record.appointmentId !== grant.appointmentId))))) {
           return fail(res, 403, "CLINICAL_ACCESS_DENIED", "Valid CURRENT_ENCOUNTER grant required");
+        }
+        if (grant.accessMode === "CURRENT_ENCOUNTER" && !await isCurrentEncounter(grant, clients.appointmentEligibility)) {
+          return fail(res, 403, "CLINICAL_ACCESS_DENIED", "The encounter is no longer active");
         }
         return res.json({ success: true, data: record });
       }

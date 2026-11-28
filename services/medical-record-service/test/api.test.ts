@@ -72,7 +72,7 @@ beforeEach(() => { vi.clearAllMocks(); mocks.findReplay.mockResolvedValue(null);
 
 describe("Medical Record API authorization", () => {
   it("rejects a request without trusted identity", async () => {
-    expect((await request(app).post("/api/v1/medical-records").send({})).status).toBe(401);
+    expect((await request(app).post("/api/v1/medical-records").set("Idempotency-Key", "medical-record-test-01").send({})).status).toBe(401);
   });
 
   it("does not let a patient read another patient's record", async () => {
@@ -116,6 +116,7 @@ describe("Medical Record API authorization", () => {
     // With valid grant
     mocks.findGrantById.mockResolvedValue({
       id: "grant-good",
+      appointmentId: ids.appointment,
       doctorId: ids.doctor,
       patientId: ids.patient,
       sessionId: "session-1",
@@ -165,7 +166,7 @@ describe("Medical Record API authorization", () => {
 
   it("rejects an invalid appointment", async () => {
     lookup(ids.doctor, false);
-    const response = await request(app).post("/api/v1/medical-records").set("X-User-Id", "doctor-user").set("X-Role", "DOCTOR")
+    const response = await request(app).post("/api/v1/medical-records").set("Idempotency-Key", "medical-record-test-02").set("X-User-Id", "doctor-user").set("X-Role", "DOCTOR")
       .send({ appointmentId: ids.appointment, patientId: ids.patient, doctorId: ids.doctor });
     expect(response.status).toBe(422);
     expect(mocks.create).not.toHaveBeenCalled();
@@ -173,7 +174,7 @@ describe("Medical Record API authorization", () => {
 
   it("rejects a doctor who is not assigned to the appointment", async () => {
     lookup(ids.otherDoctor);
-    const response = await request(app).post("/api/v1/medical-records").set("X-User-Id", "doctor-user").set("X-Role", "DOCTOR")
+    const response = await request(app).post("/api/v1/medical-records").set("Idempotency-Key", "medical-record-test-03").set("X-User-Id", "doctor-user").set("X-Role", "DOCTOR")
       .send({ appointmentId: ids.appointment, patientId: ids.patient, doctorId: ids.doctor });
     expect(response.status).toBe(403);
     expect(mocks.create).not.toHaveBeenCalled();
@@ -181,10 +182,10 @@ describe("Medical Record API authorization", () => {
 
   it("creates a record for the assigned doctor and resolved patient", async () => {
     mocks.create.mockResolvedValue({ id: ids.record });
-    const response = await request(app).post("/api/v1/medical-records").set("X-User-Id", "doctor-user").set("X-Role", "DOCTOR")
+    const response = await request(app).post("/api/v1/medical-records").set("Idempotency-Key", "medical-record-test-04").set("X-User-Id", "doctor-user").set("X-Role", "DOCTOR")
       .send({ appointmentId: ids.appointment, patientId: ids.patient, doctorId: ids.doctor, diagnosis: "Demo" });
     expect(response.status).toBe(201);
-    expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ createdBy: "doctor-user" }), "patient-user", undefined);
+    expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ createdBy: "doctor-user" }), "patient-user", "medical-record-test-04", expect.any(Object), undefined);
   });
 
   it("sends the Record-only User credential on both Patient lookups", async () => {
@@ -193,7 +194,7 @@ describe("Medical Record API authorization", () => {
     mocks.create.mockResolvedValue({ id: ids.record });
     const list = await request(app).get("/api/v1/medical-records")
       .set("X-User-Id", "patient-user").set("X-Role", "PATIENT");
-    const create = await request(app).post("/api/v1/medical-records")
+    const create = await request(app).post("/api/v1/medical-records").set("Idempotency-Key", "medical-record-test-05")
       .set("X-User-Id", "doctor-user").set("X-Role", "DOCTOR")
       .send({ appointmentId: ids.appointment, patientId: ids.patient, doctorId: ids.doctor });
     expect(list.status).toBe(200);
@@ -381,6 +382,14 @@ describe("Clinical Grants and Finalization", () => {
     expect(response.body.data.valid).toBe(true);
     expect(response.body.data.accessMode).toBe("CURRENT_ENCOUNTER");
 
+    vi.stubGlobal("fetch", lookup(ids.doctor, true, true, "COMPLETED"));
+    const closed = await request(app).post("/internal/v1/medical-records/access-grants/verify")
+      .set("X-Internal-Token", "appointment-to-record-grant-verification-test-token")
+      .send({ grantId: "grant-1", patientId: ids.patient, appointmentId: ids.appointment,
+        doctorId: ids.doctor, sessionId: "session-1" });
+    expect(closed.body.data).toEqual({ valid: false, reason: "ENCOUNTER_NOT_ACTIVE" });
+    vi.stubGlobal("fetch", lookup());
+
     const wrongSession = await request(app).post("/internal/v1/medical-records/access-grants/verify")
       .set("X-Internal-Token", "appointment-to-record-grant-verification-test-token")
       .send({ grantId: "grant-1", patientId: ids.patient, appointmentId: ids.appointment,
@@ -474,7 +483,7 @@ describe("Clinical Grants and Finalization", () => {
       }
     });
 
-    const response = await request(app).post(`/api/v1/medical-records/${ids.record}/finalize`)
+    const response = await request(app).post(`/api/v1/medical-records/${ids.record}/finalize`).set("Idempotency-Key", "medical-record-test-06")
       .set("X-User-Id", "doctor-user").set("X-Role", "DOCTOR").set("X-Session-Id", "session-1")
       .send({
         contextId: "context-valid",
@@ -507,7 +516,7 @@ describe("Clinical Grants and Finalization", () => {
       expiresAt: new Date(Date.now() + 60000).toISOString()
     });
 
-    const response = await request(app).post(`/api/v1/medical-records/${ids.record}/finalize`)
+    const response = await request(app).post(`/api/v1/medical-records/${ids.record}/finalize`).set("Idempotency-Key", "medical-record-test-07")
       .set("X-User-Id", "doctor-user").set("X-Role", "DOCTOR")
       .send({
         contextId: "context-mismatch",
@@ -532,7 +541,7 @@ describe("Clinical Grants and Finalization", () => {
       version: 5
     });
 
-    const response = await request(app).post(`/api/v1/medical-records/${ids.record}/finalize`)
+    const response = await request(app).post(`/api/v1/medical-records/${ids.record}/finalize`).set("Idempotency-Key", "medical-record-test-08")
       .set("X-User-Id", "doctor-user").set("X-Role", "DOCTOR")
       .send({
         contextId: "any-context",
@@ -664,7 +673,7 @@ describe("Clinical Grants and Finalization", () => {
       .patch(`/api/v1/medical-records/${ids.record}`)
       .set("X-User-Id", "doctor-user")
       .set("X-Role", "DOCTOR")
-      .set("Idempotency-Key", "idemp-patch-1")
+      .set("Idempotency-Key", "medical-record-patch-01")
       .send({
         expectedVersion: 1,
         notes: "Updated draft notes"
@@ -678,14 +687,14 @@ describe("Clinical Grants and Finalization", () => {
       "doctor-user",
       "patient-user",
       1,
-      "idemp-patch-1",
+      "medical-record-patch-01",
       expect.any(Object)
     );
   });
 
   it("rejects PATCH draft update without expectedVersion", async () => {
     const response = await request(app)
-      .patch(`/api/v1/medical-records/${ids.record}`)
+      .patch(`/api/v1/medical-records/${ids.record}`).set("Idempotency-Key", "medical-record-test-09")
       .set("X-User-Id", "doctor-user")
       .set("X-Role", "DOCTOR")
       .send({
@@ -711,7 +720,7 @@ describe("Clinical Grants and Finalization", () => {
     });
 
     const response = await request(app)
-      .patch(`/api/v1/medical-records/${ids.record}`)
+      .patch(`/api/v1/medical-records/${ids.record}`).set("Idempotency-Key", "medical-record-test-10")
       .set("X-User-Id", "doctor-user")
       .set("X-Role", "DOCTOR")
       .send({

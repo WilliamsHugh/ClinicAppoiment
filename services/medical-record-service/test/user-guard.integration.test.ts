@@ -16,7 +16,7 @@ const otherToken = "appointment-to-user-integration-credential-at-least-32-bytes
 const mocks = vi.hoisted(() => ({ findAll: vi.fn(), create: vi.fn() }));
 vi.mock("pg", () => ({ Pool: class { query = vi.fn() } }));
 vi.mock("../src/repository.js", () => ({ MedicalRecordRepository: class {
-  findAll = mocks.findAll; create = mocks.create;
+  findAll = mocks.findAll; create = mocks.create; findReplay = vi.fn().mockResolvedValue(null);
 } }));
 
 integration("Record Patient lookups through TV2's real User guard", () => {
@@ -82,7 +82,7 @@ integration("Record Patient lookups through TV2's real User guard", () => {
     mocks.create.mockResolvedValue({ id: ids.record });
     const list = await request(recordApp).get("/api/v1/medical-records")
       .set("X-User-Id", ids.user).set("X-Role", "PATIENT");
-    const create = await request(recordApp).post("/api/v1/medical-records")
+    const create = await request(recordApp).post("/api/v1/medical-records").set("Idempotency-Key", "medical-record-test-01")
       .set("X-User-Id", ids.doctorUser).set("X-Role", "DOCTOR")
       .send({ appointmentId: ids.appointment, patientId: ids.patient, doctorId: ids.doctor });
     expect(list.status).toBe(200);

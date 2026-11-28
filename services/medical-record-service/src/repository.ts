@@ -513,6 +513,7 @@ export class MedicalRecordRepository {
   }
 
   async findGrantById(grantId: string): Promise<ClinicalGrant | null> {
+    if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(grantId)) return null;
     const result = await this.pool.query<ClinicalGrant>(
       `SELECT id, session_id AS "sessionId", doctor_id AS "doctorId", patient_id AS "patientId",
          appointment_id AS "appointmentId", record_id AS "recordId", access_mode AS "accessMode",

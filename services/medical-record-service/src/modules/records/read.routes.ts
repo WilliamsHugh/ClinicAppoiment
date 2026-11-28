@@ -1,3 +1,4 @@
+import { isCurrentEncounter } from "../access-grants/current-encounter.js";
 import { Router } from "express";
 import { fail } from "../../middleware/errors.js";
 import { actor } from "../../middleware/guards.js";
@@ -7,7 +8,7 @@ import { pagingSchema } from "../records/schemas.js";
 
 export function createRecordListRouter(
   repository: Pick<MedicalRecordRepository, "findAll" | "findGrantById">,
-  clients: Pick<ClinicalClients, "patientByUser" | "doctorByUser">
+  clients: Pick<ClinicalClients, "patientByUser" | "doctorByUser" | "appointmentEligibility">
 ) {
   const { patientByUser, doctorByUser } = clients;
   const router = Router();
@@ -70,6 +71,9 @@ export function createRecordListRouter(
           if (!grant || grant.doctorId !== doctor.id || grant.patientId !== parsed.data.patientId ||
             grant.sessionId !== req.header("x-session-id") || grant.accessMode !== "CURRENT_ENCOUNTER") {
             return fail(res, 403, "CLINICAL_ACCESS_DENIED", "Valid and unexpired CURRENT_ENCOUNTER grant required");
+          }
+          if (!await isCurrentEncounter(grant, clients.appointmentEligibility)) {
+            return fail(res, 403, "CLINICAL_ACCESS_DENIED", "The encounter is no longer active");
           }
           const result = await repository.findAll({
             patientId: parsed.data.patientId,

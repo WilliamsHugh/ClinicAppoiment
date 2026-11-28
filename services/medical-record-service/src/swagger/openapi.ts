@@ -37,7 +37,7 @@ const response = (schema: object) => ({
 
 const id = { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } };
 const clinicalGrantHeader = { name: "X-Clinical-Grant", in: "header", required: false, schema: { type: "string", format: "uuid" } };
-const idempotencyKeyHeader = { name: "Idempotency-Key", in: "header", required: false, schema: { type: "string", maxLength: 255 } };
+const idempotencyKeyHeader = { name: "Idempotency-Key", in: "header", required: true, schema: { type: "string", minLength: 16, maxLength: 255 } };
 const publicErrors = { "400": error, "401": error, "403": error, "404": error, "409": error, "422": error, "503": error };
 
 export const openapi = {
@@ -190,13 +190,12 @@ export const openapi = {
             "application/json": {
               schema: {
                 type: "object",
-                required: ["grantId", "patientId", "appointmentId", "doctorId", "sessionId"],
+                required: ["grantId", "patientId", "doctorId", "sessionId"],
                 properties: {
                   grantId: { type: "string", format: "uuid" },
                   patientId: { type: "string", format: "uuid" },
                   appointmentId: { type: "string", format: "uuid" },
                   doctorId: { type: "string", format: "uuid" },
-                  actorUserId: { type: "string", format: "uuid" },
                   sessionId: { type: "string" }
                 }
               }
@@ -209,6 +208,7 @@ export const openapi = {
             required: ["valid"],
             properties: {
               valid: { type: "boolean" },
+              appointmentId: { type: "string", format: "uuid" },
               accessMode: { type: "string" },
               expiresAt: { type: "string", format: "date-time" },
               reason: { type: "string" }

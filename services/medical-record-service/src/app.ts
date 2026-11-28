@@ -19,7 +19,7 @@ export function createApp(
   repository: MedicalRecordRepository,
   clients: ClinicalClients,
   checkDatabase: () => Promise<unknown>,
-  guards: { requireInternalToken: RequestHandler; requireAppointmentToken: RequestHandler }
+  guards: { requireInternalToken: RequestHandler; requireGrantVerifier: RequestHandler }
 ) {
   const app = express();
   app.disable("x-powered-by");
@@ -43,7 +43,7 @@ export function createApp(
   registerSwagger(app);
   app.use(createAccessGrantRouter(repository, clients));
   app.use(createFinalizationContextRouter(repository, clients));
-  app.use(createGrantVerificationRouter(repository, guards.requireAppointmentToken));
+  app.use(createGrantVerificationRouter(repository, guards.requireGrantVerifier, clients.appointmentEligibility));
   app.use(createInternalRecordRouter(repository, guards.requireInternalToken));
   app.use(createRecordListRouter(repository, clients));
   app.use(createFinalizeRouter(repository, clients));

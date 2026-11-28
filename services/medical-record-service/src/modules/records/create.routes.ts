@@ -22,8 +22,8 @@ export function createRecordCreateRouter(
     if (!parsed.success) return fail(res, 400, "VALIDATION_ERROR", "Invalid medical record");
 
     const idempotencyKey = req.header("idempotency-key")?.trim();
-    if (idempotencyKey && idempotencyKey.length > 255) {
-      return fail(res, 400, "VALIDATION_ERROR", "Idempotency-Key must be at most 255 characters");
+    if (!idempotencyKey || idempotencyKey.length < 16 || idempotencyKey.length > 255) {
+      return fail(res, 400, "VALIDATION_ERROR", "Idempotency-Key must be 16 to 255 characters");
     }
 
     const fingerprint = {

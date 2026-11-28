@@ -17,9 +17,9 @@ function database(failAudit = false, proofConflict = false, currentRecord: Medic
     queries.push({ sql, values });
     if (failAudit && sql.includes("medical_record_audit_logs")) throw new Error("audit failed");
     if (sql.includes("INSERT INTO medical_record_service.clinical_grants"))
-      return { rows: [{ id: "grant-1", sessionId: "sess-1", doctorId: currentRecord.doctorId, patientId: currentRecord.patientId, appointmentId: currentRecord.appointmentId, recordId: null, accessMode: "CURRENT_ENCOUNTER", issuedAt: "2026-01-01T00:00:00Z", expiresAt: "2026-01-01T00:15:00Z" }] };
+      return { rows: [{ id: "11111111-1111-4111-8111-111111111111", sessionId: "sess-1", doctorId: currentRecord.doctorId, patientId: currentRecord.patientId, appointmentId: currentRecord.appointmentId, recordId: null, accessMode: "CURRENT_ENCOUNTER", issuedAt: "2026-01-01T00:00:00Z", expiresAt: "2026-01-01T00:15:00Z" }] };
     if (sql.includes("SELECT") && sql.includes("clinical_grants"))
-      return { rows: [{ id: "grant-1", sessionId: "sess-1", doctorId: currentRecord.doctorId, patientId: currentRecord.patientId, appointmentId: currentRecord.appointmentId, recordId: null, accessMode: "CURRENT_ENCOUNTER", issuedAt: "2026-01-01T00:00:00Z", expiresAt: "2026-01-01T00:15:00Z" }] };
+      return { rows: [{ id: "11111111-1111-4111-8111-111111111111", sessionId: "sess-1", doctorId: currentRecord.doctorId, patientId: currentRecord.patientId, appointmentId: currentRecord.appointmentId, recordId: null, accessMode: "CURRENT_ENCOUNTER", issuedAt: "2026-01-01T00:00:00Z", expiresAt: "2026-01-01T00:15:00Z" }] };
     if (sql.includes("INSERT INTO medical_record_service.finalization_contexts"))
       return { rows: [{ id: "ctx-1", appointmentId: currentRecord.appointmentId, recordId: currentRecord.id, doctorId: currentRecord.doctorId, patientId: currentRecord.patientId, sessionId: "sess-1", expectedVersion: 1, contentDigest: "dig-1", expiresAt: "2026-01-01T00:05:00Z", createdAt: "2026-01-01T00:00:00Z" }] };
     if (sql.includes("SELECT") && sql.includes("finalization_contexts"))
@@ -137,10 +137,10 @@ describe("Medical Record PostgreSQL repository", () => {
       accessMode: "CURRENT_ENCOUNTER",
       expiresAt
     }, "proof-grant-1");
-    expect(grant.id).toBe("grant-1");
+    expect(grant.id).toBe("11111111-1111-4111-8111-111111111111");
     expect(grant.accessMode).toBe("CURRENT_ENCOUNTER");
-    const found = await db.repo.findGrantById("grant-1");
-    expect(found?.id).toBe("grant-1");
+    const found = await db.repo.findGrantById("11111111-1111-4111-8111-111111111111");
+    expect(found?.id).toBe("11111111-1111-4111-8111-111111111111");
     expect(db.queries.some((q) => q.sql.includes("FROM medical_record_service.clinical_grants"))).toBe(true);
   });
 
