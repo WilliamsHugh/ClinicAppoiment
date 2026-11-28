@@ -233,7 +233,10 @@ function RealSessionProvider({ children }: { children: ReactNode }) {
       next.identity.email = email;
 
       const sessionObj = isRecord(payload.data) && isRecord(payload.data.session) ? payload.data.session : null;
-      if (sessionObj && sessionObj.status === "PENDING_MFA") {
+      const sessionState = typeof sessionObj?.state === "string"
+        ? sessionObj.state
+        : typeof sessionObj?.status === "string" ? sessionObj.status : undefined;
+      if (sessionObj && sessionState === "PENDING_MFA") {
         const sessionId = typeof sessionObj.sessionId === "string" ? sessionObj.sessionId : undefined;
         pendingMfa.current = { next, sessionId };
         setStatus("unauthenticated");
