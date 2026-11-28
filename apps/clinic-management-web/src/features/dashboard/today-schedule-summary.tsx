@@ -70,29 +70,13 @@ export function TodayScheduleSummary({
           </Button>
         </Link>
       )}
-      {(role === "STAFF" || role === "ADMIN") && (
+      {role === "STAFF" && (
         <Link href="/doctors">
           <Button variant="secondary" size="sm">
             <Stethoscope size={15} aria-hidden="true" />
             <span>Lịch bác sĩ</span>
           </Button>
         </Link>
-      )}
-      {role === "ADMIN" && (
-        <>
-          <Link href="/users">
-            <Button variant="secondary" size="sm">
-              <Users size={15} aria-hidden="true" />
-              <span>Quản trị người dùng</span>
-            </Button>
-          </Link>
-          <Link href="/health">
-            <Button variant="secondary" size="sm">
-              <Activity size={15} aria-hidden="true" />
-              <span>Sức khỏe hệ thống</span>
-            </Button>
-          </Link>
-        </>
       )}
       <Button variant="secondary" size="sm" onClick={onRefresh} disabled={loading}>
         <RefreshCw size={14} aria-hidden="true" className={loading ? styles.spinIcon : undefined} />
