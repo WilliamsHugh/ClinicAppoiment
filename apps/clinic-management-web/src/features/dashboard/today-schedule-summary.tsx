@@ -103,7 +103,7 @@ export function TodayScheduleSummary({
 
   return (
     <div className={styles.summaryTopBlock}>
-      <PageHeader pathname="/dashboard" actions={quickActionControls} />
+      <PageHeader pathname="/dashboard" role={role} actions={quickActionControls} />
       {children}
     </div>
   );

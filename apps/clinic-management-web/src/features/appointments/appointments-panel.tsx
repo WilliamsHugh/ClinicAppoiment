@@ -542,6 +542,7 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
       {/* Page Header */}
       <PageHeader
         pathname="/appointments"
+        role={role}
         actions={onOpenQueue ? <Button variant="secondary" type="button" onClick={onOpenQueue}>Bảng hàng đợi</Button> : undefined}
       />
 

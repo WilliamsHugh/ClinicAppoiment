@@ -561,7 +561,7 @@ function MedicalRecordsPanelWorkspace({ session }: { session: Session }) {
 
   return (
     <section className="page-stack">
-      <PageHeader pathname="/medical-records" />
+      <PageHeader pathname="/medical-records" role={session.identity?.role} />
       <div className={styles.workspace}>
         <aside className={styles.index} aria-label="Chọn ca và hồ sơ">
           <section className={styles.panel} aria-labelledby="picker-heading">

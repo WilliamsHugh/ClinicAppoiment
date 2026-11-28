@@ -115,6 +115,11 @@ export function DoctorPanel() {
 
   const role = session.identity?.role;
   const admin = role === "ADMIN";
+  const ownDoctor = useMemo(
+    () => (role === "DOCTOR" ? doctors.items.find((item) => item.userId === session.identity?.id) ?? null : null),
+    [doctors.items, role, session.identity?.id]
+  );
+  const isViewingOwnDoctor = Boolean(role === "DOCTOR" && selected && selected.userId === session.identity?.id);
   const canManage =
     !!selected &&
     (admin || role === "STAFF" || (role === "DOCTOR" && selected.userId === session.identity?.id));
@@ -326,7 +331,7 @@ export function DoctorPanel() {
 
   return (
     <div className={`page-stack ${styles.stack}`}>
-      <PageHeader pathname="/doctors" />
+      <PageHeader pathname="/doctors" role={role} />
       {navigation}
 
       {error && (
@@ -351,7 +356,7 @@ export function DoctorPanel() {
       )}
 
       <div id="doctor-panel-content" role="tabpanel" aria-labelledby={`doctor-tab-${tab}`} className={styles.tabContent}>
-      {tab === "schedule" && <section className={styles.card} aria-label="Chọn bác sĩ xem lịch">
+      {tab === "schedule" && <section className={isViewingOwnDoctor ? styles.srOnlySelectorCard : styles.card} aria-label="Chọn bác sĩ xem lịch">
         <h2>Bác sĩ đang xem</h2>
         <div className={styles.row}>
           <label>Bác sĩ
@@ -371,8 +376,30 @@ export function DoctorPanel() {
         {!selectedId && <p className={styles.muted}>{role === "DOCTOR" ? "Chưa xác định hồ sơ bác sĩ của bạn. Chọn đúng hồ sơ trong danh sách để xem lịch; chỉ hồ sơ của bạn có quyền chỉnh sửa." : "Chọn bác sĩ để xem lịch làm việc, thời gian nghỉ và khung giờ khả dụng."}</p>}
       </section>}
 
+      {tab === "schedule" && role === "DOCTOR" && selected && !isViewingOwnDoctor && (
+        <div className={styles.roleModeNotice}>
+          <span>
+            Đang tra cứu lịch làm việc của đồng nghiệp <strong>{selected.displayName}</strong> (Chế độ chỉ xem — Bạn chỉ có quyền chỉnh sửa lịch làm việc của chính mình).
+          </span>
+          {ownDoctor && (
+            <Button type="button" variant="primary" size="sm" onClick={() => selectDoctor(ownDoctor)}>
+              Quay về lịch của tôi
+            </Button>
+          )}
+        </div>
+      )}
+
       {/* Danh sách & Tìm kiếm bác sĩ */}
       {tab === "doctors" && <>
+      {!admin && (
+        <div className={styles.roleModeNotice}>
+          <span>
+            {role === "DOCTOR"
+              ? "Chế độ Bác sĩ: Chọn một bác sĩ trong danh sách để tra cứu lịch làm việc. Quyền thêm mới hoặc chỉnh sửa hồ sơ bác sĩ thuộc về Quản trị viên (ADMIN)."
+              : "Chế độ Lễ tân & Điều phối: Chọn một bác sĩ để kiểm tra khung giờ trống và điều phối lịch làm việc / thời gian nghỉ. Quyền tạo hồ sơ bác sĩ mới thuộc về Quản trị viên (ADMIN)."}
+          </span>
+        </div>
+      )}
       <DoctorList
         doctors={doctors}
         specialties={specialties}
@@ -412,6 +439,9 @@ export function DoctorPanel() {
               <div className={styles.doctorDetailTitleGroup}>
                 <div className={styles.doctorDetailNameRow}>
                   <h2>{selected?.displayName ?? "Chi tiết bác sĩ"}</h2>
+                  {isViewingOwnDoctor && (
+                    <span className={styles.personalDoctorTag}>Hồ sơ &amp; Lịch trực của bạn</span>
+                  )}
                   {selected && (
                     <span className={selected.isActive ? styles.statusActivePill : styles.statusInactivePill}>
                       {selected.isActive && <span className={styles.statusDotGreen} aria-hidden="true" />}
@@ -513,6 +543,11 @@ export function DoctorPanel() {
       {tab === "specialties" && (
         <section className={styles.card} aria-label={admin ? "Quản lý chuyên khoa" : "Danh sách chuyên khoa"}>
           <h2>Chuyên khoa</h2>
+          {!admin && (
+            <p className={styles.muted}>
+              Danh mục chuyên khoa đang hoạt động tại phòng khám (Chế độ chỉ xem — Chỉ Quản trị viên mới có quyền thêm hoặc chỉnh sửa chuyên khoa).
+            </p>
+          )}
           {specialtyError && <div role="alert" className={styles.error}><span>{specialtyError}</span><Button type="button" variant="secondary" onClick={() => setRevision((value) => value + 1)}>Thử lại chuyên khoa</Button></div>}
           <div className={styles.list}>
             {specialtyLoading && specialties.length === 0 ? (
