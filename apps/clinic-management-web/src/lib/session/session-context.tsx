@@ -257,7 +257,6 @@ function RealSessionProvider({ children }: { children: ReactNode }) {
             headers: {
               "Content-Type": "application/json",
               Authorization: `Bearer ${next.accessToken}`,
-              ...(sessionId ? { "x-session-id": sessionId } : {}),
             },
             body: JSON.stringify({ purpose: "STAFF_ADMIN_LOGIN" }),
           });
@@ -363,7 +362,6 @@ function RealSessionProvider({ children }: { children: ReactNode }) {
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${data.accessToken}`,
-        ...(data.sessionId ? { "x-session-id": data.sessionId } : {}),
       },
       body: JSON.stringify({
         purpose: "UNLOCK_SESSION",
@@ -409,7 +407,6 @@ function RealSessionProvider({ children }: { children: ReactNode }) {
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${data.accessToken}`,
-          ...(data.sessionId ? { "x-session-id": data.sessionId } : {}),
         },
         body: JSON.stringify({ ...(data.sessionId ? { sessionId: data.sessionId } : {}) }),
       });
