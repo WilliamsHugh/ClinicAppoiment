@@ -211,7 +211,9 @@ export function ProfileForm() {
     if (session.status === "authenticated" && accountId) {
       void loadProfile();
       void loadSessions();
-      void loadMfaFactors();
+      if (session.identity?.role === "STAFF" || session.identity?.role === "ADMIN") {
+        void loadMfaFactors();
+      }
     } else {
       setLoading(session.status === "loading");
     }
@@ -326,100 +328,102 @@ export function ProfileForm() {
         <div className={styles.sectionHeading}>
           <h2 id="profile-security-title">Bảo mật và phiên đăng nhập</h2>
           <p className={styles.description}>
-            Thiết lập ứng dụng xác thực 2 bước (TOTP Authenticator) riêng cho tài khoản này và quản lý các phiên đăng nhập đang hoạt động.
+            Quản lý các phiên đăng nhập đang hoạt động của tài khoản trên các thiết bị.
           </p>
         </div>
 
-        {/* TOTP Authenticator Enrollment Card */}
-        <div className={styles.totpCard}>
-          <div className={styles.totpCardHeader}>
-            <div className={styles.sessionInfo}>
-              <div className={styles.sessionHeader}>
-                <span className={styles.sessionTitle}>Ứng dụng xác thực 2 bước (TOTP Authenticator)</span>
-                {hasVerifiedTotp === true && <Badge variant="success" size="sm">Đã kích hoạt</Badge>}
-                {hasVerifiedTotp === false && <Badge variant="warning" size="sm">Chưa thiết lập</Badge>}
-              </div>
-              <p className={styles.sessionMeta}>
-                <span>
-                  Dùng để xác thực khi đăng nhập (Lễ tân / Quản trị viên) hoặc ký duyệt hoàn tất bệnh án (Bác sĩ).
-                </span>
-              </p>
-            </div>
-            <Button
-              type="button"
-              variant={hasVerifiedTotp ? "secondary" : "primary"}
-              size="sm"
-              loading={totpBusy && !totpEnrollData}
-              disabled={totpBusy}
-              onClick={() => void handleStartProfileTotpEnroll()}
-            >
-              {hasVerifiedTotp ? "Thiết lập lại mã QR mới" : "Thiết lập mã QR Authenticator"}
-            </Button>
-          </div>
-
-          {totpSuccess && <Alert variant="success">{totpSuccess}</Alert>}
-          {totpError && <Alert variant="danger" title="Lỗi thiết lập TOTP">{totpError}</Alert>}
-
-          {totpEnrollData && (
-            <form onSubmit={handleVerifyProfileTotpEnroll} className={styles.totpEnrollGrid}>
-              <div className={styles.totpQrBox}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(
-                    totpEnrollData.qrCode
-                  )}`}
-                  alt="Mã QR Authenticator"
-                  width={160}
-                  height={160}
-                />
-              </div>
-              <div className={styles.totpEnrollDetails}>
-                <p className={styles.description}>
-                  1. Mở ứng dụng <strong>Google Authenticator</strong> hoặc <strong>Microsoft Authenticator</strong> trên điện thoại và quét mã QR bên trái (hoặc nhập khóa thủ công):
+        {/* TOTP Authenticator Enrollment Card — only for STAFF and ADMIN */}
+        {(session.identity?.role === "STAFF" || session.identity?.role === "ADMIN") && (
+          <div className={styles.totpCard}>
+            <div className={styles.totpCardHeader}>
+              <div className={styles.sessionInfo}>
+                <div className={styles.sessionHeader}>
+                  <span className={styles.sessionTitle}>Ứng dụng xác thực 2 bước (TOTP Authenticator)</span>
+                  {hasVerifiedTotp === true && <Badge variant="success" size="sm">Đã kích hoạt</Badge>}
+                  {hasVerifiedTotp === false && <Badge variant="warning" size="sm">Chưa thiết lập</Badge>}
+                </div>
+                <p className={styles.sessionMeta}>
+                  <span>
+                    Dùng để xác thực bảo mật 2 lớp khi đăng nhập tài khoản Lễ tân và Quản trị viên.
+                  </span>
                 </p>
-                <div>
-                  <code className={styles.totpSecretCode}>
-                    {totpEnrollData.secret.replace(/(.{4})/g, "$1 ").trim()}
-                  </code>
-                </div>
-                <Input
-                  id="profile-totp-code"
-                  label="2. Nhập mã 6 số hiển thị trên điện thoại để kích hoạt"
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={6}
-                  placeholder="000000"
-                  value={totpCode}
-                  onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, ""))}
-                  disabled={totpBusy}
-                />
-                <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-                  <Button
-                    type="submit"
-                    variant="primary"
-                    size="sm"
-                    loading={totpBusy}
-                    disabled={totpBusy || totpCode.length !== 6}
-                  >
-                    Xác nhận kích hoạt TOTP
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    disabled={totpBusy}
-                    onClick={() => {
-                      setTotpEnrollData(null);
-                      setTotpError(null);
-                    }}
-                  >
-                    Đóng
-                  </Button>
-                </div>
               </div>
-            </form>
-          )}
-        </div>
+              <Button
+                type="button"
+                variant={hasVerifiedTotp ? "secondary" : "primary"}
+                size="sm"
+                loading={totpBusy && !totpEnrollData}
+                disabled={totpBusy}
+                onClick={() => void handleStartProfileTotpEnroll()}
+              >
+                {hasVerifiedTotp ? "Thiết lập lại mã QR mới" : "Thiết lập mã QR Authenticator"}
+              </Button>
+            </div>
+
+            {totpSuccess && <Alert variant="success">{totpSuccess}</Alert>}
+            {totpError && <Alert variant="danger" title="Lỗi thiết lập TOTP">{totpError}</Alert>}
+
+            {totpEnrollData && (
+              <form onSubmit={handleVerifyProfileTotpEnroll} className={styles.totpEnrollGrid}>
+                <div className={styles.totpQrBox}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(
+                      totpEnrollData.qrCode
+                    )}`}
+                    alt="Mã QR Authenticator"
+                    width={160}
+                    height={160}
+                  />
+                </div>
+                <div className={styles.totpEnrollDetails}>
+                  <p className={styles.description}>
+                    1. Mở ứng dụng <strong>Google Authenticator</strong> hoặc <strong>Microsoft Authenticator</strong> trên điện thoại và quét mã QR bên trái (hoặc nhập khóa thủ công):
+                  </p>
+                  <div>
+                    <code className={styles.totpSecretCode}>
+                      {totpEnrollData.secret.replace(/(.{4})/g, "$1 ").trim()}
+                    </code>
+                  </div>
+                  <Input
+                    id="profile-totp-code"
+                    label="2. Nhập mã 6 số hiển thị trên điện thoại để kích hoạt"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    placeholder="000000"
+                    value={totpCode}
+                    onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, ""))}
+                    disabled={totpBusy}
+                  />
+                  <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      size="sm"
+                      loading={totpBusy}
+                      disabled={totpBusy || totpCode.length !== 6}
+                    >
+                      Xác nhận kích hoạt TOTP
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      disabled={totpBusy}
+                      onClick={() => {
+                        setTotpEnrollData(null);
+                        setTotpError(null);
+                      }}
+                    >
+                      Đóng
+                    </Button>
+                  </div>
+                </div>
+              </form>
+            )}
+          </div>
+        )}
 
         {sessionError && (
           <Alert variant="danger" title="Lỗi phiên đăng nhập">
