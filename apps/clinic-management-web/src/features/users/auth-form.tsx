@@ -5,11 +5,15 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff } from "lucide-react";
 import { useSession } from "../../lib/session/session-context";
-import { sessionDisplayName } from "../../lib/session/session";
+import { sessionDisplayName, type MfaEnrollmentInfo } from "../../lib/session/session";
 import { Alert, Button, ConfirmModal, Input } from "../../components/ui";
 import styles from "./auth-form.module.css";
 
 const REMEMBERED_EMAIL_KEY = "clinic_remembered_email";
+
+function formatSecretGroups(secret: string): string {
+  return secret.replace(/(.{4})/g, "$1 ").trim();
+}
 
 export function AuthForm() {
   const router = useRouter();
@@ -19,9 +23,14 @@ export function AuthForm() {
   const [rememberEmail, setRememberEmail] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [enrollingMfa, setEnrollingMfa] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
-  const [mfaPending, setMfaPending] = useState<{ challengeId?: string } | null>(null);
+  const [mfaPending, setMfaPending] = useState<{
+    challengeId?: string;
+    enrollment?: MfaEnrollmentInfo;
+  } | null>(null);
   const [totpCode, setTotpCode] = useState("");
+  const [copiedSecret, setCopiedSecret] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
   const [confirmSignOut, setConfirmSignOut] = useState(false);
@@ -71,8 +80,12 @@ export function AuthForm() {
         else localStorage.removeItem(REMEMBERED_EMAIL_KEY);
       } catch { /* Login does not depend on browser storage. */ }
       if (result && typeof result === "object" && "pendingMfa" in result && result.pendingMfa) {
-        setMfaPending({ challengeId: result.challengeId });
+        setMfaPending({
+          challengeId: result.challengeId,
+          enrollment: result.enrollment,
+        });
         setTotpCode("");
+        setCopiedSecret(false);
         return;
       }
       router.push("/dashboard");
@@ -80,6 +93,27 @@ export function AuthForm() {
       setErrorMessage(cause instanceof Error ? cause.message : "Đăng nhập thất bại. Vui lòng thử lại.");
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function handleStartEnrollment() {
+    if (!session.enrollMfa || enrollingMfa || loading) return;
+    setEnrollingMfa(true);
+    setErrorMessage(null);
+    setCopiedSecret(false);
+    try {
+      const enrollment = await session.enrollMfa();
+      setMfaPending({
+        challengeId: enrollment.challengeId,
+        enrollment,
+      });
+      setTotpCode("");
+    } catch (cause) {
+      setErrorMessage(
+        cause instanceof Error ? cause.message : "Không thể khởi tạo mã QR Authenticator mới."
+      );
+    } finally {
+      setEnrollingMfa(false);
     }
   }
 
@@ -93,7 +127,15 @@ export function AuthForm() {
     }
     setLoading(true);
     try {
-      await session.verifyMfa(totpCode.trim(), mfaPending?.challengeId);
+      if (mfaPending?.enrollment?.factorId) {
+        await session.verifyMfa(
+          totpCode.trim(),
+          mfaPending.challengeId,
+          mfaPending.enrollment.factorId
+        );
+      } else {
+        await session.verifyMfa(totpCode.trim(), mfaPending?.challengeId);
+      }
       router.push("/dashboard");
     } catch (cause) {
       setErrorMessage(cause instanceof Error ? cause.message : "Xác thực mã TOTP thất bại. Vui lòng thử lại.");
@@ -137,12 +179,51 @@ export function AuthForm() {
         ) : mfaPending ? (
           <>
             <div className={styles.titleArea}>
-              <h1 className={styles.title}>Xác thực 2 bước (TOTP)</h1>
-              <p className={styles.subtitle}>Nhập mã xác thực 6 chữ số từ ứng dụng Authenticator của bạn</p>
+              <h1 className={styles.title}>
+                {mfaPending.enrollment
+                  ? "Thiết lập Xác thực 2 bước (TOTP)"
+                  : "Xác thực 2 bước (TOTP)"}
+              </h1>
+              <p className={styles.subtitle}>
+                {mfaPending.enrollment
+                  ? `Quét mã QR hoặc nhập khóa bên dưới vào ứng dụng Authenticator cho tài khoản ${email || "này"}`
+                  : "Nhập mã xác thực 6 chữ số từ ứng dụng Authenticator của bạn"}
+              </p>
             </div>
             {errorMessage && (
               <div tabIndex={-1} ref={errorRef} className={styles.errorSummary}>
                 <Alert variant="danger" title="Lỗi xác thực">{errorMessage}</Alert>
+              </div>
+            )}
+            {mfaPending.enrollment && (
+              <div className={styles.enrollBox}>
+                <div className={styles.qrFrame}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={`https://api.qrserver.com/v1/create-qr-code/?size=176x176&data=${encodeURIComponent(
+                      mfaPending.enrollment.qrCode
+                    )}`}
+                    alt="Mã QR thiết lập Authenticator"
+                    width={176}
+                    height={176}
+                  />
+                </div>
+                <div className={styles.secretBox}>
+                  <span>Khóa thiết lập thủ công (nếu không quét được QR):</span>
+                  <code className={styles.secretCode}>
+                    {formatSecretGroups(mfaPending.enrollment.secret)}
+                  </code>
+                  <button
+                    type="button"
+                    className={styles.enrollSwitchBtn}
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(mfaPending.enrollment!.secret);
+                      setCopiedSecret(true);
+                    }}
+                  >
+                    {copiedSecret ? "Đã sao chép khóa" : "Sao chép khóa"}
+                  </button>
+                </div>
               </div>
             )}
             <form onSubmit={handleMfaSubmit} noValidate aria-label="Xác thực TOTP" className={styles.form}>
@@ -158,11 +239,25 @@ export function AuthForm() {
                 value={totpCode}
                 onChange={(event) => setTotpCode(event.target.value.replace(/\D/g, ""))}
                 required
-                disabled={disabled}
+                disabled={disabled || enrollingMfa}
               />
-              <Button type="submit" loading={loading} disabled={disabled || totpCode.length !== 6} fullWidth>
-                Xác nhận đăng nhập
+              <Button type="submit" loading={loading} disabled={disabled || enrollingMfa || totpCode.length !== 6} fullWidth>
+                {mfaPending.enrollment ? "Kích hoạt & Đăng nhập" : "Xác nhận đăng nhập"}
               </Button>
+              {session.enrollMfa && (
+                <button
+                  type="button"
+                  className={styles.enrollSwitchBtn}
+                  onClick={() => void handleStartEnrollment()}
+                  disabled={disabled || enrollingMfa}
+                >
+                  {enrollingMfa
+                    ? "Đang tạo mã QR mới…"
+                    : mfaPending.enrollment
+                    ? "Tạo lại mã QR khác"
+                    : "Chưa có mã cho tài khoản này? Thiết lập mã QR mới"}
+                </button>
+              )}
               <Button
                 type="button"
                 variant="outline"
@@ -170,7 +265,7 @@ export function AuthForm() {
                   setMfaPending(null);
                   setErrorMessage(null);
                 }}
-                disabled={disabled}
+                disabled={disabled || enrollingMfa}
                 fullWidth
               >
                 Quay lại đăng nhập

@@ -82,6 +82,19 @@ export function ProfileForm() {
   const [sessionError, setSessionError] = useState<string | null>(null);
   const [revokingSessionId, setRevokingSessionId] = useState<string | null>(null);
   const [confirmRevokeSession, setConfirmRevokeSession] = useState<SessionItem | null>(null);
+
+  // TOTP MFA Factor state for this specific account
+  const [hasVerifiedTotp, setHasVerifiedTotp] = useState<boolean | null>(null);
+  const [totpEnrollData, setTotpEnrollData] = useState<{
+    factorId: string;
+    secret: string;
+    qrCode: string;
+    challengeId: string;
+  } | null>(null);
+  const [totpCode, setTotpCode] = useState("");
+  const [totpBusy, setTotpBusy] = useState(false);
+  const [totpError, setTotpError] = useState<string | null>(null);
+  const [totpSuccess, setTotpSuccess] = useState<string | null>(null);
   const fullNameError = touched.fullName ? validateFullName(fullName) : undefined;
   const phoneError = touched.phone ? validatePhone(phone) : undefined;
 
@@ -118,6 +131,73 @@ export function ProfileForm() {
     }
   }, [client]);
 
+  const loadMfaFactors = useCallback(async () => {
+    try {
+      const result = await client.get<{ items: Array<{ factorId: string; type: string; status: string }> }>(
+        "/api/v1/auth/mfa/factors"
+      );
+      const list = Array.isArray(result.data?.items) ? result.data.items : [];
+      setHasVerifiedTotp(list.some((f) => f.type === "totp" && f.status === "verified"));
+    } catch {
+      // Non-fatal in unit tests that only mock /users/me
+    }
+  }, [client]);
+
+  async function handleStartProfileTotpEnroll() {
+    if (totpBusy) return;
+    setTotpBusy(true);
+    setTotpError(null);
+    setTotpSuccess(null);
+    try {
+      const enrolled = await client.post<{ factorId: string; secret: string; qrCode: string }>(
+        "/api/v1/auth/mfa/totp/enroll",
+        { body: {} }
+      );
+      const ch = await client.post<{ challengeId: string }>("/api/v1/auth/mfa/challenges", {
+        body: { factorId: enrolled.data.factorId, purpose: "ENROLL_TOTP" },
+      });
+      setTotpEnrollData({
+        factorId: enrolled.data.factorId,
+        secret: enrolled.data.secret,
+        qrCode: enrolled.data.qrCode,
+        challengeId: ch.data.challengeId,
+      });
+      setTotpCode("");
+    } catch (cause) {
+      setTotpError(
+        cause instanceof Error ? cause.message : "Không thể tạo mã QR Authenticator mới."
+      );
+    } finally {
+      setTotpBusy(false);
+    }
+  }
+
+  async function handleVerifyProfileTotpEnroll(event: FormEvent) {
+    event.preventDefault();
+    if (!totpEnrollData || totpBusy || !/^\d{6}$/.test(totpCode.trim())) return;
+    setTotpBusy(true);
+    setTotpError(null);
+    try {
+      await client.post("/api/v1/auth/mfa/verify", {
+        body: {
+          challengeId: totpEnrollData.challengeId,
+          code: totpCode.trim(),
+          ...(session.sessionId ? { sessionId: session.sessionId } : {}),
+        },
+      });
+      setHasVerifiedTotp(true);
+      setTotpEnrollData(null);
+      setTotpCode("");
+      setTotpSuccess("Đã kích hoạt mã QR Authenticator mới cho tài khoản này thành công.");
+    } catch (cause) {
+      setTotpError(
+        cause instanceof Error ? cause.message : "Mã TOTP không chính xác hoặc đã hết hạn."
+      );
+    } finally {
+      setTotpBusy(false);
+    }
+  }
+
   useEffect(() => {
     setProfile(null);
     setFullName("");
@@ -131,6 +211,7 @@ export function ProfileForm() {
     if (session.status === "authenticated" && accountId) {
       void loadProfile();
       void loadSessions();
+      void loadMfaFactors();
     } else {
       setLoading(session.status === "loading");
     }
@@ -245,8 +326,99 @@ export function ProfileForm() {
         <div className={styles.sectionHeading}>
           <h2 id="profile-security-title">Bảo mật và phiên đăng nhập</h2>
           <p className={styles.description}>
-            Quản lý các phiên đăng nhập đang hoạt động của tài khoản trên các thiết bị.
+            Thiết lập ứng dụng xác thực 2 bước (TOTP Authenticator) riêng cho tài khoản này và quản lý các phiên đăng nhập đang hoạt động.
           </p>
+        </div>
+
+        {/* TOTP Authenticator Enrollment Card */}
+        <div className={styles.totpCard}>
+          <div className={styles.totpCardHeader}>
+            <div className={styles.sessionInfo}>
+              <div className={styles.sessionHeader}>
+                <span className={styles.sessionTitle}>Ứng dụng xác thực 2 bước (TOTP Authenticator)</span>
+                {hasVerifiedTotp === true && <Badge variant="success" size="sm">Đã kích hoạt</Badge>}
+                {hasVerifiedTotp === false && <Badge variant="warning" size="sm">Chưa thiết lập</Badge>}
+              </div>
+              <p className={styles.sessionMeta}>
+                <span>
+                  Dùng để xác thực khi đăng nhập (Lễ tân / Quản trị viên) hoặc ký duyệt hoàn tất bệnh án (Bác sĩ).
+                </span>
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant={hasVerifiedTotp ? "secondary" : "primary"}
+              size="sm"
+              loading={totpBusy && !totpEnrollData}
+              disabled={totpBusy}
+              onClick={() => void handleStartProfileTotpEnroll()}
+            >
+              {hasVerifiedTotp ? "Thiết lập lại mã QR mới" : "Thiết lập mã QR Authenticator"}
+            </Button>
+          </div>
+
+          {totpSuccess && <Alert variant="success">{totpSuccess}</Alert>}
+          {totpError && <Alert variant="danger" title="Lỗi thiết lập TOTP">{totpError}</Alert>}
+
+          {totpEnrollData && (
+            <form onSubmit={handleVerifyProfileTotpEnroll} className={styles.totpEnrollGrid}>
+              <div className={styles.totpQrBox}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(
+                    totpEnrollData.qrCode
+                  )}`}
+                  alt="Mã QR Authenticator"
+                  width={160}
+                  height={160}
+                />
+              </div>
+              <div className={styles.totpEnrollDetails}>
+                <p className={styles.description}>
+                  1. Mở ứng dụng <strong>Google Authenticator</strong> hoặc <strong>Microsoft Authenticator</strong> trên điện thoại và quét mã QR bên trái (hoặc nhập khóa thủ công):
+                </p>
+                <div>
+                  <code className={styles.totpSecretCode}>
+                    {totpEnrollData.secret.replace(/(.{4})/g, "$1 ").trim()}
+                  </code>
+                </div>
+                <Input
+                  id="profile-totp-code"
+                  label="2. Nhập mã 6 số hiển thị trên điện thoại để kích hoạt"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  placeholder="000000"
+                  value={totpCode}
+                  onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, ""))}
+                  disabled={totpBusy}
+                />
+                <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    size="sm"
+                    loading={totpBusy}
+                    disabled={totpBusy || totpCode.length !== 6}
+                  >
+                    Xác nhận kích hoạt TOTP
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={totpBusy}
+                    onClick={() => {
+                      setTotpEnrollData(null);
+                      setTotpError(null);
+                    }}
+                  >
+                    Đóng
+                  </Button>
+                </div>
+              </div>
+            </form>
+          )}
         </div>
 
         {sessionError && (

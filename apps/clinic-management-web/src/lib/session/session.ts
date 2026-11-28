@@ -29,10 +29,18 @@ export interface SessionIdentity {
   phone?: string;
 }
 
+export interface MfaEnrollmentInfo {
+  factorId: string;
+  secret: string;
+  qrCode: string;
+  challengeId: string;
+}
+
 export interface SignInResult {
   pendingMfa?: boolean;
   challengeId?: string;
   sessionId?: string;
+  enrollment?: MfaEnrollmentInfo;
 }
 
 export interface Session {
@@ -46,7 +54,8 @@ export interface Session {
   };
   getAccessToken(): Promise<string | null>;
   signIn(email: string, password: string): Promise<SignInResult | void>;
-  verifyMfa?(code: string, challengeId?: string): Promise<void>;
+  verifyMfa?(code: string, challengeId?: string, enrolledFactorId?: string): Promise<void>;
+  enrollMfa?(): Promise<MfaEnrollmentInfo>;
   unlockSession?(code: string): Promise<void>;
   recordActivity?(): Promise<void>;
   updateIdentity?(patch: Partial<Pick<SessionIdentity, "displayName" | "email" | "phone">>): void;

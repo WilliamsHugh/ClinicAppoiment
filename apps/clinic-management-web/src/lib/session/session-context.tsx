@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ApiClientError } from "../api/client";
-import { isClinicManagementRole, unauthenticatedSession, type Session, type SessionIdentity, type SessionStatus } from "./session";
+import { isClinicManagementRole, unauthenticatedSession, type MfaEnrollmentInfo, type Session, type SessionIdentity, type SessionStatus } from "./session";
 
 const SESSION_STORAGE_KEY = "clinic_web_session";
 const RECOVERY_MESSAGE = "Chưa thể làm mới phiên đăng nhập. Kiểm tra kết nối và thử lại. Thông tin phiên vẫn được giữ trên trình duyệt này.";
@@ -227,6 +227,57 @@ function RealSessionProvider({ children }: { children: ReactNode }) {
     };
   }, [clearLocalSession, refreshSession]);
 
+  const startPendingMfaEnrollment = useCallback(
+    async (accessToken: string, sessionId?: string): Promise<MfaEnrollmentInfo> => {
+      const enrollRes = await fetch(`${baseUrl}/api/v1/auth/mfa/totp/enroll`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({}),
+      });
+      const enrollPayload = await enrollRes.json();
+      if (!enrollRes.ok || !enrollPayload.success || !enrollPayload.data?.factorId) {
+        throw new Error(
+          enrollPayload?.error?.message || "Không thể khởi tạo mã QR xác thực 2 bước (TOTP)."
+        );
+      }
+      const { factorId, secret, qrCode } = enrollPayload.data as {
+        factorId: string;
+        secret: string;
+        qrCode: string;
+      };
+
+      const chRes = await fetch(`${baseUrl}/api/v1/auth/mfa/challenges`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          factorId,
+          purpose: "ENROLL_TOTP",
+          ...(sessionId ? { sessionId } : {}),
+        }),
+      });
+      const chPayload = await chRes.json();
+      if (!chRes.ok || !chPayload.success || !chPayload.data?.challengeId) {
+        throw new Error(
+          chPayload?.error?.message || "Không thể tạo thử thách kích hoạt TOTP."
+        );
+      }
+
+      return {
+        factorId,
+        secret,
+        qrCode,
+        challengeId: chPayload.data.challengeId as string,
+      };
+    },
+    [baseUrl]
+  );
+
   const handleSignIn = async (email: string, password: string) => {
     clearLocalSession();
     const requestGeneration = generation.current;
@@ -249,6 +300,7 @@ function RealSessionProvider({ children }: { children: ReactNode }) {
         pendingMfa.current = { next, sessionId };
         setStatus("unauthenticated");
         let challengeId: string | undefined;
+        let enrollment: MfaEnrollmentInfo | undefined;
         try {
           const chRes = await fetch(`${baseUrl}/api/v1/auth/mfa/challenges`, {
             method: "POST",
@@ -264,9 +316,13 @@ function RealSessionProvider({ children }: { children: ReactNode }) {
           const chPayload = await chRes.json();
           if (chRes.ok && chPayload.success && chPayload.data?.challengeId) {
             challengeId = chPayload.data.challengeId;
+          } else if (chRes.status === 404 || chRes.status === 403) {
+            // Account has no verified TOTP factor yet -> automatically start first-time QR enrollment
+            enrollment = await startPendingMfaEnrollment(next.accessToken, sessionId);
+            challengeId = enrollment.challengeId;
           }
         } catch { /* challenge creation fallback */ }
-        return { pendingMfa: true, challengeId, sessionId };
+        return { pendingMfa: true, challengeId, sessionId, enrollment };
       }
       if (sessionState === "LOCKED") {
         setStatus("locked");
@@ -294,7 +350,13 @@ function RealSessionProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const handleVerifyMfa = async (code: string, challengeId?: string) => {
+  const handleEnrollMfa = useCallback(async (): Promise<MfaEnrollmentInfo> => {
+    const pending = pendingMfa.current;
+    if (!pending) throw new Error("Không có phiên đăng nhập chờ thiết lập TOTP.");
+    return startPendingMfaEnrollment(pending.next.accessToken, pending.sessionId);
+  }, [startPendingMfaEnrollment]);
+
+  const handleVerifyMfa = async (code: string, challengeId?: string, enrolledFactorId?: string) => {
     const pending = pendingMfa.current;
     if (!pending) throw new Error("Không có phiên đăng nhập chờ xác thực TOTP.");
     setStatus("loading");
@@ -331,6 +393,47 @@ function RealSessionProvider({ children }: { children: ReactNode }) {
       const verifyPayload = await verifyRes.json();
       if (!verifyRes.ok || !verifyPayload.success) {
         throw new Error(verifyPayload?.error?.message || "Mã xác thực TOTP không chính xác hoặc đã hết hạn.");
+      }
+
+      // If we just verified an ENROLL_TOTP challenge during login, the new factor is now 'verified'.
+      // Immediately create and verify a STAFF_ADMIN_LOGIN challenge for this newly verified factor to activate the session.
+      if (verifyPayload.data?.purpose === "ENROLL_TOTP" || enrolledFactorId) {
+        const loginChRes = await fetch(`${baseUrl}/api/v1/auth/mfa/challenges`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${pending.next.accessToken}`,
+          },
+          body: JSON.stringify({
+            purpose: "STAFF_ADMIN_LOGIN",
+            ...(enrolledFactorId ? { factorId: enrolledFactorId } : {}),
+          }),
+        });
+        const loginChPayload = await loginChRes.json();
+        if (!loginChRes.ok || !loginChPayload.success || !loginChPayload.data?.challengeId) {
+          throw new Error(
+            loginChPayload?.error?.message || "Đã kích hoạt TOTP nhưng chưa thể mở phiên đăng nhập."
+          );
+        }
+
+        const loginVerifyRes = await fetch(`${baseUrl}/api/v1/auth/mfa/verify`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${pending.next.accessToken}`,
+          },
+          body: JSON.stringify({
+            challengeId: loginChPayload.data.challengeId,
+            code,
+            sessionId: pending.sessionId,
+          }),
+        });
+        const loginVerifyPayload = await loginVerifyRes.json();
+        if (!loginVerifyRes.ok || !loginVerifyPayload.success) {
+          throw new Error(
+            loginVerifyPayload?.error?.message || "Không thể kích hoạt phiên đăng nhập sau khi thiết lập TOTP."
+          );
+        }
       }
 
       const next = pending.next;
@@ -506,6 +609,7 @@ function RealSessionProvider({ children }: { children: ReactNode }) {
       getAccessToken,
       signIn: handleSignIn,
       verifyMfa: handleVerifyMfa,
+      enrollMfa: handleEnrollMfa,
       unlockSession: handleUnlockSession,
       recordActivity: handleRecordActivity,
       updateIdentity: handleUpdateIdentity,
