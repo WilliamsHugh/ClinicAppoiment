@@ -145,7 +145,7 @@ export function PatientLookupDrawer({ patientId, appointmentId, onClose }: Patie
             signal: controller.signal,
           }),
           api.get<PaginatedData<PatientAppointmentHistoryItem>>("/api/v1/appointments", {
-            query: { patientId, limit: 5, sort: "desc" },
+            query: { patientId, limit: 5, sort: "scheduledStartAt:desc" },
             signal: controller.signal,
           }),
         ]);

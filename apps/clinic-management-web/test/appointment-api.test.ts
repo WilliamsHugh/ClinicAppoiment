@@ -33,11 +33,12 @@ describe("Queue Board Gateway contract", () => {
     expect(headers.get("Authorization")).toBe("Bearer synthetic-token");
     expect(headers.has("X-Role")).toBe(false);
   });
-  it("scopes every doctor patient lookup to its appointment and skips terminal records", async () => {
-    const fetcher = gateway([pending, confirmed, cancelled, noShow]);
+  it("uses appointment summary names for doctors without fetching patient profiles", async () => {
+    const fetcher = gateway([{ ...pending, patientSummary: { fullName: "Nguyễn Văn An" } }, confirmed, cancelled, noShow]);
     const rows = await api(fetcher, "DOCTOR").listDay("2030-01-07");
     const patientUrls = fetcher.mock.calls.map(([url]) => new URL(String(url))).filter((url) => url.pathname.includes("/patients/"));
-    expect(patientUrls.map((url) => url.searchParams.get("appointmentId")).sort()).toEqual([pending.id, confirmed.id].sort());
+    expect(patientUrls).toHaveLength(0);
+    expect(rows.find((row) => row.id === pending.id)?.patientName).toBe("Nguyễn Văn An");
     expect(rows.find((row) => row.id === cancelled.id)?.patientName).toBe("Chưa có tên bệnh nhân");
   });
   it("retains appointments with readable fallbacks when foreign services fail; retries names on refresh", async () => {

@@ -81,11 +81,12 @@ describe("Clinic Queue Board", () => {
     expect(ticket("COMPLETED").querySelectorAll("button")).toHaveLength(1);
     expect(Array.from(host.querySelectorAll("button")).some((item) => item.textContent === "Hoàn thành")).toBe(false);
   });
-  it("keeps doctor board read-only and performs appointment-scoped lookups", async () => {
+  it("keeps doctor board read-only and requests names in appointment summaries", async () => {
     const fetcher = await render("DOCTOR", gateway([pending, confirmed]));
     expect(host.textContent).toContain("được phân công cho bạn");
     expect(Array.from(host.querySelectorAll("article button")).every((item) => item.textContent === "Chi tiết lịch hẹn")).toBe(true);
-    expect(fetcher.mock.calls.filter(([url]) => String(url).includes("/patients/")).every(([url]) => new URL(String(url)).searchParams.has("appointmentId"))).toBe(true);
+    expect(fetcher.mock.calls.some(([url]) => String(url).includes("/patients/"))).toBe(false);
+    expect(fetcher.mock.calls.some(([url]) => new URL(String(url)).searchParams.get("include") === "names")).toBe(true);
   });
   it("rejects patient and unauthenticated sessions before any data request", async () => {
     const fetcher = await render("PATIENT");

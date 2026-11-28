@@ -152,6 +152,7 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
           from,
           to,
           status: selectedStatus === "ALL" ? undefined : selectedStatus,
+          include: role === "DOCTOR" ? "names" : undefined,
           page,
           limit: 20,
         });
@@ -162,6 +163,12 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
         setLoadedQuery(queryKey);
         setTotalCount(res.data.total ?? items.length);
         setIsStaleData(false);
+
+        if (role === "DOCTOR") {
+          setPatientsMap(Object.fromEntries(items.flatMap(({ patientId, patientSummary }) =>
+            patientSummary?.fullName ? [[patientId, patientSummary.fullName]] : [])));
+          return;
+        }
 
         // Resolve patient names asynchronously
         const unresolvedPatientIds = items
@@ -218,7 +225,7 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
         }
       }
     },
-    [api, isAuthorized, selectedDate, selectedStatus, page, patientsMap, currentAppointments.length, queryKey, showToast]
+    [api, isAuthorized, role, selectedDate, selectedStatus, page, patientsMap, currentAppointments.length, queryKey, showToast]
   );
 
   useEffect(() => {

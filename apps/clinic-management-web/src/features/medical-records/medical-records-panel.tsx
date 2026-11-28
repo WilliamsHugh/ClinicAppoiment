@@ -118,6 +118,7 @@ function MedicalRecordsPanelWorkspace({ session }: { session: Session }) {
   const [selectionLoading, setSelectionLoading] = useState(false);
   const [selectionError, setSelectionError] = useState<ApiClientError | null>(null);
   const [selectionRetry, setSelectionRetry] = useState(0);
+  const [patientGrant, setPatientGrant] = useState<{ grantId: string; appointmentId: string; patientId: string } | null>(null);
   const [patientProfile, setPatientProfile] = useState<PatientDetails | null>(null);
   const [patientLoading, setPatientLoading] = useState(false);
   const [patientError, setPatientError] = useState(false);
@@ -189,6 +190,7 @@ function MedicalRecordsPanelWorkspace({ session }: { session: Session }) {
 
   useEffect(() => {
     if (!isDoctor) return;
+    setPatientGrant(null);
     if (!selection.appointmentId && !selection.recordId && !selection.record) {
       setRecord(null);
       setSelectedAppointment(null);
@@ -242,20 +244,6 @@ function MedicalRecordsPanelWorkspace({ session }: { session: Session }) {
         }
         if (!active) return;
         setSelectedAppointment(appointment ?? null);
-        const patientId = selectedRecord?.patientId || appointment?.patientId;
-        if (patientId) {
-          setPatientLoading(true);
-          try {
-            const result = await client.get<PatientDetails>(`/api/v1/patients/${encodeURIComponent(patientId)}`, {
-              query: { appointmentId }, signal: controller.signal,
-            });
-            if (active) setPatientProfile(result.data);
-          } catch {
-            if (active) setPatientError(true);
-          } finally {
-            if (active) setPatientLoading(false);
-          }
-        }
       } catch (caught) {
         if (active) setSelectionError(apiError(caught, "Không thể tải hồ sơ của ca đã chọn. Vui lòng thử lại."));
       } finally {
@@ -267,6 +255,27 @@ function MedicalRecordsPanelWorkspace({ session }: { session: Session }) {
     // Pagination and background refresh must never replace an open draft.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client, isDoctor, selection, selectionRetry]);
+
+  useEffect(() => {
+    setPatientProfile(null);
+    setPatientError(false);
+    setPatientLoading(false);
+    if (!patientGrant || patientGrant.appointmentId !== selectedAppointmentId) return;
+    const controller = new AbortController();
+    setPatientLoading(true);
+    void client.get<PatientDetails>(`/api/v1/patients/${encodeURIComponent(patientGrant.patientId)}`, {
+      query: { appointmentId: patientGrant.appointmentId },
+      headers: { "X-Clinical-Grant": patientGrant.grantId },
+      signal: controller.signal,
+    }).then((result) => {
+      if (!controller.signal.aborted) setPatientProfile(result.data);
+    }).catch(() => {
+      if (!controller.signal.aborted) setPatientError(true);
+    }).finally(() => {
+      if (!controller.signal.aborted) setPatientLoading(false);
+    });
+    return () => controller.abort();
+  }, [client, patientGrant, selectedAppointmentId]);
 
   const changeSelection = (next: typeof selection) => {
     if (submitting) return;
@@ -397,6 +406,7 @@ function MedicalRecordsPanelWorkspace({ session }: { session: Session }) {
           setRecordVerified(true);
           return;
         }
+        setPatientGrant({ grantId, appointmentId: challenge.appointmentId, patientId: challenge.patientId });
         setHistoryLoading(true);
         try {
           const history = await client.get<Page<MedicalRecordItem>>("/api/v1/medical-records", {

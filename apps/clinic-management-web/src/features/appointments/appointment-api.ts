@@ -5,6 +5,7 @@ import type { Doctor, Specialty } from "../doctors/doctor-api";
 export interface Appointment {
   id: string;
   patientId: string;
+  patientSummary?: { fullName: string } | null;
   doctorId: string;
   specialtyId?: string;
   scheduledStartAt: string;
@@ -27,6 +28,7 @@ export interface Page<T> {
 
 export interface AppointmentQuery {
   page?: number;
+  include?: "names";
   limit?: number;
   status?: AppointmentStatus;
   from?: string;
@@ -53,6 +55,7 @@ export const appointmentApi = (client: ApiClient) => ({
         from: query.from,
         to: query.to,
         patientId: query.patientId,
+        include: query.include,
         doctorId: query.doctorId,
       },
     }),

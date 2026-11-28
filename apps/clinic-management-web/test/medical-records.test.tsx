@@ -532,6 +532,7 @@ describe("Medical Records Feature Components (M3-WEB-011)", () => {
     it("loads patient history only after TOTP and a clinical grant", async () => {
       currentSession = makeSession("DOCTOR");
       let historyGrantHeader = "";
+      let patientGrantHeader = "";
       globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = new URL(String(input), "http://gateway.test");
         if (url.pathname === "/api/v1/auth/mfa/factors") return envelope({ items: [{ factorId: "factor-1", type: "totp", status: "verified" }] });
@@ -544,19 +545,24 @@ describe("Medical Records Feature Components (M3-WEB-011)", () => {
           return envelope({ items: [mockFinalRecord], total: 1 });
         }
         if (url.pathname === "/api/v1/medical-records") return envelope({ items: [], total: 0 });
-        if (url.pathname.includes("/patients/")) return envelope(mockPatientProfile);
+        if (url.pathname.includes("/patients/")) {
+          patientGrantHeader = new Headers(init?.headers).get("X-Clinical-Grant") ?? "missing";
+          return envelope(mockPatientProfile);
+        }
         return failure("Not found", 404);
       });
       await act(async () => { root.render(<MedicalRecordsPanel />); });
       const select = container.querySelector<HTMLSelectElement>("#appointment-select")!;
       await act(async () => { select.value = mockAppointment.id; select.dispatchEvent(new Event("change", { bubbles: true })); });
       expect(historyGrantHeader).toBe("");
+      expect(patientGrantHeader).toBe("");
       await act(async () => { Array.from(container.querySelectorAll("button")).find((button) => button.textContent === "Xác minh TOTP để xem")?.click(); });
       const code = document.body.querySelector<HTMLInputElement>('input[autocomplete="one-time-code"]');
       expect(code).not.toBeNull();
       await act(async () => { changeInputValue(code!, "123456"); });
       await act(async () => { Array.from(document.body.querySelectorAll("button")).find((button) => button.textContent === "Xác minh")?.click(); });
       expect(historyGrantHeader).toBe("grant-1");
+      expect(patientGrantHeader).toBe("grant-1");
       expect(container.textContent).toContain("Viêm họng cấp");
     });
 

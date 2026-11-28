@@ -169,7 +169,9 @@ function AuthenticatedQueue({ session, PatientLookup, hideHeader = false }: Queu
         <dt>Giờ khám (Việt Nam)</dt><dd>{clinicTime(detail.scheduledStartAt)}–{clinicTime(detail.scheduledEndAt)}</dd>
         <dt>Trạng thái</dt><dd>{statusLabels[detail.status]}</dd><dt>Lý do khám</dt><dd>{detail.reason || "Chưa cung cấp"}</dd>
       </dl>
-      {PatientLookup && !(role === "DOCTOR" && ["CANCELLED", "NO_SHOW"].includes(detail.status)) &&
+      {role === "DOCTOR" && detail.status === "CHECKED_IN" &&
+        <a href={`/medical-records?appointmentId=${encodeURIComponent(detail.id)}`}>Mở hồ sơ khám</a>}
+      {PatientLookup && role !== "DOCTOR" &&
         <PatientLookup patientId={detail.patientId} appointmentId={detail.id} onClose={() => setDetail(null)} />}
     </QueueDialog>}
   </div>;
