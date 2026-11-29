@@ -1,7 +1,7 @@
 services:
   user-service:
     ports:
-      - "${USER_SERVICE_PORT:-3001}:3001"
+      - "127.0.0.1:${USER_SERVICE_PORT:-3001}:3001"
 
   doctor-service:
     ports:
@@ -9,12 +9,12 @@ services:
 
   appointment-service:
     ports:
-      - "${APPOINTMENT_SERVICE_PORT:-3003}:3003"
+      - "127.0.0.1:${APPOINTMENT_SERVICE_PORT:-3003}:3003"
 
   medical-record-service:
     ports:
-      - "${MEDICAL_RECORD_SERVICE_PORT:-3004}:3004"
+      - "127.0.0.1:${MEDICAL_RECORD_SERVICE_PORT:-3004}:3004"
 
   notification-service:
     ports:
-      - "${NOTIFICATION_SERVICE_PORT:-3005}:3005"
+      - "127.0.0.1:${NOTIFICATION_SERVICE_PORT:-3005}:3005"
