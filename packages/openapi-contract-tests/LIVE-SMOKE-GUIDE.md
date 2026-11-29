@@ -49,4 +49,4 @@ Hiện chưa có bằng chứng trong repo này cho runner tự động dùng đ
 5. Kiểm tra database/outbox sau mỗi side effect; ghi request IDs/status/thời gian và loại bỏ token, mật khẩu, TOTP, secret, PHI khỏi artifacts.
 6. Ghi riêng kết quả Web và Flutter, test lỗi/skip, SHA frontend/backend, migrations và trạng thái working tree. Chỉ đặt E2E PASS khi mọi flow bắt buộc qua đủ lớp.
 
-Tài liệu nghiệm thu hiện hành: [`api-v2-e2e-acceptance-report.md`](../../docs/api-v2-e2e-acceptance-report.md). Bản hướng dẫn cũ được giữ trong [`archive/m2-2026-11-17`](archive/m2-2026-11-17/README.md).
+Trạng thái nghiệm thu hiện hành: [báo cáo giai đoạn 23/11/2026](../../docs/project-stage-and-deployment-readiness-2026-11-23.md). Báo cáo nghiệm thu trước được lưu ở [archive](../../docs/archive/2026-11-23-project-status/api-v2-e2e-acceptance-report.md). Bản hướng dẫn cũ được giữ trong [`archive/m2-2026-11-17`](archive/m2-2026-11-17/README.md).

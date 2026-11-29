@@ -1,3 +1,5 @@
+> **ARCHIVED 23/11/2026:** Snapshot lịch sử, không dùng làm trạng thái release hiện tại. Xem [báo cáo giai đoạn](../../project-stage-and-deployment-readiness-2026-11-23.md).
+
 # Báo cáo trạng thái nghiệm thu API v2 và E2E
 
 **Ngày rà soát:** 17/11/2026
@@ -21,7 +23,7 @@ Chưa có bằng chứng trong bộ tài liệu này rằng Flutter PATIENT và 
 | Gateway HTTP synthetic | `test/run-phase5-live.mjs` dựng Gateway cùng năm upstream Express trong test process; dữ liệu dùng `Map` | Có ích để kiểm tra định tuyến và hành vi Gateway với fixture; upstream không phải service runtime thật |
 | Web và Flutter | Bộ test Flutter hiện có là unit/widget; không thấy `integration_test/` trong snapshot được rà soát. Runner không mở giao diện client | Chưa có E2E từ giao diện người dùng |
 
-Lệnh `npm run test:live-e2e -w @clinic/openapi-contract-tests` chạy runner tổng hợp, không thay cho smoke test qua các service thật. Xem [runner](../packages/openapi-contract-tests/test/run-phase5-live.mjs) và [hướng dẫn live smoke](../packages/openapi-contract-tests/LIVE-SMOKE-GUIDE.md).
+Lệnh `npm run test:live-e2e -w @clinic/openapi-contract-tests` chạy runner tổng hợp, không thay cho smoke test qua các service thật. Xem [runner](../../../packages/openapi-contract-tests/test/run-phase5-live.mjs) và [hướng dẫn live smoke](../../../packages/openapi-contract-tests/LIVE-SMOKE-GUIDE.md).
 
 ## Giới hạn của con số tổng
 
@@ -39,4 +41,4 @@ Báo cáo cũ ghi frontend `bbd251a`; repo frontend đang có thay đổi chưa 
 4. Ghi kết quả cho từng hành trình, không suy diễn PASS từ mock/harness hoặc test service đơn lẻ.
 5. Chạy lại regression Web/Flutter và kiểm tra không làm lệch UI đã duyệt.
 
-Task thực hiện phần còn thiếu được ghi tại [`m2-integration-006-live-e2e-task.md`](m2-integration-006-live-e2e-task.md). Bản báo cáo nghiệm thu trước khi hiệu chỉnh được lưu trong [`archive/m2-2026-11-17`](archive/m2-2026-11-17/README.md).
+Task thực hiện phần còn thiếu được ghi tại [`m2-integration-006-live-e2e-task.md`](../../m2-integration-006-live-e2e-task.md). Bản báo cáo nghiệm thu trước khi hiệu chỉnh được lưu trong [`archive/m2-2026-11-17`](../m2-2026-11-17/README.md).

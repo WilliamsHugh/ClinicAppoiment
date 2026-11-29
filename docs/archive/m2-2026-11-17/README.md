@@ -6,4 +6,4 @@ Các tài liệu dưới đây là snapshot lịch sử trước khi phân biệ
 - `m2-integration-005-handoff-2026-11-17.md` — handoff cũ, có SHA/trạng thái không còn đồng bộ.
 - [`LIVE-SMOKE-GUIDE-pre-correction.md`](../../../packages/openapi-contract-tests/archive/m2-2026-11-17/LIVE-SMOKE-GUIDE-pre-correction.md) — hướng dẫn trước khi thêm phân biệt runner synthetic.
 
-Tài liệu hiện hành là `docs/api-v2-e2e-acceptance-report.md`, `docs/m2-integration-005-handoff.md`, `packages/openapi-contract-tests/LIVE-SMOKE-GUIDE.md` và task `docs/m2-integration-006-live-e2e-task.md`.
+Trạng thái hiện hành: [báo cáo giai đoạn 23/11/2026](../../project-stage-and-deployment-readiness-2026-11-23.md). Các bản hiệu chỉnh handoff/acceptance ngày 17/11 được lưu tại [archive 23/11](../2026-11-23-project-status/README.md). Hướng dẫn smoke và task M2-006 vẫn active.

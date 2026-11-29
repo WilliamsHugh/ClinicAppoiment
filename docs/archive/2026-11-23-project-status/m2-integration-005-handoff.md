@@ -1,3 +1,5 @@
+> **ARCHIVED 23/11/2026:** Snapshot lịch sử, không dùng làm trạng thái release hiện tại. Xem [báo cáo giai đoạn](../../project-stage-and-deployment-readiness-2026-11-23.md).
+
 # Bàn giao M2-INTEGRATION-005
 
 **Ngày cập nhật:** 17/11/2026
@@ -23,8 +25,8 @@ Runner Phase 5 đi qua HTTP Gateway nhưng tự dựng năm upstream Express fix
 
 Chưa có bằng chứng chạy Web và Flutter qua Gateway tới năm service thật trên cùng bộ revision; cũng chưa có báo cáo live cho các side effect trong database/outbox. Không dùng `ACCEPTED`, `100% E2E` hoặc `live E2E verified` cho toàn sản phẩm ở trạng thái này.
 
-Tiếp tục theo task [`M2-INTEGRATION-006`](m2-integration-006-live-e2e-task.md). Task yêu cầu giữ nguyên các thay đổi frontend đang có, làm việc trong worktree riêng, chỉ commit local và không push/merge.
+Tiếp tục theo task [`M2-INTEGRATION-006`](../../m2-integration-006-live-e2e-task.md). Task yêu cầu giữ nguyên các thay đổi frontend đang có, làm việc trong worktree riêng, chỉ commit local và không push/merge.
 
 ## Lịch sử
 
-Bản handoff trước khi hiệu chỉnh được lưu tại [`archive/m2-2026-11-17/m2-integration-005-handoff-2026-11-17.md`](archive/m2-2026-11-17/m2-integration-005-handoff-2026-11-17.md). Bản đó là snapshot lịch sử, không phải trạng thái nghiệm thu hiện tại.
+Bản handoff trước khi hiệu chỉnh được lưu tại [`archive/m2-2026-11-17/m2-integration-005-handoff-2026-11-17.md`](../m2-2026-11-17/m2-integration-005-handoff-2026-11-17.md). Bản đó là snapshot lịch sử, không phải trạng thái nghiệm thu hiện tại.

@@ -1,3 +1,5 @@
+> **ARCHIVED 23/11/2026:** Snapshot lịch sử, không dùng làm trạng thái release hiện tại. Xem [báo cáo giai đoạn](../../project-stage-and-deployment-readiness-2026-11-23.md).
+
 # Doctor branch: PR readiness
 
 Ngày rà soát: 2026-09-30. Nhánh `feature/doctor-001-directory-and-schedules` đã chứa

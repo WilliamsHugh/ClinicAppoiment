@@ -1,3 +1,5 @@
+> **ARCHIVED 23/11/2026:** Snapshot lịch sử, không dùng làm trạng thái release hiện tại. Xem [báo cáo giai đoạn](../../project-stage-and-deployment-readiness-2026-11-23.md).
+
 # Compatibility Matrix v1 → v2 (API Contract v2)
 
 **Ngày lập:** 15/11/2026  

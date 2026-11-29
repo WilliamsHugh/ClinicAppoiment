@@ -1,3 +1,5 @@
+> **ARCHIVED 23/11/2026:** Snapshot lịch sử, không dùng làm trạng thái release hiện tại. Xem [báo cáo giai đoạn](../../project-stage-and-deployment-readiness-2026-11-23.md).
+
 # M2-BOOKING-003: Appointment ↔ Medical Record / Notification contract
 
 This is the proposed integration contract for TV3 and TV4. The Appointment side is implemented on `feat/m2-booking-003-durable-events-and-internal-api`; TV4 must update its two service callers/receivers before cross-service acceptance.

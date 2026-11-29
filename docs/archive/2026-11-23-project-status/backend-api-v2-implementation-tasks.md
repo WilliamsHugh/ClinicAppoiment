@@ -1,3 +1,5 @@
+> **ARCHIVED 23/11/2026:** Snapshot lịch sử, không dùng làm trạng thái release hiện tại. Xem [báo cáo giai đoạn](../../project-stage-and-deployment-readiness-2026-11-23.md).
+
 # Kế hoạch triển khai backend theo API Contract v2 (Snapshot nghiệm thu Nhịp 4 ngày 17/11/2026)
 
 > **Cập nhật tích hợp Nhịp 4 ngày 17/11/2026 — TV1 / M2-INTEGRATION-005:** Toàn bộ các commit từ TV2 (`b6e5797`), TV3 (`d3a88b6`), và TV4 (`40e527e`) đã được tích hợp tuần tự sạch sẽ trên branch `test/m2-integration-005-api-v2-clinic-workflow` (HEAD `be891a5`). Toàn bộ 8 workspaces đã vượt qua build (Web 12/12 static pages + tsc 7 packages), lint (0 lỗi), 466 unit tests PASS, 104 contract tests PASS, và 27/27 PostgreSQL live integration tests PASS (13 Appointment, 2 Doctor, 7 Medical Record, 5 Notification) trên cụm container disposable `clinic-test-pg` (port 5433). Xem chi tiết tại [`m2-integration-005-handoff.md`](m2-integration-005-handoff.md).
@@ -14,7 +16,7 @@
 ## 1. Mục đích và điều kiện nguồn
 
 Tài liệu này định nghĩa phân công và thứ tự triển khai contract API v2 thành các task backend độc lập và quy trình tích hợp an toàn.
-- Nguồn nghiệp vụ chuẩn: [`docs/api-contract-v2.md`](api-contract-v2.md) tại nhánh FE `feat/m3-ui-acceptance-integrated` (commit `b1d3113bd595be6a46071ec20f3d086e369a8e5e`).
+- Nguồn nghiệp vụ chuẩn: [`docs/api-contract-v2.md`](../../api-contract-v2.md) tại nhánh FE `feat/m3-ui-acceptance-integrated` (commit `b1d3113bd595be6a46071ec20f3d086e369a8e5e`).
 - Tài liệu đối chiếu chi tiết: [`docs/compatibility-matrix-v2.md`](compatibility-matrix-v2.md) và báo cáo bàn giao kỹ thuật [`docs/m2-integration-005-handoff.md`](m2-integration-005-handoff.md).
 - Kiến trúc giữ vững: Client công khai → API Gateway → Owning service → Cơ sở dữ liệu riêng (Database-per-service). Supabase Auth chỉ thuộc User Service; Gateway không sở hữu DB; không truy cập chéo DB; API nội bộ `/internal/*` tuyệt đối không expose ra ngoài Gateway.
 
