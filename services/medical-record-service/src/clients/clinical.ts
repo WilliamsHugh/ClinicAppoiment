@@ -1,6 +1,8 @@
 import { createTokenReader, type ReadEnvironment } from "./internal-token.js";
 
 type Appointment = { id: string; patientId: string; doctorId: string; status: string };
+// Doctor Service can spend up to 10 seconds opening a PostgreSQL connection.
+const DOCTOR_LOOKUP_TIMEOUT_MS = 11_000;
 
 export function createClinicalClients(
   urls: { appointmentUrl: string; doctorUrl: string; userUrl: string },
@@ -8,11 +10,11 @@ export function createClinicalClients(
 ) {
   const { appointmentUrl, doctorUrl, userUrl } = urls;
   const requiredInternalToken = createTokenReader(readEnvironment);
-  async function internalGet<T>(url: string, token?: string): Promise<T | null> {
+  async function internalGet<T>(url: string, token?: string, timeoutMs = 4000): Promise<T | null> {
     const response = await fetch(url, {
       headers: token ? { "X-Internal-Token": token } : undefined,
       redirect: "error",
-      signal: AbortSignal.timeout(4000)
+      signal: AbortSignal.timeout(timeoutMs)
     });
     if (response.status === 404) return null;
     if (!response.ok) throw new Error(`Internal lookup failed: ${response.status}`);
@@ -31,10 +33,19 @@ export function createClinicalClients(
     requiredInternalToken("USER_RECORD_INTERNAL_API_TOKEN")
   );
 
-  const doctorByUser = (id: string) => internalGet<{ id: string; userId: string; isActive: boolean }>(
-    `${doctorUrl}/internal/v1/doctors/by-user/${encodeURIComponent(id)}`,
-    requiredInternalToken("DOCTOR_INTERNAL_API_TOKEN")
-  );
+  async function doctorByUser(id: string) {
+    try {
+      return await internalGet<{ id: string; userId: string; isActive: boolean }>(
+        `${doctorUrl}/internal/v1/doctors/by-user/${encodeURIComponent(id)}`,
+        requiredInternalToken("DOCTOR_INTERNAL_API_TOKEN"),
+        DOCTOR_LOOKUP_TIMEOUT_MS
+      );
+    } catch (cause) {
+      const error = new Error("Doctor Service profile lookup failed", { cause });
+      error.name = "DoctorProfileLookupError";
+      throw error;
+    }
+  }
 
   async function appointment(id: string) {
     const result = await internalGet<{ valid: boolean; appointment: Appointment }>(
