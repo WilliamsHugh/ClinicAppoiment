@@ -1,5 +1,7 @@
 "use client";
 
+import { QRCodeSVG } from "qrcode.react";
+
 import React, { useEffect, useRef, useState, type FormEvent } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
@@ -28,6 +30,7 @@ export function AuthForm() {
   const [mfaPending, setMfaPending] = useState<{
     challengeId?: string;
     enrollment?: MfaEnrollmentInfo;
+    requiresLoginCode?: boolean;
   } | null>(null);
   const [totpCode, setTotpCode] = useState("");
   const [copiedSecret, setCopiedSecret] = useState(false);
@@ -127,14 +130,12 @@ export function AuthForm() {
     }
     setLoading(true);
     try {
-      if (mfaPending?.enrollment?.factorId) {
-        await session.verifyMfa(
-          totpCode.trim(),
-          mfaPending.challengeId,
-          mfaPending.enrollment.factorId
-        );
-      } else {
-        await session.verifyMfa(totpCode.trim(), mfaPending?.challengeId);
+      const result = await session.verifyMfa(totpCode.trim(), mfaPending?.challengeId);
+      if (result?.requiresLoginCode) {
+        setMfaPending({ requiresLoginCode: true });
+        setTotpCode("");
+        setCopiedSecret(false);
+        return;
       }
       router.push("/dashboard");
     } catch (cause) {
@@ -187,7 +188,9 @@ export function AuthForm() {
               <p className={styles.subtitle}>
                 {mfaPending.enrollment
                   ? `Quét mã QR hoặc nhập khóa bên dưới vào ứng dụng Authenticator cho tài khoản ${email || "này"}`
-                  : "Nhập mã xác thực 6 chữ số từ ứng dụng Authenticator của bạn"}
+                  : mfaPending.requiresLoginCode
+                    ? "Đã kích hoạt Authenticator. Chờ mã 6 số mới rồi nhập để đăng nhập."
+                    : "Nhập mã xác thực 6 chữ số từ ứng dụng Authenticator của bạn"}
               </p>
             </div>
             {errorMessage && (
@@ -198,14 +201,13 @@ export function AuthForm() {
             {mfaPending.enrollment && (
               <div className={styles.enrollBox}>
                 <div className={styles.qrFrame}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={`https://api.qrserver.com/v1/create-qr-code/?size=176x176&data=${encodeURIComponent(
-                      mfaPending.enrollment.qrCode
-                    )}`}
-                    alt="Mã QR thiết lập Authenticator"
-                    width={176}
-                    height={176}
+                  <QRCodeSVG
+                    value={mfaPending.enrollment.qrCode}
+                    size={176}
+                    marginSize={4}
+                    title="Mã QR thiết lập Authenticator"
+                    role="img"
+                    aria-label="Mã QR thiết lập Authenticator"
                   />
                 </div>
                 <div className={styles.secretBox}>
@@ -242,9 +244,9 @@ export function AuthForm() {
                 disabled={disabled || enrollingMfa}
               />
               <Button type="submit" loading={loading} disabled={disabled || enrollingMfa || totpCode.length !== 6} fullWidth>
-                {mfaPending.enrollment ? "Kích hoạt & Đăng nhập" : "Xác nhận đăng nhập"}
+                {mfaPending.enrollment ? "Kích hoạt Authenticator" : "Xác nhận đăng nhập"}
               </Button>
-              {session.enrollMfa && (
+              {session.enrollMfa && !mfaPending.requiresLoginCode && (mfaPending.enrollment || !mfaPending.challengeId) && (
                 <button
                   type="button"
                   className={styles.enrollSwitchBtn}

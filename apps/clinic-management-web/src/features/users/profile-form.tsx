@@ -1,5 +1,7 @@
 "use client";
 
+import { QRCodeSVG } from "qrcode.react";
+
 import React, { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createBrowserApiClient } from "../../lib/api/client";
 import { useSession } from "../../lib/session/session-context";
@@ -366,14 +368,13 @@ export function ProfileForm() {
             {totpEnrollData && (
               <form onSubmit={handleVerifyProfileTotpEnroll} className={styles.totpEnrollGrid}>
                 <div className={styles.totpQrBox}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(
-                      totpEnrollData.qrCode
-                    )}`}
-                    alt="Mã QR Authenticator"
-                    width={160}
-                    height={160}
+                  <QRCodeSVG
+                    value={totpEnrollData.qrCode}
+                    size={160}
+                    marginSize={4}
+                    title="Mã QR Authenticator"
+                    role="img"
+                    aria-label="Mã QR Authenticator"
                   />
                 </div>
                 <div className={styles.totpEnrollDetails}>

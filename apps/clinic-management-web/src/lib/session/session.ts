@@ -54,7 +54,7 @@ export interface Session {
   };
   getAccessToken(): Promise<string | null>;
   signIn(email: string, password: string): Promise<SignInResult | void>;
-  verifyMfa?(code: string, challengeId?: string, enrolledFactorId?: string): Promise<void>;
+  verifyMfa?(code: string, challengeId?: string): Promise<{ requiresLoginCode: true } | void>;
   enrollMfa?(): Promise<MfaEnrollmentInfo>;
   unlockSession?(code: string): Promise<void>;
   recordActivity?(): Promise<void>;

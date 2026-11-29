@@ -233,7 +233,7 @@ function RealSessionProvider({ children }: { children: ReactNode }) {
   }, [clearLocalSession, refreshSession]);
 
   const startPendingMfaEnrollment = useCallback(
-    async (accessToken: string, sessionId?: string): Promise<MfaEnrollmentInfo> => {
+    async (accessToken: string): Promise<MfaEnrollmentInfo> => {
       const enrollRes = await fetch(`${baseUrl}/api/v1/auth/mfa/totp/enroll`, {
         method: "POST",
         headers: {
@@ -263,7 +263,6 @@ function RealSessionProvider({ children }: { children: ReactNode }) {
         body: JSON.stringify({
           factorId,
           purpose: "ENROLL_TOTP",
-          ...(sessionId ? { sessionId } : {}),
         }),
       });
       const chPayload = await chRes.json();
@@ -304,30 +303,23 @@ function RealSessionProvider({ children }: { children: ReactNode }) {
         const sessionId = typeof sessionObj?.sessionId === "string" ? sessionObj.sessionId : undefined;
         pendingMfa.current = { next, sessionId };
         setStatus("unauthenticated");
-        let challengeId: string | undefined;
-        let enrollment: MfaEnrollmentInfo | undefined;
-        try {
-          const chRes = await fetch(`${baseUrl}/api/v1/auth/mfa/challenges`, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${next.accessToken}`,
-            },
-            body: JSON.stringify({
-              purpose: "STAFF_ADMIN_LOGIN",
-              ...(sessionId ? { sessionId } : {}),
-            }),
-          });
-          const chPayload = await chRes.json();
-          if (chRes.ok && chPayload.success && chPayload.data?.challengeId) {
-            challengeId = chPayload.data.challengeId;
-          } else if (chRes.status === 404 || chRes.status === 403) {
-            // Account has no verified TOTP factor yet -> automatically start first-time QR enrollment
-            enrollment = await startPendingMfaEnrollment(next.accessToken, sessionId);
-            challengeId = enrollment.challengeId;
-          }
-        } catch { /* challenge creation fallback */ }
-        return { pendingMfa: true, challengeId, sessionId, enrollment };
+        const chRes = await fetch(`${baseUrl}/api/v1/auth/mfa/challenges`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${next.accessToken}`,
+          },
+          body: JSON.stringify({ purpose: "STAFF_ADMIN_LOGIN" }),
+        });
+        const chPayload = await chRes.json();
+        if (chRes.ok && chPayload.success && chPayload.data?.challengeId) {
+          return { pendingMfa: true, challengeId: chPayload.data.challengeId, sessionId };
+        }
+        if (["MFA_FACTOR_NOT_FOUND", "MFA_FACTOR_NOT_VERIFIED"].includes(chPayload.error?.code)) {
+          const enrollment = await startPendingMfaEnrollment(next.accessToken);
+          return { pendingMfa: true, challengeId: enrollment.challengeId, sessionId, enrollment };
+        }
+        throw new Error(chPayload.error?.message || "Không thể tạo yêu cầu xác thực TOTP.");
       }
       if (sessionState === "LOCKED") {
         setStatus("locked");
@@ -358,10 +350,10 @@ function RealSessionProvider({ children }: { children: ReactNode }) {
   const handleEnrollMfa = useCallback(async (): Promise<MfaEnrollmentInfo> => {
     const pending = pendingMfa.current;
     if (!pending) throw new Error("Không có phiên đăng nhập chờ thiết lập TOTP.");
-    return startPendingMfaEnrollment(pending.next.accessToken, pending.sessionId);
+    return startPendingMfaEnrollment(pending.next.accessToken);
   }, [startPendingMfaEnrollment]);
 
-  const handleVerifyMfa = async (code: string, challengeId?: string, enrolledFactorId?: string) => {
+  const handleVerifyMfa = async (code: string, challengeId?: string) => {
     const pending = pendingMfa.current;
     if (!pending) throw new Error("Không có phiên đăng nhập chờ xác thực TOTP.");
     setStatus("loading");
@@ -400,45 +392,9 @@ function RealSessionProvider({ children }: { children: ReactNode }) {
         throw new Error(verifyPayload?.error?.message || "Mã xác thực TOTP không chính xác hoặc đã hết hạn.");
       }
 
-      // If we just verified an ENROLL_TOTP challenge during login, the new factor is now 'verified'.
-      // Immediately create and verify a STAFF_ADMIN_LOGIN challenge for this newly verified factor to activate the session.
-      if (verifyPayload.data?.purpose === "ENROLL_TOTP" || enrolledFactorId) {
-        const loginChRes = await fetch(`${baseUrl}/api/v1/auth/mfa/challenges`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${pending.next.accessToken}`,
-          },
-          body: JSON.stringify({
-            purpose: "STAFF_ADMIN_LOGIN",
-            ...(enrolledFactorId ? { factorId: enrolledFactorId } : {}),
-          }),
-        });
-        const loginChPayload = await loginChRes.json();
-        if (!loginChRes.ok || !loginChPayload.success || !loginChPayload.data?.challengeId) {
-          throw new Error(
-            loginChPayload?.error?.message || "Đã kích hoạt TOTP nhưng chưa thể mở phiên đăng nhập."
-          );
-        }
-
-        const loginVerifyRes = await fetch(`${baseUrl}/api/v1/auth/mfa/verify`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${pending.next.accessToken}`,
-          },
-          body: JSON.stringify({
-            challengeId: loginChPayload.data.challengeId,
-            code,
-            sessionId: pending.sessionId,
-          }),
-        });
-        const loginVerifyPayload = await loginVerifyRes.json();
-        if (!loginVerifyRes.ok || !loginVerifyPayload.success) {
-          throw new Error(
-            loginVerifyPayload?.error?.message || "Không thể kích hoạt phiên đăng nhập sau khi thiết lập TOTP."
-          );
-        }
+      if (verifyPayload.data?.purpose === "ENROLL_TOTP") {
+        setStatus("unauthenticated");
+        return { requiresLoginCode: true } as const;
       }
 
       const next = pending.next;
@@ -545,12 +501,10 @@ function RealSessionProvider({ children }: { children: ReactNode }) {
 
     window.addEventListener("pointerdown", onUserInteraction, { passive: true });
     window.addEventListener("keydown", onUserInteraction, { passive: true });
-    window.addEventListener("focus", onUserInteraction);
 
     return () => {
       window.removeEventListener("pointerdown", onUserInteraction);
       window.removeEventListener("keydown", onUserInteraction);
-      window.removeEventListener("focus", onUserInteraction);
     };
   }, [status, handleRecordActivity]);
 
