@@ -264,50 +264,6 @@ function NotificationsPanelWorkspace({ session }: { session: Session }) {
     }
   };
 
-  if (session.status === "loading") {
-    return (
-      <div className="page-stack" aria-busy="true">
-        <PageHeader
-          pathname="/notifications"
-          actions={
-            <div className={styles.headerActions}>
-              <Button variant="secondary" size="sm" disabled>
-                Đánh dấu trang này đã đọc
-              </Button>
-              <Button variant="ghost" size="sm" disabled>
-                Làm mới
-              </Button>
-            </div>
-          }
-        />
-
-        <section className={styles.filterBar} aria-label="Bộ lọc thông báo">
-          <div className={styles.tabGroup} role="group" aria-label="Lọc theo trạng thái đọc">
-            <Button variant="primary" size="sm" disabled>Tất cả</Button>
-            <Button variant="secondary" size="sm" disabled>Chưa đọc</Button>
-            <Button variant="secondary" size="sm" disabled>Đã đọc</Button>
-          </div>
-        </section>
-
-        <section aria-label="Danh sách thông báo" className={styles.listContainer}>
-          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            {[1, 2, 3, 4].map((i) => (
-              <div key={i} className={styles.skeletonCard}>
-                <div style={{ display: "flex", gap: 8 }}>
-                  <Skeleton height={20} width={70} />
-                  <Skeleton height={20} width={60} />
-                  <Skeleton height={20} width={180} />
-                </div>
-                <Skeleton height={16} width="85%" />
-                <Skeleton height={14} width="40%" />
-              </div>
-            ))}
-          </div>
-        </section>
-      </div>
-    );
-  }
-
   if (session.status !== "authenticated") {
     return <ErrorState message="Bạn cần đăng nhập để truy cập trang thông báo." />;
   }
@@ -319,17 +275,15 @@ function NotificationsPanelWorkspace({ session }: { session: Session }) {
         pathname="/notifications"
         actions={
           <div className={styles.headerActions}>
-            {typeof unreadCount === "number" && unreadCount > 0 && (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={handleMarkAllGlobal}
-                loading={markingAllGlobal}
-                disabled={loading || isRefreshing || markingAllGlobal || markingAll || markingIds.size > 0}
-              >
-                Đánh dấu tất cả đã đọc
-              </Button>
-            )}
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={handleMarkAllGlobal}
+              loading={markingAllGlobal}
+              disabled={!unreadCount || loading || isRefreshing || markingAllGlobal || markingAll || markingIds.size > 0}
+            >
+              Đánh dấu tất cả đã đọc
+            </Button>
             <Button
               variant="secondary"
               size="sm"
@@ -392,7 +346,7 @@ function NotificationsPanelWorkspace({ session }: { session: Session }) {
       {mutationError && <Alert variant="danger" title="Chưa cập nhật được trạng thái đọc">{mutationError} Các thông báo chưa cập nhật vẫn được giữ để thử lại.</Alert>}
 
       {/* Main Content / Notification List */}
-      <section aria-label="Danh sách thông báo" className={styles.listContainer}>
+      <section aria-label="Danh sách thông báo" className={styles.listContainer} aria-busy={loading || isRefreshing || undefined}>
         {/* Error cảnh báo khi refresh thất bại nhưng vẫn giữ dữ liệu cũ */}
         {error && items.length > 0 && (
           <Alert variant="warning" title="Không thể làm mới danh sách">
@@ -426,19 +380,20 @@ function NotificationsPanelWorkspace({ session }: { session: Session }) {
         )}
 
         {loading ? (
-          <div style={{ display: "flex", flexDirection: "column", gap: 12 }} aria-busy="true">
-            {[1, 2, 3, 4].map((i) => (
-              <div key={i} className={styles.skeletonCard} aria-busy="true">
-                <div style={{ display: "flex", gap: 8 }}>
-                  <Skeleton height={20} width={70} />
-                  <Skeleton height={20} width={60} />
-                  <Skeleton height={20} width={180} />
+          Array.from({ length: 4 }, (_, index) => (
+            <div key={index} className={styles.notificationCard} aria-hidden="true">
+              <div className={styles.notificationContent}>
+                <div className={styles.notificationHeader}>
+                  <Skeleton height={20} width={72} />
+                  <Skeleton height={16} width={120} />
                 </div>
+                <Skeleton height={20} width="60%" />
                 <Skeleton height={16} width="85%" />
-                <Skeleton height={14} width="40%" />
+                <Skeleton height={16} width="40%" />
               </div>
-            ))}
-          </div>
+              <div className={styles.actionButtons}><Skeleton height={32} width={120} /></div>
+            </div>
+          ))
         ) : error && items.length === 0 ? (
           /* Error state: only rendered when initial fetch failed with no items */
           <ErrorState message={error} onRetry={handleRetry} />

@@ -9,6 +9,7 @@ import { Button, ConfirmModal, Skeleton, Alert } from "../../components/ui";
 import { EmptyState, ErrorState } from "../../components/states";
 import { StatusBadge } from "../../components/status-badge";
 import {
+  DashboardQueueSkeleton,
   TodayScheduleSummary,
   formatVietnamDate,
   formatVietnamTime,
@@ -366,11 +367,7 @@ export function StaffDashboard() {
           </div>
 
           {loading ? (
-            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              <Skeleton height={60} width="100%" />
-              <Skeleton height={60} width="100%" />
-              <Skeleton height={60} width="100%" />
-            </div>
+            <DashboardQueueSkeleton />
           ) : actionQueue.length === 0 ? (
             <EmptyState
               title="Hàng đợi đã được xử lý hết"

@@ -605,7 +605,22 @@ function MedicalRecordsPanelWorkspace({ session }: { session: Session }) {
             {recordsLoading && records.length > 0 && <p className={styles.fieldHelp} role="status">Đang làm mới… Đang tải dữ liệu hồ sơ mới nhất. Đang hiển thị kết quả từ lần tải trước.</p>}
             {recordsError && <ErrorState message={recordsError.message} requestId={recordsError.requestId} onRetry={() => void loadRecords()} />}
             <div className={styles.historyList} aria-busy={sessionLoading || recordsLoading}>
-              {(sessionLoading || recordsLoading) && !records.length ? <><Skeleton height={100} width="100%" /><Skeleton height={100} width="100%" /></> : !records.length && !recordsError ? (
+              {(sessionLoading || recordsLoading) && !records.length ? [0, 1].map((row) => (
+                <div key={row} className={styles.recordCard} aria-hidden="true">
+                  <div className={styles.recordHeader}>
+                    <div className={styles.recordPatientRow}>
+                      <Skeleton height={36} width={36} borderRadius="50%" />
+                      <div>
+                        <Skeleton height={16} width={92} />
+                        <Skeleton height={12} width={76} className={styles.recordMeta} />
+                      </div>
+                    </div>
+                    <Skeleton height={20} width={76} />
+                  </div>
+                  <Skeleton height={16} width="70%" className={styles.historyDiagnosis} />
+                  <Skeleton height={32} width={136} className={styles.recordActionBtn} />
+                </div>
+              )) : !records.length && !recordsError ? (
                 <EmptyState title="Chưa có hồ sơ khám bệnh nào" message="Các kết quả khám sau khi bác sĩ lập sẽ xuất hiện tại đây." action={{ label: "Tải lại danh sách", onClick: () => void loadRecords() }} />
               ) : records.map((item) => {
                 const resolvedName = patientName(item.patientId, knownPatientNames[item.patientId]);

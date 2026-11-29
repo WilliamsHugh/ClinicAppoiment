@@ -369,7 +369,8 @@ describe("AppointmentsPanel (M3-WEB-010)", () => {
       date.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await act(async () => resolveOld(envelope(page([pendingAppt]))));
-    expect(host.querySelector("tbody")).toBeNull();
+    expect(host.querySelector("thead")).not.toBeNull();
+    expect(host.querySelector("tbody tr[aria-label]")).toBeNull();
     expect(date.value).toBe("2030-01-08");
     expect(host.textContent).toContain("Không tìm thấy lịch hẹn");
   });

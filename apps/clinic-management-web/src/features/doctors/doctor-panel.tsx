@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Calendar, Clock, Stethoscope, Users } from "lucide-react";
-import { ErrorState, Skeleton, SkeletonPage } from "../../components/states";
+import { ErrorState, Skeleton } from "../../components/states";
 import { Button, ConfirmModal } from "../../components/ui";
 import { createBrowserApiClient } from "../../lib/api/client";
 import { useSession } from "../../lib/session/session-context";
@@ -337,15 +337,6 @@ export function DoctorPanel() {
     </div>
   );
 
-  if (session.status === "loading") {
-    return (
-      <div className={`page-stack ${styles.stack}`}>
-        <PageHeader pathname="/doctors" role={role} />
-        {navigation}
-        <SkeletonPage title={false} tableRows={5} tableCols={4} />
-      </div>
-    );
-  }
   if (session.status !== "authenticated" || !role || role === "PATIENT") {
     return (
       <div className={`page-stack ${styles.stack}`}>
@@ -356,6 +347,7 @@ export function DoctorPanel() {
   }
 
   const activeTab = isDoctorRole ? "schedule" : tab;
+  const loadingOwnDoctor = isDoctorRole && !selected && (loading || ownDoctor !== null);
 
   return (
     <div className={`page-stack ${styles.stack}`}>
@@ -392,13 +384,6 @@ export function DoctorPanel() {
       >
       {isDoctorRole ? (
         <>
-          {loading && !selectedId && (
-            <section className={styles.card} role="status" aria-label="Đang tải lịch làm việc" aria-busy="true">
-              <Skeleton height={28} width="45%" />
-              <Skeleton height={18} width="70%" />
-              <Skeleton height={64} width="100%" />
-            </section>
-          )}
           {doctorError && !selectedId && (
             <div role="alert" className={styles.error}>
               <span>{doctorError}</span>
@@ -407,7 +392,7 @@ export function DoctorPanel() {
               </Button>
             </div>
           )}
-          {!loading && !doctorError && !selectedId && (
+          {!loadingOwnDoctor && !doctorError && !selectedId && (
             <section className={styles.card} aria-label="Trạng thái hồ sơ bác sĩ">
               <p className={styles.muted}>
                 Chưa tìm thấy hồ sơ lịch làm việc gắn với tài khoản bác sĩ của bạn. Vui lòng liên hệ Quản trị viên để kích hoạt hồ sơ.
@@ -464,43 +449,53 @@ export function DoctorPanel() {
       </>}
 
       {/* Chi tiết bác sĩ và khung giờ khả dụng */}
-      {activeTab === "schedule" && selectedId && (
-        <section className={styles.card} aria-label="Chi tiết bác sĩ">
+      {activeTab === "schedule" && (selectedId || loadingOwnDoctor) && (
+        <section className={styles.card} aria-label="Chi tiết bác sĩ" aria-busy={loadingOwnDoctor || detailLoading || undefined}>
           <div className={styles.doctorDetailHeader}>
-            <div className={styles.doctorDetailIdentity}>
-              <div className={styles.doctorDetailAvatar} aria-hidden="true">
-                {(selected?.displayName ?? "BS")
-                  .replace(/^BS\.?\s*/i, "")
-                  .trim()
-                  .split(/\s+/)
-                  .slice(-2)
-                  .map((w) => w[0]?.toUpperCase() ?? "")
-                  .join("") || "BS"}
+            {loadingOwnDoctor ? (
+              <div className={styles.doctorDetailIdentity}>
+                <Skeleton width={48} height={48} borderRadius="50%" />
+                <div className={styles.doctorDetailTitleGroup}>
+                  <Skeleton width={160} height={24} />
+                  <Skeleton width={108} height={20} />
+                </div>
               </div>
-              <div className={styles.doctorDetailTitleGroup}>
-                <div className={styles.doctorDetailNameRow}>
-                  <h2>{selected?.displayName ?? "Chi tiết bác sĩ"}</h2>
-                  {isViewingOwnDoctor && (
-                    <span className={styles.personalDoctorTag}>Hồ sơ &amp; Lịch trực của bạn</span>
-                  )}
+            ) : (
+              <div className={styles.doctorDetailIdentity}>
+                <div className={styles.doctorDetailAvatar} aria-hidden="true">
+                  {(selected?.displayName ?? "BS")
+                    .replace(/^BS\.?\s*/i, "")
+                    .trim()
+                    .split(/\s+/)
+                    .slice(-2)
+                    .map((w) => w[0]?.toUpperCase() ?? "")
+                    .join("") || "BS"}
+                </div>
+                <div className={styles.doctorDetailTitleGroup}>
+                  <div className={styles.doctorDetailNameRow}>
+                    <h2>{selected?.displayName ?? "Chi tiết bác sĩ"}</h2>
+                    {isViewingOwnDoctor && (
+                      <span className={styles.personalDoctorTag}>Hồ sơ &amp; Lịch trực của bạn</span>
+                    )}
+                    {selected && (
+                      <span className={selected.isActive ? styles.statusActivePill : styles.statusInactivePill}>
+                        {selected.isActive && <span className={styles.statusDotGreen} aria-hidden="true" />}
+                        {selected.isActive ? "Đang hoạt động" : "Ngừng hoạt động"}
+                      </span>
+                    )}
+                  </div>
                   {selected && (
-                    <span className={selected.isActive ? styles.statusActivePill : styles.statusInactivePill}>
-                      {selected.isActive && <span className={styles.statusDotGreen} aria-hidden="true" />}
-                      {selected.isActive ? "Đang hoạt động" : "Ngừng hoạt động"}
-                    </span>
+                    <p className={styles.specialtyPill}>
+                      <Stethoscope size={13} aria-hidden="true" />
+                      <span>
+                        {specialties.find((item) => item.id === selected.specialtyId)?.name ??
+                          "Chuyên khoa chưa xác định"}
+                      </span>
+                    </p>
                   )}
                 </div>
-                {selected && (
-                  <p className={styles.specialtyPill}>
-                    <Stethoscope size={13} aria-hidden="true" />
-                    <span>
-                      {specialties.find((item) => item.id === selected.specialtyId)?.name ??
-                        "Chuyên khoa chưa xác định"}
-                    </span>
-                  </p>
-                )}
               </div>
-            </div>
+            )}
           </div>
 
           {detailError && <div role="alert" className={styles.error}><span>{detailError}</span><Button type="button" variant="secondary" onClick={() => setRevision((value) => value + 1)}>Thử lại hồ sơ bác sĩ</Button></div>}
@@ -886,21 +881,21 @@ export function DoctorPanel() {
       )}
 
       {/* Quản lý lịch làm việc & thời gian nghỉ */}
-      {activeTab === "schedule" && selected && (
+      {activeTab === "schedule" && (selected || loadingOwnDoctor) && (
         <SchedulePanel
-          key={selected.id}
+          key={selected?.id}
           schedules={schedules}
           timeOffs={timeOffs}
           timeOffError={timeOffError}
-          canManage={canManage}
+          canManage={canManage || loadingOwnDoctor}
           scheduleError={scheduleError}
           onRetrySchedule={() => setRevision((value) => value + 1)}
-          scheduleLoading={scheduleLoading}
-          timeOffLoading={timeOffLoading}
+          scheduleLoading={scheduleLoading || loadingOwnDoctor}
+          timeOffLoading={timeOffLoading || loadingOwnDoctor}
           timeOffPage={timeOffPage}
           timeOffTotal={timeOffTotal}
           onTimeOffPageChange={(next) => { setTimeOffs([]); setTimeOffPage(next); }}
-          busy={busy || Boolean(detailError)}
+          busy={busy || loadingOwnDoctor || Boolean(detailError)}
           busyAction={mutatingAction}
           detailLoading={detailLoading}
           scheduleId={scheduleId}
@@ -940,6 +935,7 @@ export function DoctorPanel() {
           }}
           onSubmitSchedule={(event) => {
             event.preventDefault();
+            if (!selected || !canManage) return;
             void mutate(
               () =>
                 scheduleId
@@ -971,6 +967,7 @@ export function DoctorPanel() {
           onEditTimeOff={editTimeOff}
           onSubmitTimeOff={(event) => {
             event.preventDefault();
+            if (!selected || !canManage) return;
             void mutate(
               () =>
                 timeOffId

@@ -16,6 +16,19 @@ const displayTime = (iso: string) =>
     minute: "2-digit",
   }).format(new Date(iso));
 
+function ScheduleListSkeleton({ label, actions }: { label: string; actions: number }) {
+  return (
+    <div className={styles.list} role="region" aria-label={label} aria-busy="true">
+      {[0, 1].map((row) => (
+        <div className={styles.listRow} key={row}>
+          <Skeleton height={16} width="56%" />
+          {Array.from({ length: actions }, (_, action) => <Skeleton key={action} height={32} width={56} />)}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export interface SchedulePanelProps {
   canManage?: boolean;
   scheduleError?: string;
@@ -115,7 +128,7 @@ export function SchedulePanel({
           </div>
         </div>
         {scheduleError && <div role="alert" className={styles.error}><span>{scheduleError}</span><Button type="button" variant="secondary" disabled={scheduleLoading} onClick={onRetrySchedule}>Tải lại lịch làm việc</Button></div>}
-        {scheduleLoading && !schedules.length ? <div aria-busy="true" aria-label="Đang tải lịch làm việc"><Skeleton height={48} /><Skeleton height={48} /></div> : scheduleError && !schedules.length ? null :
+        {scheduleLoading && !schedules.length ? <ScheduleListSkeleton label="Đang tải lịch làm việc" actions={canManage ? 2 : 0} /> : scheduleError && !schedules.length ? null :
         scheduleView === "calendar" ? <ScheduleCalendar schedules={schedules} disabled={scheduleBusy} onEdit={canManage ? (item) => { setScheduleFormOpen(true); onEditSchedule(item); } : undefined} onAdd={canManage ? () => {
           setScheduleFormOpen(true);
           onResetScheduleForm();
@@ -232,7 +245,7 @@ export function SchedulePanel({
             </Button>
           </p>
         )}
-        {timeOffLoading && !timeOffs.length ? <div aria-busy="true" aria-label="Đang tải thời gian nghỉ"><Skeleton height={48} /><Skeleton height={48} /></div> :
+        {timeOffLoading && !timeOffs.length ? <ScheduleListSkeleton label="Đang tải thời gian nghỉ" actions={1} /> :
         <div className={styles.list} aria-busy={timeOffLoading || undefined}>
           {!timeOffs.length && !timeOffError && <p className={styles.muted}>Chưa có thời gian nghỉ trên trang này.</p>}
           {timeOffs.map((item) => (

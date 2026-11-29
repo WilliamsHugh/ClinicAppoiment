@@ -1,12 +1,14 @@
 import React from "react";
 import type { ClinicRole } from "../../lib/session/session";
 import type { Appointment } from "./appointment-api";
-import { StatusBadge, Alert } from "../../components/ui";
+import { StatusBadge, Alert, Skeleton } from "../../components/ui";
 import { AppointmentActionMenu } from "./appointment-action-menu";
 import styles from "./appointments-panel.module.css";
 
 export interface AppointmentsTableProps {
   appointments: Appointment[];
+  loading?: boolean;
+  emptyContent?: React.ReactNode;
   role?: ClinicRole;
   patientsMap: Record<string, string>;
   doctorsMap: Record<string, string>;
@@ -62,6 +64,8 @@ function getPatientDisplay(patientId: string, name?: string | null, reason?: str
 
 export function AppointmentsTable({
   appointments,
+  loading = false,
+  emptyContent,
   role,
   patientsMap,
   doctorsMap,
@@ -85,6 +89,7 @@ export function AppointmentsTable({
         tabIndex={0}
         role="region"
         aria-label="Danh sách lịch hẹn"
+        aria-busy={loading || undefined}
       >
         <table className={styles.table} aria-label="Danh sách lịch hẹn">
           <thead>
@@ -97,8 +102,31 @@ export function AppointmentsTable({
               <th scope="col" style={{ textAlign: "right", minWidth: "180px" }}>Thao tác</th>
             </tr>
           </thead>
-          <tbody>
-            {appointments.map((appointment) => {
+          <tbody aria-hidden={loading || undefined}>
+            {loading ? Array.from({ length: 5 }, (_, index) => (
+              <tr className={styles.tableRow} key={index}>
+                <td className={styles.appointmentTime}>
+                  <div className={styles.timeCell}>
+                    <Skeleton height={16} width={96} />
+                    <Skeleton height={12} width={72} />
+                  </div>
+                </td>
+                <td className={styles.appointmentPatient}>
+                  <div className={styles.patientCell}>
+                    <Skeleton height={16} width="70%" />
+                    <Skeleton height={12} width="55%" />
+                  </div>
+                </td>
+                {!isDoctor && <td className={styles.appointmentDoctor} data-label="Bác sĩ"><Skeleton height={16} width="75%" /></td>}
+                {!isDoctor && <td className={styles.appointmentSpecialty} data-label="Chuyên khoa"><Skeleton height={24} width={76} /></td>}
+                <td className={styles.appointmentStatus}><Skeleton height={24} width={88} /></td>
+                <td className={styles.appointmentActions}>
+                  <div className={styles.actionGroup}><Skeleton height={32} width={104} /></div>
+                </td>
+              </tr>
+            )) : emptyContent ? (
+              <tr><td className={styles.tableMessage} colSpan={colCount}>{emptyContent}</td></tr>
+            ) : appointments.map((appointment) => {
               const { timeRange, dateStr } = formatTime(
                 appointment.scheduledStartAt,
                 appointment.scheduledEndAt

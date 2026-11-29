@@ -10,7 +10,7 @@ import {
   Stethoscope,
   Users,
 } from "lucide-react";
-import { Button } from "../../components/ui";
+import { Button, Skeleton } from "../../components/ui";
 import { PageHeader } from "../../components/page-header";
 import type { Session } from "../../lib/session/session";
 import { formatVietnamDate } from "../../lib/formatting/date-time";
@@ -46,6 +46,28 @@ export function formatPatientDisplay(patientName?: string | null, _patientId?: s
   return "Bệnh nhân phòng khám";
 }
 
+export function DashboardQueueSkeleton({ doctor = false }: { doctor?: boolean }) {
+  return (
+    <div className={styles.queueList} role="region" aria-label="Đang tải danh sách ca khám" aria-busy="true">
+      {[0, 1, 2].map((row) => (
+        <div key={row} className={styles.queueCard} aria-hidden="true">
+          <div className={styles.queueCardLeft}>
+            {doctor && <Skeleton width={40} height={40} />}
+            <div className={styles.queueCardInfo}>
+              <div className={styles.queueCardHeader}>
+                <Skeleton width={92} height={16} />
+                <Skeleton width={72} height={20} />
+              </div>
+              <Skeleton width={120} height={16} />
+            </div>
+          </div>
+          <div className={styles.queueActions}><Skeleton width={92} height={32} /></div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function TodayScheduleSummary({
   session,
   loading,
@@ -78,9 +100,9 @@ export function TodayScheduleSummary({
           </Button>
         </Link>
       )}
-      <Button variant="secondary" size="sm" onClick={onRefresh} disabled={loading}>
+      <Button variant="secondary" size="sm" onClick={onRefresh} disabled={loading} aria-busy={loading || undefined}>
         <RefreshCw size={14} aria-hidden="true" className={loading ? styles.spinIcon : undefined} />
-        <span>{loading ? "Đang tải…" : "Làm mới dữ liệu"}</span>
+        <span>Làm mới dữ liệu</span>
       </Button>
     </nav>
   );

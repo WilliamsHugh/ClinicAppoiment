@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState, useTransition } from "react";
-import { SkeletonPage, PermissionDeniedState } from "../../components/states";
+import { PermissionDeniedState } from "../../components/states";
 import { Alert } from "../../components/ui/alert";
 import { Button } from "../../components/ui/button";
 import { createBrowserApiClient, type PaginatedData } from "../../lib/api/client";
@@ -209,46 +209,6 @@ export function UsersPanel() {
   };
 
   // Auth / Role Verification
-  if (session.status === "loading") {
-    return (
-      <div className={styles.container} aria-busy="true">
-        <PageHeader pathname="/users" />
-
-        <div className={styles.filterBar}>
-          <div className={styles.searchForm}>
-            <input
-              type="text"
-              className={styles.searchInput}
-              placeholder="Tìm theo tên, email, số điện thoại..."
-              disabled
-              aria-label="Tìm kiếm người dùng"
-            />
-            <Button type="button" variant="primary" size="md" disabled>
-              Tìm
-            </Button>
-          </div>
-          <select className={styles.select} disabled aria-label="Lọc theo vai trò">
-            <option>Tất cả vai trò</option>
-          </select>
-          <select className={styles.select} disabled aria-label="Lọc theo trạng thái">
-            <option>Tất cả trạng thái</option>
-          </select>
-        </div>
-
-        <UserTable
-          users={[]}
-          loading={true}
-          page={1}
-          limit={10}
-          total={0}
-          onPageChange={() => {}}
-          onEditRole={() => {}}
-          onEditStatus={() => {}}
-        />
-      </div>
-    );
-  }
-
   if (!isAdmin) {
     return (
       <PermissionDeniedState
@@ -352,7 +312,7 @@ export function UsersPanel() {
         )}
 
         <span className={styles.totalPill}>
-          Tổng: <strong>{total}</strong> tài khoản
+          {loading ? "Đang tải tài khoản…" : error && users.length === 0 ? "Chưa tải được tổng số" : <>Tổng: <strong>{total}</strong> tài khoản</>}
         </span>
       </div>
 
@@ -361,6 +321,7 @@ export function UsersPanel() {
         users={users}
         currentUserId={currentUserId}
         loading={loading}
+        error={error}
         page={page}
         limit={10}
         total={total}

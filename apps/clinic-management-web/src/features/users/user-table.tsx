@@ -1,8 +1,7 @@
 import React from "react";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
-import { SkeletonTable } from "../../components/states";
-import { EmptyState } from "../../components/states";
+import { EmptyState, Skeleton } from "../../components/states";
 import { Pagination } from "../../components/pagination";
 import { formatVietnamDateShort } from "../../lib/formatting/date-time";
 import type { ClinicRole } from "../../lib/session/session";
@@ -24,6 +23,7 @@ export interface UserTableProps {
   users: UserItem[];
   currentUserId?: string;
   loading: boolean;
+  error?: string | null;
   page: number;
   limit: number;
   total: number;
@@ -62,6 +62,7 @@ export function UserTable({
   users,
   currentUserId,
   loading,
+  error,
   page,
   limit,
   total,
@@ -69,33 +70,9 @@ export function UserTable({
   onEditRole,
   onEditStatus,
 }: UserTableProps) {
-  if (loading) {
-    return (
-      <div className={styles.tableCard}>
-        <SkeletonTable
-          rows={8}
-          headers={["Họ và tên", "Email / Số điện thoại", "Vai trò", "Trạng thái", "Thao tác"]}
-        />
-      </div>
-    );
-  }
-
-  if (!loading && users.length === 0) {
-    return (
-      <EmptyState
-        title="Không tìm thấy người dùng"
-        message="Không có tài khoản nào phù hợp với điều kiện tìm kiếm hoặc bộ lọc hiện tại."
-      />
-    );
-  }
-
   return (
-    <div
-      className={styles.tableCard}
-      aria-busy={loading ? "true" : undefined}
-      style={{ opacity: loading ? 0.8 : 1, transition: "opacity 0.2s ease" }}
-    >
-      <div className={styles.tableContainer}>
+    <div className={styles.tableCard}>
+      <div className={styles.tableContainer} role="region" aria-label="Danh sách tài khoản người dùng" aria-busy={loading || undefined} tabIndex={0}>
         <table className={styles.table} aria-label="Danh sách tài khoản người dùng">
           <thead>
             <tr>
@@ -106,8 +83,34 @@ export function UserTable({
               <th className={styles.th}>Thao tác</th>
             </tr>
           </thead>
-          <tbody>
-            {users.map((user) => {
+          <tbody aria-hidden={loading || undefined}>
+            {loading ? Array.from({ length: 5 }, (_, index) => (
+              <tr className={styles.tr} key={index}>
+                <td className={styles.td}>
+                  <div className={styles.userIdentityCell}>
+                    <Skeleton width={36} height={36} borderRadius="50%" />
+                    <div className={styles.userName}><Skeleton width={96} height={16} /></div>
+                  </div>
+                </td>
+                <td className={styles.td}><Skeleton width={136} height={16} /></td>
+                <td className={styles.td}><Skeleton width={80} height={24} /></td>
+                <td className={styles.td}><Skeleton width={84} height={24} /></td>
+                <td className={styles.td}>
+                  <div className={styles.cellActions}><Skeleton width={84} height={32} /><Skeleton width={48} height={32} /></div>
+                </td>
+              </tr>
+            )) : users.length === 0 ? (
+              !error && (
+                <tr>
+                  <td className={styles.td} colSpan={5}>
+                    <EmptyState
+                      title="Không tìm thấy người dùng"
+                      message="Không có tài khoản nào phù hợp với điều kiện tìm kiếm hoặc bộ lọc hiện tại."
+                    />
+                  </td>
+                </tr>
+              )
+            ) : users.map((user) => {
               const isSelf = Boolean(currentUserId && user.id === currentUserId);
               const initials =
                 (user.fullName || user.email || "ND")
@@ -203,14 +206,11 @@ export function UserTable({
         </table>
       </div>
 
-      <div className={styles.paginationFooter}>
-        <Pagination
-          page={page}
-          limit={limit}
-          total={total}
-          onPageChange={onPageChange}
-        />
-      </div>
+      {!loading && users.length > 0 && (
+        <div className={styles.paginationFooter}>
+          <Pagination page={page} limit={limit} total={total} onPageChange={onPageChange} />
+        </div>
+      )}
     </div>
   );
 }

@@ -18,6 +18,7 @@ import { Button, Skeleton, Alert } from "../../components/ui";
 import { EmptyState, ErrorState } from "../../components/states";
 import { StatusBadge } from "../../components/status-badge";
 import {
+  DashboardQueueSkeleton,
   TodayScheduleSummary,
   formatVietnamDate,
   formatVietnamTime,
@@ -245,7 +246,7 @@ export function DoctorDashboard() {
             <div>
               <h2 id="doctor-schedule-heading">Lịch khám hôm nay</h2>
               <span className={styles.sectionSubtitle}>
-                {formatVietnamDate(selectedDateObj)} · {statusCounts.total} ca khám được phân công
+                {formatVietnamDate(selectedDateObj)} · {loading ? "Đang tải số ca…" : `${statusCounts.total} ca khám được phân công`}
               </span>
             </div>
             <Link href="/appointments" className={styles.sectionActionLink}>
@@ -309,11 +310,7 @@ export function DoctorDashboard() {
           </div>
 
           {loading ? (
-            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              <Skeleton height={60} width="100%" />
-              <Skeleton height={60} width="100%" />
-              <Skeleton height={60} width="100%" />
-            </div>
+            <DashboardQueueSkeleton doctor />
           ) : todayAppointments.length === 0 ? (
             <div className={styles.emptyScheduleBlock}>
               <EmptyState

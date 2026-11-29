@@ -11,7 +11,6 @@ import {
   EmptyState,
   ErrorState,
   PermissionDeniedState,
-  SkeletonTable,
   ConfirmModal,
   Button,
   Alert,
@@ -545,6 +544,35 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
     searchQuery.trim().length > 0 ||
     selectedDate !== todayStr;
 
+  const loadingRows = loading && currentAppointments.length === 0;
+  const emptyContent = error && currentAppointments.length === 0 ? (
+    <ErrorState
+      message={error}
+      requestId={errorRequestId}
+      onRetry={() => void fetchAppointments(false)}
+    />
+  ) : filteredAppointments.length === 0 ? (
+    isFiltered ? (
+      <EmptyState
+        title="Không tìm thấy lịch hẹn"
+        message={searchQuery.trim() ? "Không có kết quả trên trang hiện tại. Bạn có thể đổi từ khóa hoặc chuyển trang để tìm tiếp." : "Không có lịch hẹn nào phù hợp với bộ lọc đã chọn."}
+        action={{
+          label: "Xóa bộ lọc",
+          onClick: handleResetFilters,
+        }}
+      />
+    ) : (
+      <EmptyState
+        title="Hôm nay chưa có lịch hẹn nào"
+        message={`Không tìm thấy lịch hẹn nào trong ngày ${selectedDate}.`}
+        action={{
+          label: "Làm mới",
+          onClick: () => void fetchAppointments(false),
+        }}
+      />
+    )
+  ) : undefined;
+
   return (
     <div className={`page-stack ${styles.panel}`}>
       {/* Page Header */}
@@ -574,120 +602,84 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
         loading={loading || isRefreshing}
       />
 
-      {/* Main Content Area / State Matrix */}
-      {loading && currentAppointments.length === 0 ? (
-        <SkeletonTable
-          rows={8}
-          headers={
-            role === "DOCTOR"
-              ? ["Giờ khám", "Bệnh nhân", "Trạng thái", "Thao tác"]
-              : ["Giờ khám", "Bệnh nhân", "Bác sĩ", "Chuyên khoa", "Trạng thái", "Thao tác"]
-          }
-        />
-      ) : error && currentAppointments.length === 0 ? (
-        <ErrorState
-          message={error}
-          requestId={errorRequestId}
-          onRetry={() => void fetchAppointments(false)}
-        />
-      ) : filteredAppointments.length === 0 ? (
-        isFiltered ? (
-          <EmptyState
-            title="Không tìm thấy lịch hẹn"
-            message={searchQuery.trim() ? "Không có kết quả trên trang hiện tại. Bạn có thể đổi từ khóa hoặc chuyển trang để tìm tiếp." : "Không có lịch hẹn nào phù hợp với bộ lọc đã chọn."}
-            action={{
-              label: "Xóa bộ lọc",
-              onClick: handleResetFilters,
-            }}
-          />
-        ) : (
-          <EmptyState
-            title="Hôm nay chưa có lịch hẹn nào"
-            message={`Không tìm thấy lịch hẹn nào trong ngày ${selectedDate}.`}
-            action={{
-              label: "Làm mới",
-              onClick: () => void fetchAppointments(false),
-            }}
-          />
-        )
-      ) : (
-        <div
-          aria-busy={isRefreshing ? "true" : undefined}
-          style={{ opacity: isRefreshing ? 0.75 : 1, transition: "opacity 0.2s ease" }}
-        >
-          {isRefreshing && (
-            <div className={styles.refreshingNotice} role="status" aria-live="polite">
-              <span className={styles.spinner} aria-hidden="true" />
-              <span>Đang tải lại dữ liệu lịch hẹn...</span>
-            </div>
-          )}
-          {isStaleData && (
-            <div style={{ marginBottom: 16 }}>
-              <Alert variant="warning" title="Dữ liệu chưa thể cập nhật (Đang hiển thị kết quả gần nhất)">
-                <div>
-                  Không thể kết nối đến máy chủ để làm mới lịch hẹn. Đang hiển thị kết quả đã lưu gần nhất.
-                </div>
-                <div style={{ marginTop: 8 }}>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    type="button"
-                    disabled={loading || isRefreshing}
-                    onClick={() => void fetchAppointments(true)}
-                  >
-                    Thử lại
-                  </Button>
-                </div>
-              </Alert>
-            </div>
-          )}
-          <AppointmentsTable
-            appointments={filteredAppointments}
-            role={role}
-            patientsMap={patientsMap}
-            doctorsMap={doctorsMap}
-            specialtiesMap={specialtiesMap}
-            actionLoadingId={actionLoadingId}
-            rowConflicts={rowConflicts}
-            onClearConflict={handleClearConflict}
-            onConfirm={handleConfirm}
-            onRequestCancel={handleRequestCancel}
-            onCheckIn={handleCheckIn}
-            onRequestNoShow={handleRequestNoShow}
-            onViewRecord={handleViewRecord}
-          />
-
-        </div>
-      )}
-
-          {totalCount > 20 && (
-            <nav className={styles.paginationBar} aria-label="Phân trang lịch hẹn">
-              <span>
-                {filteredAppointments.length} kết quả trên trang {page} · {totalCount} lịch hẹn theo bộ lọc ngày và trạng thái
-              </span>
-              <div className={styles.paginationControls}>
+      <div
+        aria-busy={isRefreshing ? "true" : undefined}
+        style={{ opacity: isRefreshing ? 0.75 : 1, transition: "opacity 0.2s ease" }}
+      >
+        {isRefreshing && (
+          <div className={styles.refreshingNotice} role="status" aria-live="polite">
+            <span className={styles.spinner} aria-hidden="true" />
+            <span>Đang tải lại dữ liệu lịch hẹn...</span>
+          </div>
+        )}
+        {isStaleData && (
+          <div style={{ marginBottom: 16 }}>
+            <Alert variant="warning" title="Dữ liệu chưa thể cập nhật (Đang hiển thị kết quả gần nhất)">
+              <div>
+                Không thể kết nối đến máy chủ để làm mới lịch hẹn. Đang hiển thị kết quả đã lưu gần nhất.
+              </div>
+              <div style={{ marginTop: 8 }}>
                 <Button
-                  type="button"
-                  variant="outline"
                   size="sm"
-                  disabled={page <= 1 || loading || isRefreshing}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                >
-                  Trang trước
-                </Button>
-                <span aria-live="polite">Trang {page} / {Math.ceil(totalCount / 20)}</span>
-                <Button
+                  variant="secondary"
                   type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={page * 20 >= totalCount || loading || isRefreshing}
-                  onClick={() => setPage((p) => p + 1)}
+                  disabled={loading || isRefreshing}
+                  onClick={() => void fetchAppointments(true)}
                 >
-                  Trang sau
+                  Thử lại
                 </Button>
               </div>
-            </nav>
-          )}
+            </Alert>
+          </div>
+        )}
+        <AppointmentsTable
+          appointments={filteredAppointments}
+          loading={loadingRows}
+          emptyContent={emptyContent}
+          role={role}
+          patientsMap={patientsMap}
+          doctorsMap={doctorsMap}
+          specialtiesMap={specialtiesMap}
+          actionLoadingId={actionLoadingId}
+          rowConflicts={rowConflicts}
+          onClearConflict={handleClearConflict}
+          onConfirm={handleConfirm}
+          onRequestCancel={handleRequestCancel}
+          onCheckIn={handleCheckIn}
+          onRequestNoShow={handleRequestNoShow}
+          onViewRecord={handleViewRecord}
+        />
+
+      </div>
+
+      {totalCount > 20 && (
+        <nav className={styles.paginationBar} aria-label="Phân trang lịch hẹn">
+          <span>
+            {filteredAppointments.length} kết quả trên trang {page} · {totalCount} lịch hẹn theo bộ lọc ngày và trạng thái
+          </span>
+          <div className={styles.paginationControls}>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={page <= 1 || loading || isRefreshing}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+            >
+              Trang trước
+            </Button>
+            <span aria-live="polite">Trang {page} / {Math.ceil(totalCount / 20)}</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={page * 20 >= totalCount || loading || isRefreshing}
+              onClick={() => setPage((p) => p + 1)}
+            >
+              Trang sau
+            </Button>
+          </div>
+        </nav>
+      )}
 
       {/* Action Confirmation Modal */}
       <ConfirmModal

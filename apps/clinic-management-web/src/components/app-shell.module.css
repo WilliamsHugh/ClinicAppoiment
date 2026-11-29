@@ -695,6 +695,7 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   overscroll-behavior: contain;
   padding: 24px;
   min-width: 0;
@@ -703,7 +704,6 @@
 
 .content > * {
   width: 100%;
-  max-width: 1050px;
   margin-inline: auto;
 }
 
@@ -714,7 +714,6 @@
 
 .recoveryBanner {
   padding: 12px 24px 0;
-  max-width: 1050px;
   margin-inline: auto;
   width: 100%;
 }

@@ -323,6 +323,13 @@
   z-index: 3;
 }
 
+.table td.tableMessage {
+  padding: 16px;
+  position: static;
+  border-left: 0;
+  box-shadow: none;
+}
+
 .table tbody tr:hover td:last-child {
   background: var(--surface-subtle);
 }
@@ -710,6 +717,7 @@
   .secondaryActions { display: none; flex-basis: 100%; flex-wrap: wrap; }
   .secondaryActions[data-expanded="true"] { display: flex; }
   .table tbody tr:not(.tableRow) { display: block; }
+  .table td.tableMessage { display: block; }
   .table td.conflictAlert { display: block; position: static; box-shadow: none; padding: 12px; }
   .paginationBar { padding: 16px; }
   .paginationControls { flex-wrap: wrap; }

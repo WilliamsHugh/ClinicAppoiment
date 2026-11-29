@@ -80,7 +80,7 @@ export function ProfileForm() {
   const [confirmSave, setConfirmSave] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [sessions, setSessions] = useState<SessionItem[]>([]);
-  const [loadingSessions, setLoadingSessions] = useState(false);
+  const [loadingSessions, setLoadingSessions] = useState(true);
   const [sessionError, setSessionError] = useState<string | null>(null);
   const [revokingSessionId, setRevokingSessionId] = useState<string | null>(null);
   const [confirmRevokeSession, setConfirmRevokeSession] = useState<SessionItem | null>(null);
@@ -433,11 +433,16 @@ export function ProfileForm() {
           </Alert>
         )}
 
-        <div className={styles.sessionList} role="region" aria-label="Danh sách phiên đăng nhập">
+        <div className={styles.sessionList} role="region" aria-label="Danh sách phiên đăng nhập" aria-busy={loadingSessions || undefined}>
           {loadingSessions && sessions.length === 0 ? (
-            <Skeleton height={60} width="100%" />
+            <div className={styles.sessionItem} aria-hidden="true">
+              <div className={styles.sessionInfo}>
+                <div className={styles.sessionHeader}><Skeleton height={16} width={136} /><Skeleton height={20} width={80} /></div>
+                <Skeleton height={16} width={168} />
+              </div>
+            </div>
           ) : sessions.length === 0 ? (
-            <p className={styles.description}>Không có phiên đăng nhập nào khác.</p>
+            !sessionError && <p className={styles.description}>Không có phiên đăng nhập nào khác.</p>
           ) : (
             sessions.map((item) => {
               const isCurrent = item.isCurrent || (session.sessionId && item.sessionId === session.sessionId);

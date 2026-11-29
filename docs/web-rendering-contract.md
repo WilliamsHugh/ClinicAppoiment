@@ -17,9 +17,8 @@ are known. Load live values into their own page regions.
 |---|---|---|
 | Page title, explanatory text, section names, known table column labels, filter labels, control layout, fixed service names, and role-specific action locations | Rows, counts, profile values, names resolved from IDs, statuses, timestamps, schedules, notification content, health results, and permissions/session identity | Replace only the unresolved data region with a shape-matched skeleton. Keep its heading and surrounding controls visible. |
 
-Do not use a generic full-page spinner for a known data layout. A page-wide skeleton is
-reserved for the brief session/route boundary when the intended page cannot yet be
-identified. Once the route and role are known, use that page’s skeleton composition.
+Do not use a generic full-page spinner for a known data layout. Before the session or required role is known, render a compact session status. Once
+the route and role are known, render the page frame and its own data skeletons.
 
 ### 1.1 Header continuity is an invariant
 
@@ -37,8 +36,8 @@ text, or a different header layout that is replaced after session/API loading.
 - `/` always renders the public landing page, so session restoration must not replace it
   with a dashboard fallback. On `/dashboard`, keep the page title and task summary stable
   while the data regions load.
-- A route-loading fallback must reuse the page header; matching the title string alone
-  is insufficient if the hierarchy, subtitle, actions, or layout visibly change.
+- The feature owns the header and its actions throughout API loading, refresh, empty
+  and error states. The session guard displays a neutral status until access is resolved.
 
 This rule is stricter than “keep the title visible”: the header must be visually and
 semantically the same before and after loading. A reviewer should not be able to identify
@@ -109,19 +108,17 @@ expiration/unauthorized responses follow the shared session handling and route g
 
 ### Route guard
 
-- Session loading: use a neutral access-resolution state. If pathname already identifies
-  a page, preserve its known page heading/frame where safe and skeleton its data region;
-  never expose protected values before authentication/authorization is resolved.
+- Session loading: use a neutral access-resolution state. The page frame appears after
+  authorization, with the header and controls for the resolved role.
 - Unauthenticated: redirect to `/auth`; do not flash a permission-denied page first.
 - Authenticated but disallowed role: show the existing clear access-denied state and
   route away/back actions. Do not show page skeletons that imply access is granted.
 - Authorized: render the route’s page-specific loading composition.
 
-### `app/loading.tsx`, `app/error.tsx`, and `app/not-found.tsx`
+### Route boundary and framework error states
 
-- `loading.tsx` is a route-segment fallback for navigation/framework waiting. Keep it
-  neutral and compact because it cannot reliably know every page’s content shape. It
-  must not replace the richer data-loading state owned by a mounted feature panel.
+- The web uses feature-level loading for its client data. The shared route boundary
+  reports session resolution without rendering a second version of the destination page.
 - `error.tsx` presents a recoverable route-level error with retry. Feature API errors
   belong inside the affected page region and should preserve other rendered regions.
 - `not-found.tsx` is a genuine unknown-route empty state, not a substitute for empty API
