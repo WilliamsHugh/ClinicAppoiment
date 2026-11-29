@@ -1,6 +1,6 @@
 "use client";
 
-import React, { ReactNode, useEffect, useRef } from "react";
+import React, { type ReactNode, type RefObject, useEffect, useRef } from "react";
 import { X } from "lucide-react";
 import styles from "./ui.module.css";
 
@@ -11,16 +11,21 @@ export interface ModalProps {
   children: ReactNode;
   footer?: ReactNode;
   maxWidth?: string;
+  returnFocusRef?: RefObject<HTMLElement | null>;
 }
 
-export function Modal({ isOpen, onClose, title, children, footer, maxWidth }: ModalProps) {
+export function Modal({ isOpen, onClose, title, children, footer, maxWidth, returnFocusRef }: ModalProps) {
   const contentRef = useRef<HTMLDivElement>(null);
-  const previousActiveElement = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (!isOpen) return;
 
-    previousActiveElement.current = document.activeElement as HTMLElement | null;
+    const previousActiveElement = returnFocusRef?.current ?? (document.activeElement as HTMLElement | null);
 
     // Focus first focusable element inside modal or the container
     const timer = setTimeout(() => {
@@ -46,7 +51,7 @@ export function Modal({ isOpen, onClose, title, children, footer, maxWidth }: Mo
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
         event.stopPropagation();
-        onClose();
+        onCloseRef.current();
         return;
       }
 
@@ -92,11 +97,9 @@ export function Modal({ isOpen, onClose, title, children, footer, maxWidth }: Mo
     return () => {
       clearTimeout(timer);
       document.removeEventListener("keydown", handleKeyDown);
-      if (previousActiveElement.current && typeof previousActiveElement.current.focus === "function") {
-        previousActiveElement.current.focus();
-      }
+      if (previousActiveElement?.isConnected) previousActiveElement.focus();
     };
-  }, [isOpen, onClose]);
+  }, [isOpen, returnFocusRef]);
 
   if (!isOpen) return null;
 

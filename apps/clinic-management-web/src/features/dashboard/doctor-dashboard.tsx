@@ -405,7 +405,6 @@ export function DoctorDashboard() {
                             <div className={styles.queuePatient}>{pDisplay}</div>
                             <div className={styles.queueMeta}>
                               <span>{item.specialtyName || item.specialtySummary?.name || "Khám lâm sàng"}</span>
-                              {item.reason ? <span>· Lý do: {item.reason}</span> : null}
                             </div>
                           </div>
                         </div>
@@ -478,7 +477,6 @@ export function DoctorDashboard() {
                             <div className={styles.queuePatient}>{pDisplay}</div>
                             <div className={styles.queueMeta}>
                               <span>{item.specialtyName || item.specialtySummary?.name || "Khám lâm sàng"}</span>
-                              {item.reason ? <span>· Lý do: {item.reason}</span> : null}
                             </div>
                           </div>
                         </div>

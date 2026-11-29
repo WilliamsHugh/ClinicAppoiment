@@ -261,9 +261,11 @@ context; record form; prescription editor; recent records; save/finalize feedbac
 - **Appointment selector:** skeleton options/list rows on first load. An empty result
   must explain that no eligible appointment exists in the current role/scope; do not
   remove the form shell without explanation.
-- **Selected record/form:** keep the selected appointment context stable. Skeleton
-  existing record values while fetching; distinguish “no existing record” from “record
-  failed to load”.
+- **Selected record/form:** display only summary metadata while awaiting TOTP, including
+  when opening from appointments or when the encounter has no draft yet. Load the
+  appointment detail, patient profile, and editor only under an active
+  `CURRENT_ENCOUNTER` grant. Reuse that grant for history and draft saves.
+  Completed records use an `AUTHORED_HISTORY` grant and open read-only.
 - **Recent records:** keep section heading and list/table frame; skeleton records
   independently from the editor. Failure in recent records does not disable the editor
   if the selected appointment is valid.
@@ -272,8 +274,9 @@ context; record form; prescription editor; recent records; save/finalize feedbac
 - **Success/conflict/error:** update from the response; show validation beside the
   relevant field; preserve draft values after API/server errors; handle a state conflict
   as a distinct state and require an explicit user recovery action.
-- **Authorization:** only roles/appointments allowed by the route and service may expose
-  record contents. ADMIN does not gain clinical record access by virtue of being ADMIN.
+- **Authorization:** the service verifies the grant against the session and selected
+  appointment. Clear clinical contents when the grant expires, the selection changes,
+  or the encounter is finalized. Finalization uses a separate TOTP challenge.
 
 ### 3.5 `/notifications` — notification center
 

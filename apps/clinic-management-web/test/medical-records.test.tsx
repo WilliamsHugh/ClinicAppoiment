@@ -124,13 +124,21 @@ function changeInputValue(input: HTMLInputElement | HTMLTextAreaElement, value: 
   input.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
-function clinicalResponse(input: RequestInfo | URL, init: RequestInit | undefined, record: MedicalRecordItem): Response | null {
+function clinicalResponse(
+  input: RequestInfo | URL,
+  init: RequestInit | undefined,
+  record?: MedicalRecordItem,
+  appointment = { ...mockAppointment, id: record?.appointmentId ?? mockAppointment.id, patientId: record?.patientId ?? mockAppointment.patientId }
+): Response | null {
   const url = new URL(String(input), "http://gateway.test");
   if (url.pathname === "/api/v1/auth/mfa/factors") return envelope({ items: [{ factorId: "factor-1", type: "totp", status: "verified" }] });
   if (url.pathname === "/api/v1/auth/mfa/challenges") return envelope({ challengeId: "challenge-1" }, 201);
   if (url.pathname === "/api/v1/auth/mfa/verify") return envelope({ authorization: { proofId: "proof-1" } });
   if (url.pathname === "/api/v1/medical-records/access-grants") return envelope({ id: "grant-1", expiresAt: new Date(Date.now() + 900_000).toISOString() }, 201);
-  if (url.pathname === `/api/v1/medical-records/${record.id}` && init?.method !== "PATCH") {
+  if (url.pathname === `/api/v1/appointments/${appointment.id}` && url.searchParams.get("view") === "detail") {
+    return new Headers(init?.headers).get("X-Clinical-Grant") === "grant-1" ? envelope(appointment) : failure("Clinical grant required", 403);
+  }
+  if (record && url.pathname === `/api/v1/medical-records/${record.id}` && init?.method !== "PATCH") {
     if (url.searchParams.get("view") === "summary") {
       const { id, appointmentId, patientId, doctorId, status, createdAt } = record;
       return envelope({ id, appointmentId, patientId, doctorId, status, createdAt, version: record.version ?? 1 });
@@ -362,6 +370,8 @@ describe("Medical Records Feature Components (M3-WEB-011)", () => {
       let savedBody: { status?: string } | null = null;
 
       globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const clinical = clinicalResponse(input, init);
+        if (clinical) return clinical;
         const url = String(input);
         const method = init?.method ?? "GET";
 
@@ -397,6 +407,9 @@ describe("Medical Records Feature Components (M3-WEB-011)", () => {
         select.dispatchEvent(new Event("change", { bubbles: true }));
       });
 
+      expect(container.querySelector("#symptoms-input")).toBeNull();
+      await unlockRecord(container);
+
       // Enter clinical info
       const symptomsInput = container.querySelector("#symptoms-input") as HTMLTextAreaElement;
       const diagnosisInput = container.querySelector("#diagnosis-input") as HTMLTextAreaElement;
@@ -431,12 +444,14 @@ describe("Medical Records Feature Components (M3-WEB-011)", () => {
       expect(container.textContent).toContain("Đang cập nhật");
     });
 
-    it("requires ConfirmModal before FINAL and locks form to readonly only after server success", async () => {
+    it("requires fresh TOTP before finalizing and closes the encounter grant after success", async () => {
       currentSession = makeSession("DOCTOR");
       let postCalled = false;
       let finalPayload: Record<string, unknown> | null = null;
 
       globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const clinical = clinicalResponse(input, init);
+        if (clinical) return clinical;
         const url = String(input);
         const method = init?.method ?? "GET";
 
@@ -449,9 +464,6 @@ describe("Medical Records Feature Components (M3-WEB-011)", () => {
         if (url.includes("/api/v1/medical-records") && method === "GET") {
           return envelope({ items: [] });
         }
-        if (url.endsWith("/api/v1/auth/mfa/factors")) return envelope({ items: [{ factorId: "factor-1", type: "totp", status: "verified" }] });
-        if (url.endsWith("/api/v1/auth/mfa/challenges")) return envelope({ challengeId: "challenge-1" }, 201);
-        if (url.endsWith("/api/v1/auth/mfa/verify")) return envelope({ authorization: { proofId: "proof-1" } });
         if (url.endsWith("/api/v1/medical-records/finalization-contexts")) return envelope({ contextId: "context-1", contentDigest: "digest-1" }, 201);
         if (url.includes("/api/v1/medical-records") && method === "POST") {
           postCalled = true;
@@ -474,6 +486,9 @@ describe("Medical Records Feature Components (M3-WEB-011)", () => {
         select.value = mockAppointment.id;
         select.dispatchEvent(new Event("change", { bubbles: true }));
       });
+
+      expect(container.querySelector("#symptoms-input")).toBeNull();
+      await unlockRecord(container);
 
       const diagnosisInput = container.querySelector("#diagnosis-input") as HTMLTextAreaElement;
       await act(async () => {
@@ -521,25 +536,21 @@ describe("Medical Records Feature Components (M3-WEB-011)", () => {
       expect(finalPayload).toMatchObject({ status: "FINAL", contextId: "context-1",
         verificationProofId: "proof-1", expectedVersion: 0, diagnosis: "Viêm amidan" });
 
-      // Form is now locked (readonly)
-      const symptomsInput = container.querySelector("#symptoms-input") as HTMLTextAreaElement;
-      expect(symptomsInput.readOnly).toBe(true);
+      expect(container.querySelector("#symptoms-input")).toBeNull();
       expect(container.textContent).toContain("Hồ sơ bệnh án đã hoàn tất");
-      expect(container.textContent).toContain("HỒ SƠ ĐÃ HOÀN TẤT");
+      expect(container.textContent).toContain("Xác minh TOTP để mở hồ sơ");
       expect(container.textContent).toContain("Trạng thái hoàn thành lịch hẹn chưa được xác nhận.");
       expect(container.textContent).not.toContain("Ca khám đã hoàn thành.");
       expect(container.textContent).toContain("Lập hồ sơ ca khám mới");
     });
 
-    it("loads patient history only after TOTP and a clinical grant", async () => {
+    it("reuses the verified encounter grant to load patient history", async () => {
       currentSession = makeSession("DOCTOR");
       let historyGrantHeader = "";
       globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = new URL(String(input), "http://gateway.test");
-        if (url.pathname === "/api/v1/auth/mfa/factors") return envelope({ items: [{ factorId: "factor-1", type: "totp", status: "verified" }] });
-        if (url.pathname === "/api/v1/auth/mfa/challenges") return envelope({ challengeId: "challenge-1" }, 201);
-        if (url.pathname === "/api/v1/auth/mfa/verify") return envelope({ authorization: { proofId: "proof-1" } });
-        if (url.pathname === "/api/v1/medical-records/access-grants") return envelope({ id: "grant-1", expiresAt: new Date(Date.now() + 900_000).toISOString() }, 201);
+        const clinical = clinicalResponse(input, init);
+        if (clinical) return clinical;
         if (url.pathname === "/api/v1/appointments") return envelope({ items: [mockAppointment] });
         if (url.pathname === "/api/v1/medical-records" && url.searchParams.get("scope") === "patient-history") {
           historyGrantHeader = new Headers(init?.headers).get("X-Clinical-Grant") ?? "";
@@ -553,11 +564,9 @@ describe("Medical Records Feature Components (M3-WEB-011)", () => {
       const select = container.querySelector<HTMLSelectElement>("#appointment-select")!;
       await act(async () => { select.value = mockAppointment.id; select.dispatchEvent(new Event("change", { bubbles: true })); });
       expect(historyGrantHeader).toBe("");
-      await act(async () => { Array.from(container.querySelectorAll("button")).find((button) => button.textContent === "Xác minh TOTP để xem")?.click(); });
-      const code = document.body.querySelector<HTMLInputElement>('input[autocomplete="one-time-code"]');
-      expect(code).not.toBeNull();
-      await act(async () => { changeInputValue(code!, "123456"); });
-      await act(async () => { Array.from(document.body.querySelectorAll("button")).find((button) => button.textContent === "Xác minh")?.click(); });
+      await unlockRecord(container);
+      await act(async () => { Array.from(container.querySelectorAll("button")).find((button) => button.textContent === "Xem tiền sử bệnh án")?.click(); });
+      expect(document.body.querySelector('input[autocomplete="one-time-code"]')).toBeNull();
       expect(historyGrantHeader).toBe("grant-1");
       expect(container.textContent).toContain("Viêm họng cấp");
     });
@@ -567,6 +576,8 @@ describe("Medical Records Feature Components (M3-WEB-011)", () => {
       let attempts = 0;
 
       globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const clinical = clinicalResponse(input, init);
+        if (clinical) return clinical;
         const url = String(input);
         const method = init?.method ?? "GET";
 
@@ -602,6 +613,9 @@ describe("Medical Records Feature Components (M3-WEB-011)", () => {
         select.value = mockAppointment.id;
         select.dispatchEvent(new Event("change", { bubbles: true }));
       });
+
+      expect(container.querySelector("#symptoms-input")).toBeNull();
+      await unlockRecord(container);
 
       const symptomsInput = container.querySelector("#symptoms-input") as HTMLTextAreaElement;
       await act(async () => {
@@ -919,6 +933,53 @@ describe("Medical Records Feature Components (M3-WEB-011)", () => {
       expect(container.textContent).not.toContain("Viêm họng cấp");
     });
 
+    it("opens an appointment link with metadata only until TOTP succeeds", async () => {
+      currentSession = makeSession("DOCTOR");
+      window.history.replaceState({}, "", `/medical-records?appointmentId=${mockAppointment.id}`);
+      let codeAccepted = false;
+      const clinicalRequests: string[] = [];
+      globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(String(input));
+        if (url.pathname === "/api/v1/auth/mfa/verify" && !codeAccepted) return failure("Mã TOTP không hợp lệ", 403);
+        if (url.pathname.includes("/patients/")) {
+          expect(new Headers(init?.headers).get("X-Clinical-Grant")).toBe("grant-1");
+          clinicalRequests.push("patient");
+          return envelope(mockPatientProfile);
+        }
+        if (url.searchParams.get("view") === "detail") clinicalRequests.push("detail");
+        const clinical = clinicalResponse(input, init);
+        if (clinical) return clinical;
+        if (url.pathname === `/api/v1/appointments/${mockAppointment.id}`) {
+          expect(url.searchParams.get("view")).toBe("summary");
+          return envelope(mockAppointment);
+        }
+        if (url.pathname === "/api/v1/appointments" || url.pathname === "/api/v1/medical-records") return envelope({ items: [] });
+        return failure("Not found", 404);
+      });
+      await act(async () => { root.render(<MedicalRecordsPanel />); });
+      expect(container.textContent).toContain("Xác minh TOTP để mở hồ sơ");
+      expect(container.textContent).not.toContain(mockAppointment.reason);
+      expect(container.querySelector("#symptoms-input")).toBeNull();
+      expect(clinicalRequests).toEqual([]);
+      await unlockRecord(container);
+      expect(document.body.textContent).toContain("Mã TOTP không hợp lệ");
+      expect(container.querySelector("#symptoms-input")).toBeNull();
+      expect(clinicalRequests).toEqual([]);
+      codeAccepted = true;
+      const code = document.body.querySelector<HTMLInputElement>('input[autocomplete="one-time-code"]')!;
+      code.focus();
+      for (const digit of "012345") {
+        await act(async () => { changeInputValue(code, code.value + digit); });
+        await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+        expect(document.activeElement).toBe(code);
+      }
+      expect(code.value).toBe("012345");
+      await act(async () => { Array.from(document.body.querySelectorAll("button")).find((button) => button.textContent === "Xác minh")?.click(); });
+      expect(container.querySelector("#symptoms-input")).not.toBeNull();
+      expect(clinicalRequests).toEqual(["detail", "patient"]);
+      expect(container.textContent).toContain(mockAppointment.reason);
+    });
+
     it("loads a recordId deep link outside the history page and keeps FINAL read-only", async () => {
       currentSession = makeSession("DOCTOR");
       window.history.replaceState({}, "", "/medical-records?recordId=record-outside-page");
@@ -979,6 +1040,8 @@ describe("Medical Records Feature Components (M3-WEB-011)", () => {
       const queries: URLSearchParams[] = [];
       globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = new URL(String(input), "http://gateway.test");
+        const clinical = clinicalResponse(input, init, undefined, target);
+        if (clinical) return clinical;
         if (init?.method === "POST") { savedAppointment = JSON.parse(String(init.body)).appointmentId; return envelope({ id: "new-record", status: "DRAFT" }); }
         if (url.pathname === "/api/v1/appointments") { queries.push(url.searchParams); return envelope({ items: url.searchParams.get("page") === "2" ? [target] : firstPage, total: 21 }); }
         if (url.pathname === "/api/v1/medical-records") return envelope({ items: [], total: 0 });
@@ -990,6 +1053,7 @@ describe("Medical Records Feature Components (M3-WEB-011)", () => {
       const select = container.querySelector<HTMLSelectElement>("#appointment-select")!;
       expect(select.options.length).toBe(22);
       await act(async () => { select.value = target.id; select.dispatchEvent(new Event("change", { bubbles: true })); });
+      await unlockRecord(container);
       await act(async () => { Array.from(container.querySelectorAll("button")).find((button) => button.textContent?.includes("Lưu tạm"))?.click(); });
       expect(savedAppointment).toBe(target.id);
       expect(queries.map((query) => [query.get("status"), query.get("page")])).toEqual([["CHECKED_IN", "1"], ["CHECKED_IN", "2"]]);

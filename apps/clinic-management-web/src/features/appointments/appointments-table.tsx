@@ -134,7 +134,7 @@ export function AppointmentsTable({
               const patient = getPatientDisplay(
                 appointment.patientId,
                 patientsMap[appointment.patientId] || appointment.patientName || appointment.patientSummary?.fullName,
-                appointment.reason
+                isDoctor ? undefined : appointment.reason
               );
               const doctorName =
                 doctorsMap[appointment.doctorId] ||

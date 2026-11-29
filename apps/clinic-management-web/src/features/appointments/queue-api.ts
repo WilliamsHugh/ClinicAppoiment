@@ -92,11 +92,10 @@ export function appointmentApi(client: ApiClient, role: ClinicRole) {
     const patientPending = new Map<string, Promise<string | undefined>>();
     const doctorPending = new Map<string, Promise<string | undefined>>();
     async function name(pending: Map<string, Promise<string | undefined>>,
-      key: string, path: string, field: string, appointmentId?: string): Promise<string | undefined> {
+      key: string, path: string, field: string): Promise<string | undefined> {
       if (!pending.has(key)) pending.set(key, (async () => {
         try {
-          const { data } = await client.get<Record<string, unknown>>(path, { signal,
-            query: appointmentId ? { appointmentId } : {} });
+          const { data } = await client.get<Record<string, unknown>>(path, { signal });
           return readableName(data[field]);
         } catch (error) {
           if (signal?.aborted || (error instanceof ApiClientError && error.status === 401)) throw error;
@@ -111,13 +110,10 @@ export function appointmentApi(client: ApiClient, role: ClinicRole) {
       while (next < rows.length) {
         const index = next++;
         const item = rows[index];
-        const patientKey = role === "DOCTOR" ? `${item.id}:${item.patientId}` : item.patientId;
-        // Doctors must not request patient profiles for cancelled/no-show appointments.
-        const patientAllowed = role !== "DOCTOR" || !["CANCELLED", "NO_SHOW"].includes(item.status);
         const inlinePatientName = readableName(item.patientName) ?? readableName(item.patientSummary?.fullName);
         const inlineDoctorName = readableName(item.doctorName) ?? readableName(item.doctorSummary?.displayName);
-        const patientName = inlinePatientName ?? (patientAllowed ? await name(patientPending, patientKey,
-          `/api/v1/patients/${encodeURIComponent(item.patientId)}`, "fullName", role === "DOCTOR" ? item.id : undefined) : undefined);
+        const patientName = inlinePatientName ?? (role !== "DOCTOR" ? await name(patientPending, item.patientId,
+          `/api/v1/patients/${encodeURIComponent(item.patientId)}`, "fullName") : undefined);
         const doctorName = inlineDoctorName ?? await name(doctorPending, item.doctorId,
           `/api/v1/doctors/${encodeURIComponent(item.doctorId)}`, "displayName");
         result[index] = { ...item, patientName: patientName ?? "Chưa có tên bệnh nhân",

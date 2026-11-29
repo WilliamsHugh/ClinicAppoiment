@@ -205,7 +205,7 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
           .map((a) => a.patientId)
           .filter((id) => !patientsMap[id] && !inlinePatientNames[id]);
 
-        if (unresolvedPatientIds.length > 0) {
+        if (role !== "DOCTOR" && unresolvedPatientIds.length > 0) {
           const uniqueIds = Array.from(new Set(unresolvedPatientIds));
           Promise.allSettled(
             uniqueIds.map((pid) => {

@@ -41,11 +41,11 @@ describe("Queue Board Gateway contract", () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(new URL(String(fetcher.mock.calls[0][0])).searchParams.get("include")).toBe("names");
   });
-  it("scopes every doctor patient lookup to its appointment and skips terminal records", async () => {
+  it("does not request patient profiles from the unverified doctor's queue", async () => {
     const fetcher = gateway([pending, confirmed, cancelled, noShow]);
     const rows = await api(fetcher, "DOCTOR").listDay("2030-01-07");
     const patientUrls = fetcher.mock.calls.map(([url]) => new URL(String(url))).filter((url) => url.pathname.includes("/patients/"));
-    expect(patientUrls.map((url) => url.searchParams.get("appointmentId")).sort()).toEqual([pending.id, confirmed.id].sort());
+    expect(patientUrls).toEqual([]);
     expect(rows.find((row) => row.id === cancelled.id)?.patientName).toBe("Chưa có tên bệnh nhân");
   });
   it("retains appointments with readable fallbacks when foreign services fail; retries names on refresh", async () => {

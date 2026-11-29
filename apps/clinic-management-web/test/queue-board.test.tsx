@@ -261,4 +261,14 @@ describe("Clinic Queue Board", () => {
     expect(host.textContent).not.toContain("Nguyễn Văn An");
     expect(host.querySelector("article")).toBeNull();
   });
+
+  it("sends doctors from the queue to the clinical verification screen", async () => {
+    const lookup = vi.fn(() => <div>Thông tin chi tiết bệnh nhân</div>);
+    const item = { ...checkedIn, reason: "Dữ liệu lâm sàng", patientName: "Bệnh nhân kiểm thử" };
+    await render("DOCTOR", gateway([item]), { PatientLookup: lookup });
+    await click(button("Chi tiết lịch hẹn", ticket("CHECKED_IN")));
+    expect(dialog().querySelector("a")?.getAttribute("href")).toBe(`/medical-records?appointmentId=${item.id}`);
+    expect(dialog().textContent).not.toContain(item.reason);
+    expect(lookup).not.toHaveBeenCalled();
+  });
 });

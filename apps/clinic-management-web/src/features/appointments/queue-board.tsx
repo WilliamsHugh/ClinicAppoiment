@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
+import Link from "next/link";
 import type { Session } from "../../lib/session/session";
 import { useSessionApiClient } from "../../lib/data/browser-data";
 import { freshness } from "../../lib/data/freshness";
@@ -184,9 +185,12 @@ function AuthenticatedQueue({ session, PatientLookup, hideHeader = false }: Queu
         <dt>Bệnh nhân</dt><dd>{detail.patientName}</dd><dt>Bác sĩ</dt><dd>{detail.doctorName}</dd>
         <dt>Ngày khám</dt><dd>{new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", dateStyle: "short" }).format(new Date(detail.scheduledStartAt))}</dd>
         <dt>Giờ khám (Việt Nam)</dt><dd>{clinicTime(detail.scheduledStartAt)}–{clinicTime(detail.scheduledEndAt)}</dd>
-        <dt>Trạng thái</dt><dd>{statusLabels[detail.status]}</dd><dt>Lý do khám</dt><dd>{detail.reason || "Chưa cung cấp"}</dd>
+        <dt>Trạng thái</dt><dd>{statusLabels[detail.status]}</dd>
+        {role !== "DOCTOR" && <><dt>Lý do khám</dt><dd>{detail.reason || "Chưa cung cấp"}</dd></>}
       </dl>
-      {PatientLookup && !(role === "DOCTOR" && ["CANCELLED", "NO_SHOW"].includes(detail.status)) &&
+      {role === "DOCTOR" && ["CHECKED_IN", "COMPLETED"].includes(detail.status) &&
+        <Link href={`/medical-records?appointmentId=${encodeURIComponent(detail.id)}`}>Mở hồ sơ khám</Link>}
+      {PatientLookup && role !== "DOCTOR" &&
         <PatientLookup patientId={detail.patientId} appointmentId={detail.id} onClose={() => setDetail(null)} />}
     </QueueDialog>}
   </div>;
