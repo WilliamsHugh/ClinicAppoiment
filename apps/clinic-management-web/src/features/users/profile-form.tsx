@@ -67,6 +67,9 @@ export function ProfileForm() {
   }), []);
   const request = useRef<AbortController | null>(null);
   const accountId = session.identity?.id;
+  const role = session.identity?.role;
+  const isDoctor = role === "DOCTOR";
+  const showsTotp = isDoctor || role === "STAFF" || role === "ADMIN";
   const [profile, setProfile] = useState<OwnProfile | null>(null);
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
@@ -87,6 +90,7 @@ export function ProfileForm() {
 
   // TOTP MFA Factor state for this specific account
   const [hasVerifiedTotp, setHasVerifiedTotp] = useState<boolean | null>(null);
+  const [totpStatusError, setTotpStatusError] = useState<string | null>(null);
   const [totpEnrollData, setTotpEnrollData] = useState<{
     factorId: string;
     secret: string;
@@ -97,6 +101,7 @@ export function ProfileForm() {
   const [totpBusy, setTotpBusy] = useState(false);
   const [totpError, setTotpError] = useState<string | null>(null);
   const [totpSuccess, setTotpSuccess] = useState<string | null>(null);
+  const totpInputRef = useRef<HTMLInputElement>(null);
   const fullNameError = touched.fullName ? validateFullName(fullName) : undefined;
   const phoneError = touched.phone ? validatePhone(phone) : undefined;
 
@@ -133,20 +138,23 @@ export function ProfileForm() {
     }
   }, [client]);
 
-  const loadMfaFactors = useCallback(async () => {
+  const loadMfaFactors = useCallback(async (signal?: AbortSignal) => {
+    setHasVerifiedTotp(null);
+    setTotpStatusError(null);
     try {
       const result = await client.get<{ items: Array<{ factorId: string; type: string; status: string }> }>(
-        "/api/v1/auth/mfa/factors"
+        "/api/v1/auth/mfa/factors", { signal }
       );
+      if (signal?.aborted) return;
       const list = Array.isArray(result.data?.items) ? result.data.items : [];
       setHasVerifiedTotp(list.some((f) => f.type === "totp" && f.status === "verified"));
     } catch {
-      // Non-fatal in unit tests that only mock /users/me
+      if (!signal?.aborted) setTotpStatusError("Không thể kiểm tra trạng thái Authenticator. Vui lòng thử lại.");
     }
   }, [client]);
 
   async function handleStartProfileTotpEnroll() {
-    if (totpBusy) return;
+    if (totpBusy || (isDoctor && hasVerifiedTotp !== false)) return;
     setTotpBusy(true);
     setTotpError(null);
     setTotpSuccess(null);
@@ -190,7 +198,7 @@ export function ProfileForm() {
       setHasVerifiedTotp(true);
       setTotpEnrollData(null);
       setTotpCode("");
-      setTotpSuccess("Đã kích hoạt mã QR Authenticator mới cho tài khoản này thành công.");
+      setTotpSuccess("Đã kích hoạt Authenticator cho tài khoản này.");
     } catch (cause) {
       setTotpError(
         cause instanceof Error ? cause.message : "Mã TOTP không chính xác hoặc đã hết hạn."
@@ -213,14 +221,22 @@ export function ProfileForm() {
     if (session.status === "authenticated" && accountId) {
       void loadProfile();
       void loadSessions();
-      if (session.identity?.role === "STAFF" || session.identity?.role === "ADMIN") {
-        void loadMfaFactors();
-      }
     } else {
       setLoading(session.status === "loading");
     }
     return () => { request.current?.abort(); };
   }, [accountId, session.status, loadProfile, loadSessions]);
+
+  useEffect(() => {
+    if (session.status !== "authenticated" || !accountId || !showsTotp) return;
+    const controller = new AbortController();
+    void loadMfaFactors(controller.signal);
+    return () => controller.abort();
+  }, [accountId, session.status, showsTotp, loadMfaFactors]);
+
+  useEffect(() => {
+    if (totpEnrollData) totpInputRef.current?.focus();
+  }, [totpEnrollData]);
 
   async function executeRevokeSession() {
     if (!confirmRevokeSession) return;
@@ -334,8 +350,7 @@ export function ProfileForm() {
           </p>
         </div>
 
-        {/* TOTP Authenticator Enrollment Card — only for STAFF and ADMIN */}
-        {(session.identity?.role === "STAFF" || session.identity?.role === "ADMIN") && (
+        {showsTotp && (
           <div className={styles.totpCard}>
             <div className={styles.totpCardHeader}>
               <div className={styles.sessionInfo}>
@@ -346,27 +361,39 @@ export function ProfileForm() {
                 </div>
                 <p className={styles.sessionMeta}>
                   <span>
-                    Dùng để xác thực bảo mật 2 lớp khi đăng nhập tài khoản Lễ tân và Quản trị viên.
+                    {isDoctor
+                      ? "Dùng mã Authenticator để xác minh khi mở hoặc hoàn tất hồ sơ bệnh án."
+                      : "Dùng để xác thực bảo mật 2 lớp khi đăng nhập tài khoản Lễ tân và Quản trị viên."}
                   </span>
                 </p>
               </div>
-              <Button
-                type="button"
-                variant={hasVerifiedTotp ? "secondary" : "primary"}
-                size="sm"
-                loading={totpBusy && !totpEnrollData}
-                disabled={totpBusy}
-                onClick={() => void handleStartProfileTotpEnroll()}
-              >
-                {hasVerifiedTotp ? "Thiết lập lại mã QR mới" : "Thiết lập mã QR Authenticator"}
-              </Button>
+              {(!isDoctor || hasVerifiedTotp === false) && (
+                <Button
+                  type="button"
+                  variant={hasVerifiedTotp ? "secondary" : "primary"}
+                  size="sm"
+                  loading={totpBusy && !totpEnrollData}
+                  disabled={totpBusy || !!session.recovery}
+                  onClick={() => void handleStartProfileTotpEnroll()}
+                >
+                  {hasVerifiedTotp ? "Thiết lập lại mã QR mới" : "Thiết lập mã QR Authenticator"}
+                </Button>
+              )}
             </div>
 
+            {isDoctor && (totpStatusError ? (
+              <Alert variant="danger">
+                <p>{totpStatusError}</p>
+                <Button type="button" variant="outline" size="sm" onClick={() => void loadMfaFactors()}>Thử lại</Button>
+              </Alert>
+            ) : hasVerifiedTotp === null && (
+              <p className={styles.description} role="status">Đang kiểm tra trạng thái Authenticator…</p>
+            ))}
             {totpSuccess && <Alert variant="success">{totpSuccess}</Alert>}
             {totpError && <Alert variant="danger" title="Lỗi thiết lập TOTP">{totpError}</Alert>}
 
             {totpEnrollData && (
-              <form onSubmit={handleVerifyProfileTotpEnroll} className={styles.totpEnrollGrid}>
+              <form onSubmit={handleVerifyProfileTotpEnroll} className={styles.totpEnrollGrid} aria-label="Kích hoạt Authenticator">
                 <div className={styles.totpQrBox}>
                   <QRCodeSVG
                     value={totpEnrollData.qrCode}
@@ -387,10 +414,12 @@ export function ProfileForm() {
                     </code>
                   </div>
                   <Input
+                    ref={totpInputRef}
                     id="profile-totp-code"
                     label="2. Nhập mã 6 số hiển thị trên điện thoại để kích hoạt"
                     type="text"
                     inputMode="numeric"
+                    autoComplete="one-time-code"
                     maxLength={6}
                     placeholder="000000"
                     value={totpCode}
