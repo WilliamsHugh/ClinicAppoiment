@@ -4,13 +4,41 @@ import React, { act, useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SessionProvider, useSession } from "../src/lib/session/session-context";
+import { AppShell } from "../src/components/app-shell";
+import { NotificationProvider } from "../src/features/notifications/notification-context";
+import { BrowserDataProvider } from "../src/lib/data/browser-data";
 import { AuthForm } from "../src/features/users/auth-form";
 import { ApiClientError } from "../src/lib/api/client";
 
 Object.assign(globalThis, { React, IS_REACT_ACT_ENVIRONMENT: true });
 
 const mockPush = vi.hoisted(() => vi.fn());
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mockPush }) }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/auth",
+  useRouter: () => ({ push: mockPush }),
+}));
+
+function AuthScreen() {
+  return (
+    <SessionProvider>
+      <BrowserDataProvider>
+        <NotificationProvider>
+          <AppShell><AuthForm /></AppShell>
+        </NotificationProvider>
+      </BrowserDataProvider>
+    </SessionProvider>
+  );
+}
+
+function fillAuthInput(host: HTMLElement, id: string, value: string) {
+  const input = host.querySelector<HTMLInputElement>(id)!;
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, value);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+function submitAuthForm(host: HTMLElement) {
+  host.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+}
 
 function TestConsumer({ onSession }: { onSession?: (session: ReturnType<typeof useSession>) => void }) {
   const session = useSession();
@@ -82,7 +110,31 @@ describe("SessionProvider Recovery, Concurrency & Terminal Errors", () => {
     expect(host.querySelector("[data-testid='role']")?.textContent).toBe("DOCTOR");
   });
 
-  it("renders a local enrollment QR and waits for a new code before completing STAFF login", async () => {
+  it("shows the password error without remounting the login form while the request is pending", async () => {
+    let resolveLogin!: (response: Response) => void;
+    const login = new Promise<Response>((resolve) => { resolveLogin = resolve; });
+    vi.spyOn(globalThis, "fetch").mockReturnValueOnce(login);
+    await act(async () => root.render(<AuthScreen />));
+    await act(async () => {
+      fillAuthInput(host, "#auth-email", "staff@clinic.test");
+      fillAuthInput(host, "#auth-password", "wrong-password");
+    });
+    await act(async () => { submitAuthForm(host); });
+    expect(host.querySelector<HTMLInputElement>("#auth-email")?.value).toBe("staff@clinic.test");
+
+    await act(async () => {
+      resolveLogin(Response.json({
+        success: false,
+        error: { code: "AUTH_INVALID_CREDENTIALS", message: "Email hoặc mật khẩu không đúng" },
+      }, { status: 401 }));
+    });
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("Email hoặc mật khẩu không đúng");
+    expect(host.querySelector("button[type='submit']")?.hasAttribute("disabled")).toBe(false);
+  });
+
+  it.each(["STAFF", "ADMIN"])("renders the QR and completes first-time %s login with a fresh TOTP", async (role) => {
+    let finishLogin!: () => void;
+    const login = new Promise<void>((resolve) => { finishLogin = resolve; });
     const sessionId = "00000000-0000-4000-8000-000000000001";
     const factorId = "00000000-0000-4000-8000-000000000002";
     const enrollChallengeId = "00000000-0000-4000-8000-000000000003";
@@ -97,11 +149,12 @@ describe("SessionProvider Recovery, Concurrency & Terminal Errors", () => {
       const body = init?.body ? JSON.parse(String(init.body)) : null;
       switch (url.pathname) {
         case "/api/v1/auth/login":
+          await login;
           return fixture({
             accessToken: "test-access-token",
             refreshToken: "test-refresh-token",
             expiresIn: 3600,
-            user: { id: "staff-1", role: "STAFF" },
+            user: { id: "user-1", role },
             session: { sessionId, state: "PENDING_MFA" },
           });
         case "/api/v1/auth/mfa/totp/enroll":
@@ -123,38 +176,34 @@ describe("SessionProvider Recovery, Concurrency & Terminal Errors", () => {
           return fixture({ purpose: "STAFF_ADMIN_LOGIN", session: { sessionId, state: "ACTIVE" } });
         case "/api/v1/users/me":
           return fixture({ fullName: "Nhân viên thử nghiệm" });
+        case "/api/v1/notifications/unread-count":
+          return fixture({ unreadCount: 0 });
         default:
           throw new Error(`Unexpected request: ${url.pathname}`);
       }
     });
 
-    const fill = (id: string, value: string) => {
-      const input = host.querySelector<HTMLInputElement>(id)!;
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, value);
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-    };
-    const submit = () => host.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
-
-    await act(async () => root.render(<SessionProvider><AuthForm /></SessionProvider>));
+    await act(async () => root.render(<AuthScreen />));
     await act(async () => {
-      fill("#auth-email", "staff@clinic.test");
-      fill("#auth-password", "sample-password");
+      fillAuthInput(host, "#auth-email", "staff@clinic.test");
+      fillAuthInput(host, "#auth-password", "sample-password");
     });
-    await act(async () => { submit(); });
+    await act(async () => { submitAuthForm(host); });
+    await act(async () => { finishLogin(); });
     const qr = host.querySelector('svg[aria-label="Mã QR thiết lập Authenticator"]');
     expect(qr?.querySelectorAll("path")).toHaveLength(2);
     expect(host.querySelector('img[src*="qrserver.com"]')).toBeNull();
 
-    await act(async () => { fill("#auth-totp", "012345"); });
-    await act(async () => { submit(); });
+    await act(async () => { fillAuthInput(host, "#auth-totp", "012345"); });
+    await act(async () => { submitAuthForm(host); });
     expect(verifies).toEqual([{ challengeId: enrollChallengeId, code: "012345", sessionId }]);
     expect(host.textContent).toContain("Chờ mã 6 số mới");
     expect(host.querySelector('svg[aria-label="Mã QR thiết lập Authenticator"]')).toBeNull();
     expect(localStorage.getItem("clinic_web_session")).toBeNull();
     expect(mockPush).not.toHaveBeenCalled();
 
-    await act(async () => { fill("#auth-totp", "654321"); });
-    await act(async () => { submit(); });
+    await act(async () => { fillAuthInput(host, "#auth-totp", "654321"); });
+    await act(async () => { submitAuthForm(host); });
     expect(verifies).toEqual([
       { challengeId: enrollChallengeId, code: "012345", sessionId },
       { challengeId: loginChallengeId, code: "654321", sessionId },

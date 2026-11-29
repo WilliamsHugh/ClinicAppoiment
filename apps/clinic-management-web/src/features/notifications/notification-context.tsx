@@ -56,7 +56,9 @@ interface NotificationProviderProps {
 
 export function NotificationProvider(props: NotificationProviderProps) {
   const session = useSession();
-  return <SessionNotifications key={sessionScopeKey(session)} session={session} {...props} />;
+  // Keep the sign-in form mounted while a guest's password or TOTP request is pending.
+  const scope = session.identity ? sessionScopeKey(session) : "guest";
+  return <SessionNotifications key={scope} session={session} {...props} />;
 }
 
 function SessionNotifications({ children, initialUnreadCount, session }: NotificationProviderProps & { session: Session }) {
