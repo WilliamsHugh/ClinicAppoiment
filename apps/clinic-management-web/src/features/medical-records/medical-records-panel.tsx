@@ -82,6 +82,8 @@ type ClinicalChallenge = { challengeId: string } & (
 );
 
 const pageSize = 20;
+// The Gateway can spend 8s verifying the session before a 20s upstream request.
+const clinicalRequestOptions = { timeoutMs: 30_000 };
 const emptyForm = (): RecordForm => ({
   symptoms: "", diagnosis: "", notes: "", treatmentPlan: "",
   prescription: [{ medicineName: "", dosage: "", frequency: "", duration: "" }],
@@ -287,7 +289,7 @@ function MedicalRecordsPanelWorkspace({ session }: { session: Session }) {
       try {
         let selectedRecord = selection.record ?? null;
         if (selection.recordId) {
-          const result = await client.get<MedicalRecordItem>(`/api/v1/medical-records/${encodeURIComponent(selection.recordId)}`, { query: { view: "summary" }, signal: controller.signal });
+          const result = await client.get<MedicalRecordItem>(`/api/v1/medical-records/${encodeURIComponent(selection.recordId)}`, { ...clinicalRequestOptions, query: { view: "summary" }, signal: controller.signal });
           selectedRecord = result.data;
         } else if (!selectedRecord) {
           const result = await client.get<Page<MedicalRecordItem>>("/api/v1/medical-records", {
@@ -376,10 +378,11 @@ function MedicalRecordsPanelWorkspace({ session }: { session: Session }) {
   });
 
   const beginChallenge = async (purpose: ClinicalChallenge["purpose"], context: Record<string, unknown>): Promise<string> => {
-    const factors = await client.get<{ items: Array<{ factorId: string; type: string; status: string }> }>("/api/v1/auth/mfa/factors");
+    const factors = await client.get<{ items: Array<{ factorId: string; type: string; status: string }> }>("/api/v1/auth/mfa/factors", clinicalRequestOptions);
     const factor = factors.data.items.find((item) => item.type === "totp" && item.status === "verified");
     if (!factor) throw new Error("Mở Hồ sơ cá nhân → Bảo mật và phiên đăng nhập để thiết lập TOTP.");
     const challenge = await client.post<{ challengeId: string }>("/api/v1/auth/mfa/challenges", {
+      ...clinicalRequestOptions,
       body: { factorId: factor.factorId, purpose, context },
     });
     return challenge.data.challengeId;
@@ -434,7 +437,7 @@ function MedicalRecordsPanelWorkspace({ session }: { session: Session }) {
     setPatientError(false);
     try {
       const result = await client.get<PatientDetails>(`/api/v1/patients/${encodeURIComponent(grant.patientId)}`, {
-        query: { appointmentId: grant.appointmentId }, headers: { "X-Clinical-Grant": grant.id },
+        ...clinicalRequestOptions, query: { appointmentId: grant.appointmentId }, headers: { "X-Clinical-Grant": grant.id },
       });
       if (version !== selectionVersion.current || grant.expiresAt <= Date.now()) return;
       if (result.data.id !== grant.patientId) throw new Error("Patient scope mismatch");
@@ -460,6 +463,7 @@ function MedicalRecordsPanelWorkspace({ session }: { session: Session }) {
     setClinicalError(null);
     try {
       const verified = await client.post<{ authorization?: { proofId: string } }>("/api/v1/auth/mfa/verify", {
+        ...clinicalRequestOptions,
         body: { challengeId: challenge.challengeId, code: clinicalCode },
       });
       if (version !== selectionVersion.current) return;
@@ -473,6 +477,7 @@ function MedicalRecordsPanelWorkspace({ session }: { session: Session }) {
 
       const { scope, recordToLoad } = challenge;
       const response = await client.post<{ id?: string; grantId?: string; expiresAt: string }>("/api/v1/medical-records/access-grants", {
+        ...clinicalRequestOptions,
         body: { verificationProofId: proofId, ...scope },
       });
       if (version !== selectionVersion.current) return;
@@ -486,11 +491,11 @@ function MedicalRecordsPanelWorkspace({ session }: { session: Session }) {
       const [appointment, detail] = await Promise.all([
         scope.accessMode === "CURRENT_ENCOUNTER"
           ? client.get<AppointmentOption>(`/api/v1/appointments/${encodeURIComponent(scope.appointmentId)}`, {
-            query: { view: "detail", include: "names" }, headers,
+            ...clinicalRequestOptions, query: { view: "detail", include: "names" }, headers,
           }).then((result) => result.data)
           : null,
         recordToLoad
-          ? client.get<MedicalRecordItem>(`/api/v1/medical-records/${encodeURIComponent(recordToLoad)}`, { headers })
+          ? client.get<MedicalRecordItem>(`/api/v1/medical-records/${encodeURIComponent(recordToLoad)}`, { ...clinicalRequestOptions, headers })
             .then((result) => result.data)
           : null,
       ]);
@@ -524,6 +529,7 @@ function MedicalRecordsPanelWorkspace({ session }: { session: Session }) {
     setHistoryError(null);
     try {
       const history = await client.get<Page<MedicalRecordItem>>("/api/v1/medical-records", {
+        ...clinicalRequestOptions,
         query: { scope: "patient-history", view: "detail", patientId: grant.patientId, page: 1, limit: pageSize },
         headers: { "X-Clinical-Grant": grant.id },
       });
