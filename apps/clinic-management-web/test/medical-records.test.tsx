@@ -352,6 +352,7 @@ describe("Medical Records Feature Components (M3-WEB-011)", () => {
       });
 
       expect(container.textContent).toContain("Hồ sơ bệnh án gần đây");
+      expect(container.textContent).toContain("Ngày tạo hồ sơ");
       expect(container.textContent).not.toContain("Viêm họng cấp");
       expect(container.textContent).toContain("Đang cập nhật");
     });

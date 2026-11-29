@@ -64,6 +64,8 @@
 
 .dateFilterGroup {
   display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
   align-items: center;
   gap: 8px;
 }
@@ -93,6 +95,45 @@
 .dateInput:focus {
   border-color: var(--primary);
   box-shadow: 0 0 0 2px var(--primary-light);
+}
+
+.periodNavigation {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+}
+
+.periodNavigation .dateInput {
+  min-width: 0;
+}
+
+.periodStep {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 44px;
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md, 6px);
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.periodStep:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.periodStep:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.periodRange {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
 }
 
 .quickBtn {
@@ -658,10 +699,6 @@
   .filterControls {
     flex-direction: column;
     align-items: stretch;
-  }
-
-  .dateFilterGroup {
-    flex-wrap: wrap;
   }
 
   .searchGroup {

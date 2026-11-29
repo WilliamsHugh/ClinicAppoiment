@@ -721,7 +721,7 @@ function MedicalRecordsPanelWorkspace({ session }: { session: Session }) {
                           <h3 className={styles.recordDiagnosis}>{resolvedName}</h3>
                           <p className={styles.recordMeta}>
                             <Clock size={12} aria-hidden="true" />
-                            <span>{formatVietnamDateTime(item.createdAt)}</span>
+                            <span>Ngày tạo hồ sơ {formatVietnamDateTime(item.createdAt)}</span>
                           </p>
                         </div>
                       </div>

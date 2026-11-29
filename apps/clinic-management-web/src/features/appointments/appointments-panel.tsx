@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation";
 import { X } from "lucide-react";
 import type { AppointmentStatus } from "@clinic/shared-types";
-import { getVietnamTodayISO } from "../../lib/formatting/date-time";
+import { formatVietnamDateShort, getVietnamTodayISO } from "../../lib/formatting/date-time";
 import { useSessionApiClient } from "../../lib/data/browser-data";
 import { freshness } from "../../lib/data/freshness";
 import { formatUpdatedTime, useVisibleRefresh } from "../../lib/data/refresh";
@@ -19,6 +19,7 @@ import {
   Alert,
 } from "../../components/ui";
 import { appointmentApi, type Appointment } from "./appointment-api";
+import { appointmentPeriod, type AppointmentPeriod } from "./appointment-period";
 import { AppointmentFilterBar } from "./appointment-filter-bar";
 import { AppointmentsTable } from "./appointments-table";
 import { PageHeader } from "../../components/page-header";
@@ -43,7 +44,10 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
 
   // Filter states
   const todayStr = useMemo(() => getVietnamTodayISO(), []);
+  const [period, setPeriod] = useState<AppointmentPeriod>("day");
   const [selectedDate, setSelectedDate] = useState<string>(todayStr);
+  const range = useMemo(() => appointmentPeriod(selectedDate, period), [selectedDate, period]);
+  const { from, to } = range;
   const [selectedStatus, setSelectedStatus] = useState<AppointmentStatus | "ALL">("ALL");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [page, setPage] = useState<number>(1);
@@ -54,7 +58,7 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
   const [settledQuery, setSettledQuery] = useState("");
   const [lastUpdated, setLastUpdated] = useState(0);
   const requestRef = useRef(0);
-  const queryKey = `${selectedDate}:${selectedStatus}:${page}`;
+  const queryKey = `${from}:${to}:${selectedStatus}:${page}`;
   const currentAppointments = loadedQuery === queryKey ? appointments : [];
   const [totalCount, setTotalCount] = useState<number>(0);
   const [loading, setLoading] = useState<boolean>(true);
@@ -147,10 +151,6 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
       setErrorRequestId(undefined);
 
       try {
-        // Create local day boundaries for from/to in Vietnam timezone (GMT+7)
-        const from = new Date(`${selectedDate}T00:00:00+07:00`).toISOString();
-        const to = new Date(Date.parse(from) + 86400_000).toISOString();
-
         const res = await api.list({
           from,
           to,
@@ -256,13 +256,13 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
         }
       }
     },
-    [api, isAuthorized, selectedDate, selectedStatus, page, patientsMap, loadedQuery, queryKey, showToast]
+    [api, isAuthorized, from, to, selectedStatus, page, role, patientsMap, loadedQuery, queryKey, showToast]
   );
 
   useEffect(() => {
     fetchAppointments(false);
     return () => { requestRef.current++; };
-  }, [api, isAuthorized, selectedDate, selectedStatus, page]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [api, isAuthorized, from, to, selectedStatus, page]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useVisibleRefresh({
     enabled: isAuthorized && session.status === "authenticated" && !loading && !isRefreshing && !actionLoadingId && !confirmDialog.isOpen,
@@ -529,6 +529,7 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
   }
 
   const handleResetFilters = () => {
+    setPeriod("day");
     setSelectedDate(todayStr);
     setSelectedStatus("ALL");
     setSearchQuery("");
@@ -560,7 +561,7 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
   const isFiltered =
     selectedStatus !== "ALL" ||
     searchQuery.trim().length > 0 ||
-    selectedDate !== todayStr;
+    period !== "day" || selectedDate !== todayStr;
 
   const loadingRows = loadedQuery !== queryKey && (loading || settledQuery !== queryKey);
   const emptyContent = error && currentAppointments.length === 0 ? (
@@ -582,7 +583,7 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
     ) : (
       <EmptyState
         title="Hôm nay chưa có lịch hẹn nào"
-        message={`Không tìm thấy lịch hẹn nào trong ngày ${selectedDate}.`}
+        message={`Không tìm thấy lịch hẹn nào trong ngày ${formatVietnamDateShort(from)}.`}
         action={{
           label: "Làm mới",
           onClick: () => void fetchAppointments(false),
@@ -603,6 +604,12 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
       {/* Filter Bar */}
       <AppointmentFilterBar
         role={role}
+        period={period}
+        range={range}
+        onPeriodChange={(value) => {
+          setPeriod(value);
+          setPage(1);
+        }}
         date={selectedDate}
         onDateChange={(d) => {
           setSelectedDate(d);
@@ -673,7 +680,7 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
       {loadedQuery === queryKey && totalCount > 20 && (
         <nav className={styles.paginationBar} aria-label="Phân trang lịch hẹn">
           <span>
-            {filteredAppointments.length} kết quả trên trang {page} · {totalCount} lịch hẹn theo bộ lọc ngày và trạng thái
+            {filteredAppointments.length} kết quả trên trang {page} · {totalCount} lịch hẹn theo thời gian và trạng thái
           </span>
           <div className={styles.paginationControls}>
             <Button

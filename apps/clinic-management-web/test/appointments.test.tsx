@@ -3,6 +3,7 @@
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { appointmentPeriod } from "../src/features/appointments/appointment-period";
 import { AppointmentsPanel } from "../src/features/appointments/appointments-panel";
 import type { ClinicRole, Session } from "../src/lib/session/session";
 
@@ -189,7 +190,7 @@ describe("AppointmentsPanel (M3-WEB-010)", () => {
 
     // Verify Title & Filter Bar
     expect(host.textContent).toContain("Quản lý lịch hẹn");
-    expect(host.textContent).toContain("Ngày khám:");
+    expect(host.querySelector('label[for="appointment-period-filter"]')?.textContent).toBe("Xem theo");
     expect(host.textContent).toContain("Chờ xác nhận");
 
     // Verify resolved patient name and fallback (no raw UUID leakage)
@@ -354,6 +355,71 @@ describe("AppointmentsPanel (M3-WEB-010)", () => {
     expect(new URL(String(listCalls[0][0])).searchParams.get("to")).toBe(
       new Date(Date.parse(new URL(String(listCalls[0][0])).searchParams.get("from")!) + 86400_000).toISOString()
     );
+  });
+
+  it("uses Vietnam calendar periods, resets pagination and moves to adjacent periods", async () => {
+    const fetcher = mockGateway((path) => path === "/api/v1/appointments" ? envelope({
+      items: [{ ...pendingAppt, status: "COMPLETED" }], page: 1, limit: 20, total: 40,
+    }) : undefined);
+    await renderPanel("STAFF", fetcher);
+
+    const dateInput = host.querySelector<HTMLInputElement>("#appointment-date-filter")!;
+    const periodInput = host.querySelector<HTMLSelectElement>("#appointment-period-filter")!;
+    const listQuery = () => {
+      const request = fetcher.mock.calls.filter(([url]) => new URL(String(url)).pathname === "/api/v1/appointments").at(-1)!;
+      return Object.fromEntries(new URL(String(request[0])).searchParams);
+    };
+    const selectPeriod = async (period: string) => act(async () => {
+      periodInput.value = period;
+      periodInput.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    const clickButton = async (label: string) => act(async () => {
+      const button = Array.from(host.querySelectorAll("button")).find((button) =>
+        button.getAttribute("aria-label") === label || button.textContent?.trim() === label);
+      expect(button).toBeDefined();
+      button!.click();
+    });
+
+    expect(periodInput.value).toBe("day");
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(dateInput, "2026-11-18");
+      dateInput.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(listQuery()).toMatchObject({ from: "2026-11-17T17:00:00.000Z", to: "2026-11-18T17:00:00.000Z" });
+
+    await clickButton("Hoàn thành");
+    await clickButton("Trang sau");
+    expect(listQuery()).toMatchObject({ page: "2", status: "COMPLETED" });
+    await selectPeriod("week");
+    expect(listQuery()).toMatchObject({
+      from: "2026-11-15T17:00:00.000Z", to: "2026-11-22T17:00:00.000Z", page: "1", status: "COMPLETED",
+    });
+    expect(host.textContent).toContain("16/11/2026 đến 22/11/2026");
+
+    await selectPeriod("month");
+    expect(listQuery()).toMatchObject({ from: "2026-10-31T17:00:00.000Z", to: "2026-11-30T17:00:00.000Z" });
+    await clickButton("Tháng trước");
+    expect(listQuery()).toMatchObject({ from: "2026-09-30T17:00:00.000Z", to: "2026-10-31T17:00:00.000Z" });
+    await clickButton("Tháng sau");
+
+    await selectPeriod("year");
+    expect(listQuery()).toMatchObject({ from: "2025-12-31T17:00:00.000Z", to: "2026-12-31T17:00:00.000Z" });
+    await clickButton("Xóa bộ lọc");
+    expect(periodInput.value).toBe("day");
+    expect(listQuery()).not.toHaveProperty("status");
+  });
+
+  it("keeps leap days and cross-year weeks in their Vietnam calendar periods", () => {
+    expect(appointmentPeriod("2028-02-29", "month")).toEqual({
+      from: "2028-01-31T17:00:00.000Z",
+      to: "2028-02-29T17:00:00.000Z",
+      previousDate: "2028-01-01",
+      nextDate: "2028-03-01",
+    });
+    expect(appointmentPeriod("2027-01-01", "week")).toMatchObject({
+      from: "2026-12-27T17:00:00.000Z",
+      to: "2027-01-03T17:00:00.000Z",
+    });
   });
 
   it("ignores an older appointment response after the selected day changes", async () => {
