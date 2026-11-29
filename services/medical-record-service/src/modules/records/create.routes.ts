@@ -5,9 +5,10 @@ import { IdempotencyMismatchError, type MedicalRecordRepository } from "../../re
 import type { ClinicalClients } from "../../clients/clinical.js";
 import { createSchema } from "../records/schemas.js";
 import { computeContentDigest } from "../records/content-digest.js";
+import { findDraftGrant } from "../access-grants/current-encounter.js";
 
 export function createRecordCreateRouter(
-  repository: Pick<MedicalRecordRepository, "create" | "findFinalizationContext" | "findReplay">,
+  repository: Pick<MedicalRecordRepository, "create" | "findFinalizationContext" | "findGrantById" | "findReplay">,
   clients: Pick<ClinicalClients, "patientById" | "appointmentEligibility" | "allowedDoctor" | "verifyMfaProof">
 ) {
   const { patientById, appointmentEligibility, allowedDoctor, verifyMfaProof } = clients;
@@ -38,28 +39,22 @@ export function createRecordCreateRouter(
       status: parsed.data.status
     };
 
-    if (idempotencyKey) {
-      try {
-        const replay = await repository.findReplay(who.userId, "CREATE", idempotencyKey, fingerprint);
-        if (replay) {
-          return res.status(200).json({ success: true, data: replay });
-        }
-      } catch (error) {
-        if (error instanceof IdempotencyMismatchError) {
-          return fail(res, 409, "IDEMPOTENCY_KEY_REUSED", "Idempotency key was used for another request");
-        }
-        throw error;
-      }
-    }
-
     try {
+      const isDraft = parsed.data.status === "DRAFT";
+      if (isDraft && !await findDraftGrant(req, parsed.data, repository)) {
+        return fail(res, 403, "CLINICAL_VERIFICATION_REQUIRED", "An active encounter grant is required to create a draft");
+      }
       const booking = await appointmentEligibility(parsed.data.appointmentId);
-      if (!booking || !["CHECKED_IN", "COMPLETED"].includes(booking.status)) {
+      if (!booking || booking.id !== parsed.data.appointmentId ||
+          (booking.status !== "CHECKED_IN" && (isDraft || booking.status !== "COMPLETED"))) {
         return fail(res, 422, "APPOINTMENT_NOT_ELIGIBLE", "Appointment is not eligible");
       }
       if (booking.patientId !== parsed.data.patientId || booking.doctorId !== parsed.data.doctorId || !(await allowedDoctor(who.userId, booking.doctorId))) {
         return fail(res, 403, "ACCESS_DENIED", "Doctor or patient does not match appointment");
       }
+      const replay = await repository.findReplay(who.userId, "CREATE", idempotencyKey, fingerprint);
+      if (replay) return res.status(200).json({ success: true, data: replay });
+
       const patient = await patientById(booking.patientId);
       if (!patient) return fail(res, 422, "PATIENT_NOT_FOUND", "Patient profile does not exist");
 

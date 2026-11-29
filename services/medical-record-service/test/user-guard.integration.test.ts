@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 const providerRoot = process.env.TEST_USER_PROVIDER_ROOT;
 const integration = providerRoot ? describe : describe.skip;
 const ids = { user: randomUUID(), patient: randomUUID(), doctorUser: randomUUID(),
-  doctor: randomUUID(), appointment: randomUUID(), record: randomUUID() };
+  doctor: randomUUID(), appointment: randomUUID(), record: randomUUID(), session: randomUUID(), grant: randomUUID() };
 const recordToken = "record-to-user-integration-credential-at-least-32-bytes";
 const otherToken = "appointment-to-user-integration-credential-at-least-32-bytes";
 
@@ -17,6 +17,8 @@ const mocks = vi.hoisted(() => ({ findAll: vi.fn(), create: vi.fn() }));
 vi.mock("pg", () => ({ Pool: class { query = vi.fn() } }));
 vi.mock("../src/repository.js", () => ({ MedicalRecordRepository: class {
   findAll = mocks.findAll; create = mocks.create; findReplay = vi.fn().mockResolvedValue(null);
+  findGrantById = vi.fn().mockResolvedValue({ id: ids.grant, sessionId: ids.session, appointmentId: ids.appointment,
+    patientId: ids.patient, doctorId: ids.doctor, accessMode: "CURRENT_ENCOUNTER", recordId: null });
 } }));
 
 integration("Record Patient lookups through TV2's real User guard", () => {
@@ -84,6 +86,7 @@ integration("Record Patient lookups through TV2's real User guard", () => {
       .set("X-User-Id", ids.user).set("X-Role", "PATIENT");
     const create = await request(recordApp).post("/api/v1/medical-records").set("Idempotency-Key", "medical-record-test-01")
       .set("X-User-Id", ids.doctorUser).set("X-Role", "DOCTOR")
+      .set("X-Session-Id", ids.session).set("X-Clinical-Grant", ids.grant)
       .send({ appointmentId: ids.appointment, patientId: ids.patient, doctorId: ids.doctor });
     expect(list.status).toBe(200);
     expect(create.status).toBe(201);

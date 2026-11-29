@@ -250,8 +250,9 @@ export const openapi = {
       },
       post: {
         summary: "Create a draft or final record for an eligible appointment",
+        description: "DRAFT requires X-Clinical-Grant for the current checked-in encounter and session. FINAL requires a separate finalization proof.",
         security: [{ bearerAuth: [] }],
-        parameters: [idempotencyKeyHeader],
+        parameters: [idempotencyKeyHeader, clinicalGrantHeader],
         requestBody: {
           required: true,
           content: {
@@ -294,8 +295,9 @@ export const openapi = {
       },
       patch: {
         summary: "Update clinical fields or finalize a draft record",
+        description: "Draft updates require X-Clinical-Grant for the current checked-in encounter and session, including when status is omitted. FINAL requires a separate finalization proof.",
         security: [{ bearerAuth: [] }],
-        parameters: [id, idempotencyKeyHeader],
+        parameters: [id, idempotencyKeyHeader, clinicalGrantHeader],
         requestBody: {
           required: true,
           content: {

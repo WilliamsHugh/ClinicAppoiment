@@ -9,6 +9,12 @@ const ids = {
   otherDoctor: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
   record: "ffffffff-ffff-4fff-8fff-ffffffffffff"
 };
+const draftHeaders = { "X-Session-Id": "11111111-1111-4111-8111-111111111111", "X-Clinical-Grant": "22222222-2222-4222-8222-222222222222" };
+const draftGrant = {
+  id: draftHeaders["X-Clinical-Grant"], sessionId: draftHeaders["X-Session-Id"],
+  appointmentId: ids.appointment, patientId: ids.patient, doctorId: ids.doctor,
+  recordId: null, accessMode: "CURRENT_ENCOUNTER"
+};
 const mocks = vi.hoisted(() => ({
   findById: vi.fn(), findAll: vi.fn(), create: vi.fn(), update: vi.fn(), findByAppointmentId: vi.fn(),
   claimOutbox: vi.fn(), markOutboxSent: vi.fn(), deferOutbox: vi.fn(), outboxStatusCounts: vi.fn(),
@@ -68,7 +74,12 @@ function lookup(doctorId = ids.doctor, bookingValid = true, proofValid = true, b
   return fetcher;
 }
 
-beforeEach(() => { vi.clearAllMocks(); mocks.findReplay.mockResolvedValue(null); lookup(); });
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.findReplay.mockResolvedValue(null);
+  mocks.findGrantById.mockResolvedValue(draftGrant);
+  lookup();
+});
 
 describe("Medical Record API authorization", () => {
   it("rejects a request without trusted identity", async () => {
@@ -164,9 +175,55 @@ describe("Medical Record API authorization", () => {
     expect(detail.body.data.diagnosis).toBe("Private diagnosis");
   });
 
+  it("requires a clinical grant before writing or returning a draft", async () => {
+    mocks.findById.mockResolvedValue({ ...draftGrant, id: ids.record, diagnosis: "Protected diagnosis" });
+    const create = await request(app).post("/api/v1/medical-records")
+      .set("X-User-Id", "doctor-user").set("X-Role", "DOCTOR")
+      .set("Idempotency-Key", "draft-create-no-grant")
+      .send({ appointmentId: ids.appointment, patientId: ids.patient, doctorId: ids.doctor });
+    const update = await request(app).patch(`/api/v1/medical-records/${ids.record}`)
+      .set("X-User-Id", "doctor-user").set("X-Role", "DOCTOR")
+      .set("Idempotency-Key", "draft-update-no-grant").send({ expectedVersion: 1 });
+    for (const result of [create, update]) {
+      expect(result.status).toBe(403);
+      expect(result.body.error.code).toBe("CLINICAL_VERIFICATION_REQUIRED");
+      expect(result.body.data).toBeUndefined();
+    }
+    expect(mocks.findReplay).not.toHaveBeenCalled();
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { sessionId: "different-session" },
+    { accessMode: "AUTHORED_HISTORY" },
+    { appointmentId: "different-appointment" },
+    { patientId: ids.otherPatient },
+  ])("rejects a draft update when the grant scope differs (%j)", async (mismatch) => {
+    mocks.findById.mockResolvedValue({ ...draftGrant, id: ids.record });
+    mocks.findGrantById.mockResolvedValue({ ...draftGrant, ...mismatch });
+    const response = await request(app).patch(`/api/v1/medical-records/${ids.record}`)
+      .set("X-User-Id", "doctor-user").set("X-Role", "DOCTOR").set(draftHeaders)
+      .set("Idempotency-Key", "draft-update-scope-mismatch").send({ expectedVersion: 1 });
+    expect(response.status).toBe(403);
+    expect(mocks.findReplay).not.toHaveBeenCalled();
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it("rejects a draft update after the encounter has ended", async () => {
+    lookup(ids.doctor, true, true, "COMPLETED");
+    mocks.findById.mockResolvedValue({ ...draftGrant, id: ids.record });
+    const response = await request(app).patch(`/api/v1/medical-records/${ids.record}`)
+      .set("X-User-Id", "doctor-user").set("X-Role", "DOCTOR").set(draftHeaders)
+      .set("Idempotency-Key", "draft-update-after-completion").send({ expectedVersion: 1 });
+    expect(response.status).toBe(403);
+    expect(mocks.findReplay).not.toHaveBeenCalled();
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
   it("rejects an invalid appointment", async () => {
     lookup(ids.doctor, false);
-    const response = await request(app).post("/api/v1/medical-records").set("Idempotency-Key", "medical-record-test-02").set("X-User-Id", "doctor-user").set("X-Role", "DOCTOR")
+    const response = await request(app).post("/api/v1/medical-records").set("Idempotency-Key", "medical-record-test-02").set("X-User-Id", "doctor-user").set("X-Role", "DOCTOR").set(draftHeaders)
       .send({ appointmentId: ids.appointment, patientId: ids.patient, doctorId: ids.doctor });
     expect(response.status).toBe(422);
     expect(mocks.create).not.toHaveBeenCalled();
@@ -174,7 +231,7 @@ describe("Medical Record API authorization", () => {
 
   it("rejects a doctor who is not assigned to the appointment", async () => {
     lookup(ids.otherDoctor);
-    const response = await request(app).post("/api/v1/medical-records").set("Idempotency-Key", "medical-record-test-03").set("X-User-Id", "doctor-user").set("X-Role", "DOCTOR")
+    const response = await request(app).post("/api/v1/medical-records").set("Idempotency-Key", "medical-record-test-03").set("X-User-Id", "doctor-user").set("X-Role", "DOCTOR").set(draftHeaders)
       .send({ appointmentId: ids.appointment, patientId: ids.patient, doctorId: ids.doctor });
     expect(response.status).toBe(403);
     expect(mocks.create).not.toHaveBeenCalled();
@@ -182,7 +239,7 @@ describe("Medical Record API authorization", () => {
 
   it("creates a record for the assigned doctor and resolved patient", async () => {
     mocks.create.mockResolvedValue({ id: ids.record });
-    const response = await request(app).post("/api/v1/medical-records").set("Idempotency-Key", "medical-record-test-04").set("X-User-Id", "doctor-user").set("X-Role", "DOCTOR")
+    const response = await request(app).post("/api/v1/medical-records").set("Idempotency-Key", "medical-record-test-04").set("X-User-Id", "doctor-user").set("X-Role", "DOCTOR").set(draftHeaders)
       .send({ appointmentId: ids.appointment, patientId: ids.patient, doctorId: ids.doctor, diagnosis: "Demo" });
     expect(response.status).toBe(201);
     expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ createdBy: "doctor-user" }), "patient-user", "medical-record-test-04", expect.any(Object), undefined);
@@ -195,7 +252,7 @@ describe("Medical Record API authorization", () => {
     const list = await request(app).get("/api/v1/medical-records")
       .set("X-User-Id", "patient-user").set("X-Role", "PATIENT");
     const create = await request(app).post("/api/v1/medical-records").set("Idempotency-Key", "medical-record-test-05")
-      .set("X-User-Id", "doctor-user").set("X-Role", "DOCTOR")
+      .set("X-User-Id", "doctor-user").set("X-Role", "DOCTOR").set(draftHeaders)
       .send({ appointmentId: ids.appointment, patientId: ids.patient, doctorId: ids.doctor });
     expect(list.status).toBe(200);
     expect(create.status).toBe(201);
@@ -585,7 +642,7 @@ describe("Clinical Grants and Finalization", () => {
       .post("/api/v1/medical-records")
       .set("X-User-Id", "doctor-user")
       .set("X-Role", "DOCTOR")
-      .set("Idempotency-Key", "idemp-key-create-1")
+      .set("Idempotency-Key", "idemp-key-create-1").set(draftHeaders)
       .send({
         appointmentId: ids.appointment,
         patientId: ids.patient,
@@ -607,7 +664,7 @@ describe("Clinical Grants and Finalization", () => {
       .post("/api/v1/medical-records")
       .set("X-User-Id", "doctor-user")
       .set("X-Role", "DOCTOR")
-      .set("Idempotency-Key", "idemp-key-create-1")
+      .set("Idempotency-Key", "idemp-key-create-1").set(draftHeaders)
       .send({
         appointmentId: ids.appointment,
         patientId: ids.patient,
@@ -673,7 +730,7 @@ describe("Clinical Grants and Finalization", () => {
       .patch(`/api/v1/medical-records/${ids.record}`)
       .set("X-User-Id", "doctor-user")
       .set("X-Role", "DOCTOR")
-      .set("Idempotency-Key", "medical-record-patch-01")
+      .set("Idempotency-Key", "medical-record-patch-01").set(draftHeaders)
       .send({
         expectedVersion: 1,
         notes: "Updated draft notes"
@@ -720,7 +777,7 @@ describe("Clinical Grants and Finalization", () => {
     });
 
     const response = await request(app)
-      .patch(`/api/v1/medical-records/${ids.record}`).set("Idempotency-Key", "medical-record-test-10")
+      .patch(`/api/v1/medical-records/${ids.record}`).set("Idempotency-Key", "medical-record-test-10").set(draftHeaders)
       .set("X-User-Id", "doctor-user")
       .set("X-Role", "DOCTOR")
       .send({

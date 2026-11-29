@@ -336,9 +336,11 @@ Appointment Service đối chiếu PATIENT qua User Service và DOCTOR qua Docto
 | Method | Path | Quyền | Query/body |
 |---|---|---|---|
 | `GET` | `/api/v1/medical-records` | Patient chỉ bản thân; doctor theo lịch được phân công | `page`, `limit`, `patientId`, `doctorId`, `appointmentId` |
-| `POST` | `/api/v1/medical-records` | Doctor được phân công cho appointment | Medical record body bên dưới |
+| `POST` | `/api/v1/medical-records` | Doctor được phân công cho appointment. Tạo `DRAFT` yêu cầu grant `CURRENT_ENCOUNTER` của phiên và ca đã `CHECKED_IN`. Tạo `FINAL` yêu cầu bằng chứng chốt riêng. | Medical record body bên dưới |
 | `GET` | `/api/v1/medical-records/{recordId}` | Patient sở hữu; doctor phụ trách | Không có |
-| `PATCH` | `/api/v1/medical-records/{recordId}` | Doctor tạo/phụ trách record theo policy | Chỉ các trường lâm sàng được phép sửa; ghi audit |
+| `PATCH` | `/api/v1/medical-records/{recordId}` | Doctor phụ trách. Sửa nháp, kể cả khi bỏ trường `status`, yêu cầu grant `CURRENT_ENCOUNTER`. Chốt `FINAL` yêu cầu bằng chứng chốt riêng. | Chỉ các trường lâm sàng được phép sửa; ghi audit |
+
+Client gửi grant trong header `X-Clinical-Grant` và giữ `Idempotency-Key` khi thử lại thao tác lưu nháp. Medical Record Service kiểm tra grant và ca trước khi trả kết quả lưu nháp, kể cả khi replay.
 
 Lịch sử khám của một bệnh nhân dùng `GET /api/v1/medical-records?patientId={patientId}&page=1&limit=20`. Với PATIENT, service phải tự áp dụng patient ID từ profile actor; nếu query chỉ định ID khác, trả `403` hoặc `404` theo policy thống nhất, không trả dữ liệu người khác.
 

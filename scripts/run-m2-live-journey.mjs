@@ -487,6 +487,7 @@ async function runLiveJourney() {
     method: "POST",
     headers: {
       Authorization: `Bearer ${doctorAuth.token}`,
+      "X-Clinical-Grant": grantId,
       "Idempotency-Key": `e2e-rec-draft-${crypto.randomUUID()}`
     },
     body: recordPayload

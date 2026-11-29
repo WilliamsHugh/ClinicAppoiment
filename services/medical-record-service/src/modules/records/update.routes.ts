@@ -5,10 +5,11 @@ import { IdempotencyMismatchError, type MedicalRecordRepository } from "../../re
 import type { ClinicalClients } from "../../clients/clinical.js";
 import { updateSchema } from "../records/schemas.js";
 import { computeContentDigest } from "../records/content-digest.js";
+import { findDraftGrant, isCurrentEncounter } from "../access-grants/current-encounter.js";
 
 export function createRecordUpdateRouter(
-  repository: Pick<MedicalRecordRepository, "finalizeRecord" | "findById" | "findFinalizationContext" | "findReplay" | "update">,
-  clients: Pick<ClinicalClients, "patientById" | "allowedDoctor" | "verifyMfaProof">
+  repository: Pick<MedicalRecordRepository, "finalizeRecord" | "findById" | "findFinalizationContext" | "findGrantById" | "findReplay" | "update">,
+  clients: Pick<ClinicalClients, "patientById" | "appointmentEligibility" | "allowedDoctor" | "verifyMfaProof">
 ) {
   const { patientById, allowedDoctor, verifyMfaProof } = clients;
   const router = Router();
@@ -121,7 +122,11 @@ export function createRecordUpdateRouter(
         return res.json({ success: true, data: finalResult.record });
       }
 
-      // Normal draft update
+      const grant = await findDraftGrant(req, existing, repository, existing.id);
+      if (!grant || !await isCurrentEncounter(grant, clients.appointmentEligibility)) {
+        return fail(res, 403, "CLINICAL_VERIFICATION_REQUIRED", "An active encounter grant is required to update a draft");
+      }
+
       const updateFingerprint = {
         recordId: req.params.id,
         expectedVersion: parsed.data.expectedVersion,
