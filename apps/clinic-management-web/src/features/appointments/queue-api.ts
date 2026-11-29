@@ -68,16 +68,12 @@ const readableName = (value: unknown): string | undefined => typeof value === "s
   !/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(value.trim()) ? value.trim() : undefined;
 
 export function appointmentApi(client: ApiClient, role: ClinicRole) {
-  // Scoped to the current ApiClient/session, never shared between authenticated actors.
-  const patientNames = new Map<string, string>();
-  const doctorNames = new Map<string, string>();
-
   async function listDay(date: string, signal?: AbortSignal): Promise<QueueAppointment[]> {
     const range = clinicDayRange(date);
     const appointments = new Map<string, Appointment>();
     for (let page = 1; ; page++) {
       const { data } = await client.get<PaginatedData<Appointment>>("/api/v1/appointments", {
-        query: { ...range, page, limit: 100 }, signal,
+        query: { ...range, page, limit: 100, include: "names" }, signal,
       });
       if (!Array.isArray(data?.items) || !Number.isInteger(data.total) || data.total < 0 || data.page !== page || data.limit !== 100 || data.items.length > 100) invalidResponse();
       for (const item of data.items) {
@@ -95,16 +91,13 @@ export function appointmentApi(client: ApiClient, role: ClinicRole) {
     const result: QueueAppointment[] = [];
     const patientPending = new Map<string, Promise<string | undefined>>();
     const doctorPending = new Map<string, Promise<string | undefined>>();
-    async function name(cache: Map<string, string>, pending: Map<string, Promise<string | undefined>>,
+    async function name(pending: Map<string, Promise<string | undefined>>,
       key: string, path: string, field: string, appointmentId?: string): Promise<string | undefined> {
-      if (cache.has(key)) return cache.get(key);
       if (!pending.has(key)) pending.set(key, (async () => {
         try {
           const { data } = await client.get<Record<string, unknown>>(path, { signal,
             query: appointmentId ? { appointmentId } : {} });
-          const value = readableName(data[field]);
-          if (value) cache.set(key, value);
-          return value;
+          return readableName(data[field]);
         } catch (error) {
           if (signal?.aborted || (error instanceof ApiClientError && error.status === 401)) throw error;
           return undefined;
@@ -123,10 +116,10 @@ export function appointmentApi(client: ApiClient, role: ClinicRole) {
         const patientAllowed = role !== "DOCTOR" || !["CANCELLED", "NO_SHOW"].includes(item.status);
         const inlinePatientName = readableName(item.patientName) ?? readableName(item.patientSummary?.fullName);
         const inlineDoctorName = readableName(item.doctorName) ?? readableName(item.doctorSummary?.displayName);
-        const patientName = (patientAllowed ? await name(patientNames, patientPending, patientKey,
-          `/api/v1/patients/${encodeURIComponent(item.patientId)}`, "fullName", role === "DOCTOR" ? item.id : undefined) : undefined) ?? inlinePatientName;
-        const doctorName = (await name(doctorNames, doctorPending, item.doctorId,
-          `/api/v1/doctors/${encodeURIComponent(item.doctorId)}`, "displayName")) ?? inlineDoctorName;
+        const patientName = inlinePatientName ?? (patientAllowed ? await name(patientPending, patientKey,
+          `/api/v1/patients/${encodeURIComponent(item.patientId)}`, "fullName", role === "DOCTOR" ? item.id : undefined) : undefined);
+        const doctorName = inlineDoctorName ?? await name(doctorPending, item.doctorId,
+          `/api/v1/doctors/${encodeURIComponent(item.doctorId)}`, "displayName");
         result[index] = { ...item, patientName: patientName ?? "Chưa có tên bệnh nhân",
           doctorName: doctorName ?? "Chưa có tên bác sĩ", identityUnavailable: !patientName || !doctorName };
       }

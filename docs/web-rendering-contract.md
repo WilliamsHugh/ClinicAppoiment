@@ -61,6 +61,23 @@ the transition by a changed page header.
 - **Successful mutation:** Update the authoritative value in place and announce the
   result. Do not revert to a page-level loading screen.
 
+#### Browser refresh cadence
+
+| Data | Freshness and triggers |
+|---|---|
+| Today's queue and assigned appointments | Revalidate every 30 seconds while the view is active. Refresh immediately after changes in the queue. Past and future dates revalidate on return after 60 seconds. |
+| Appointment list | Load on entry and query changes. Revalidate on return after 60 seconds and after a successful mutation. |
+| Available slots | Load on doctor or date changes. Recheck on return after 15 seconds. Booking writes still validate availability in the service. |
+| Doctor and specialty catalogs | Reuse matching results in browser memory for up to 5 minutes. Catalog writes invalidate affected queries. |
+| Working schedules and time off | Load on entry, provider or page changes, and after writes. Revalidate on return after 2 minutes. |
+| Notifications | Poll the unread count every 60 seconds. Refresh an open list when the polled count changes, or when the user opens it or changes the query. |
+| System health | Share results within the admin session for 60 seconds. The health page polls every 120 seconds and displays the last successful check time. |
+| Profiles, accounts and medical records | Keep values in the open view and preserve input during refresh. Private responses remain `no-store`. Remove clinical details when their read grant expires or the encounter changes. |
+
+Automatic refresh pauses while the document is hidden, the browser is offline, or
+the session is unavailable. It does not count as user activity. Browser memory is
+scoped to the current account, role and session, and resets on access changes.
+
 ### 1.3 Skeleton shape and semantics
 
 - Skeleton dimensions and count must follow the actual populated layout and current

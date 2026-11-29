@@ -4,7 +4,10 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Alert, Badge, Button, Skeleton } from "../../components/ui";
 import { EmptyState, ErrorState } from "../../components/states";
 import { Pagination } from "../../components/pagination";
-import { ApiClientError, createBrowserApiClient } from "../../lib/api/client";
+import { ApiClientError } from "../../lib/api/client";
+import { useSessionApiClient } from "../../lib/data/browser-data";
+import { formatUpdatedTime } from "../../lib/data/refresh";
+import { sessionScopeKey } from "../../lib/data/session-reads";
 import { useSession } from "../../lib/session/session-context";
 import type { Session } from "../../lib/session/session";
 import { Notification, NotificationItem } from "./notification-item";
@@ -16,18 +19,14 @@ export type NotificationFilter = "ALL" | "UNREAD" | "READ";
 
 export function NotificationsPanel() {
   const session = useSession();
-  return <NotificationsPanelWorkspace key={`${session.status}:${session.identity?.id ?? ""}:${session.identity?.role ?? ""}`} session={session} />;
+  return <NotificationsPanelWorkspace key={sessionScopeKey(session)} session={session} />;
 }
 
 function NotificationsPanelWorkspace({ session }: { session: Session }) {
-  const currentSession = useRef(session);
-  currentSession.current = session;
-  const client = useMemo(() => createBrowserApiClient({
-    getAccessToken: () => currentSession.current.getAccessToken(),
-    handleUnauthorized: async () => { await currentSession.current.handleUnauthorized?.(); },
-  }), []);
+  const client = useSessionApiClient(session);
   const {
     unreadCount,
+    unreadRevision = 0,
     setUnreadCount,
     decrementUnreadCount,
     refreshUnreadCount,
@@ -46,9 +45,11 @@ function NotificationsPanelWorkspace({ session }: { session: Session }) {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const requestVersion = useRef(0);
   const mutationInFlight = useRef(false);
+  const [lastUpdated, setLastUpdated] = useState(0);
+  const handledRevision = useRef(unreadRevision);
   const [mutationError, setMutationError] = useState<string | null>(null);
 
-  const loadNotifications = useCallback(async (isRefresh = false) => {
+  const loadNotifications = useCallback(async (isRefresh = false, updateCount = isRefresh) => {
     if (session.status !== "authenticated") return;
     const version = ++requestVersion.current;
     if (isRefresh) {
@@ -75,12 +76,13 @@ function NotificationsPanelWorkspace({ session }: { session: Session }) {
       if (version !== requestVersion.current) return;
       const fetchedItems = res.data?.items ?? [];
       setItems(fetchedItems);
+      setLastUpdated(Date.now());
       const totalCount = typeof res.data?.total === "number" ? res.data.total : fetchedItems.length;
       setTotal(totalCount);
 
       if (filter === "UNREAD" && typeof res.data?.total === "number") {
         setUnreadCount(totalCount);
-      } else if (isRefresh && refreshUnreadCount) {
+      } else if (updateCount && refreshUnreadCount) {
         void refreshUnreadCount();
       }
     } catch (caught) {
@@ -106,6 +108,22 @@ function NotificationsPanelWorkspace({ session }: { session: Session }) {
     }
     return () => { requestVersion.current += 1; };
   }, [session.status, loadNotifications]);
+
+  useEffect(() => {
+    if (unreadRevision === handledRevision.current || loading || isRefreshing || markingAll || markingAllGlobal || markingIds.size > 0) return;
+    const refreshList = () => {
+      if (unreadRevision === handledRevision.current || document.hidden || navigator.onLine === false) return;
+      handledRevision.current = unreadRevision;
+      void loadNotifications(true, false);
+    };
+    refreshList();
+    document.addEventListener("visibilitychange", refreshList);
+    window.addEventListener("online", refreshList);
+    return () => {
+      document.removeEventListener("visibilitychange", refreshList);
+      window.removeEventListener("online", refreshList);
+    };
+  }, [unreadRevision, loading, isRefreshing, markingAll, markingAllGlobal, markingIds, loadNotifications]);
 
   // Đổi bộ lọc -> reset về page 1 và xóa lỗi tạm thời
   const handleFilterChange = (newFilter: NotificationFilter) => {
@@ -350,12 +368,12 @@ function NotificationsPanelWorkspace({ session }: { session: Session }) {
         {/* Error cảnh báo khi refresh thất bại nhưng vẫn giữ dữ liệu cũ */}
         {error && items.length > 0 && (
           <Alert variant="warning" title="Không thể làm mới danh sách">
-            Đang giữ dữ liệu đã tải trước đó. {error}{" "}
+            Đang giữ dữ liệu lúc {formatUpdatedTime(lastUpdated)}. {error}{" "}
             <Button
               type="button"
               variant="secondary"
               size="sm"
-              onClick={() => void loadNotifications(false)}
+              onClick={() => void loadNotifications(true)}
             >
               Thử lại
             </Button>

@@ -5,8 +5,11 @@ import { useRouter } from "next/navigation";
 import { X } from "lucide-react";
 import type { AppointmentStatus } from "@clinic/shared-types";
 import { getVietnamTodayISO } from "../../lib/formatting/date-time";
+import { useSessionApiClient } from "../../lib/data/browser-data";
+import { freshness } from "../../lib/data/freshness";
+import { formatUpdatedTime, useVisibleRefresh } from "../../lib/data/refresh";
 import { useSession } from "../../lib/session/session-context";
-import { createBrowserApiClient, ApiClientError, toUserFriendlyError } from "../../lib/api/client";
+import { ApiClientError, toUserFriendlyError } from "../../lib/api/client";
 import {
   EmptyState,
   ErrorState,
@@ -48,6 +51,8 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
   // Data states
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [loadedQuery, setLoadedQuery] = useState("");
+  const [settledQuery, setSettledQuery] = useState("");
+  const [lastUpdated, setLastUpdated] = useState(0);
   const requestRef = useRef(0);
   const queryKey = `${selectedDate}:${selectedStatus}:${page}`;
   const currentAppointments = loadedQuery === queryKey ? appointments : [];
@@ -80,7 +85,8 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
     variant: "danger",
   });
 
-  const api = useMemo(() => appointmentApi(createBrowserApiClient(session)), [session]);
+  const client = useSessionApiClient(session);
+  const api = useMemo(() => appointmentApi(client), [client]);
 
   // Show auto-dismissing toast
   const showToast = useCallback((message: string, type: "success" | "warning" | "error" = "success") => {
@@ -134,11 +140,9 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
     async (isRefresh = false) => {
       if (!isAuthorized) return;
       const request = ++requestRef.current;
-      if (isRefresh && currentAppointments.length > 0) {
-        setIsRefreshing(true);
-      } else {
-        setLoading(true);
-      }
+      const hasSnapshot = loadedQuery === queryKey;
+      setIsRefreshing(isRefresh && hasSnapshot);
+      setLoading(!isRefresh || !hasSnapshot);
       setError(null);
       setErrorRequestId(undefined);
 
@@ -164,6 +168,7 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
             : rawItems;
         setAppointments(items);
         setLoadedQuery(queryKey);
+        setLastUpdated(Date.now());
         setTotalCount(
           role === "DOCTOR" && (res.data.total ?? rawItems.length) <= rawItems.length
             ? items.length
@@ -229,7 +234,7 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
         }
       } catch (err: unknown) {
         if (request !== requestRef.current) return;
-        if (currentAppointments.length > 0) {
+        if (hasSnapshot) {
           setIsStaleData(true);
           showToast(
             "Không thể cập nhật danh sách lịch hẹn mới nhất. Đang hiển thị kết quả gần nhất.",
@@ -245,18 +250,27 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
         }
       } finally {
         if (request === requestRef.current) {
+          setSettledQuery(queryKey);
           setLoading(false);
           setIsRefreshing(false);
         }
       }
     },
-    [api, isAuthorized, selectedDate, selectedStatus, page, patientsMap, currentAppointments.length, queryKey, showToast]
+    [api, isAuthorized, selectedDate, selectedStatus, page, patientsMap, loadedQuery, queryKey, showToast]
   );
 
   useEffect(() => {
     fetchAppointments(false);
     return () => { requestRef.current++; };
   }, [api, isAuthorized, selectedDate, selectedStatus, page]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useVisibleRefresh({
+    enabled: isAuthorized && session.status === "authenticated" && !loading && !isRefreshing && !actionLoadingId && !confirmDialog.isOpen,
+    query: queryKey,
+    maxAge: freshness.appointments,
+    lastSuccess: () => loadedQuery === queryKey ? lastUpdated : 0,
+    refresh: () => fetchAppointments(true),
+  });
 
   // Filter client-side search query
   const filteredAppointments = useMemo(() => {
@@ -311,6 +325,7 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
         prev.map((a) => (a.id === appointment.id ? updated.data : a))
       );
       showToast("Đã xác nhận lịch hẹn thành công", "success");
+      void fetchAppointments(true);
     } catch (err: unknown) {
       if (err instanceof ApiClientError && err.status === 409) {
         setRowConflicts((prev) => ({
@@ -346,6 +361,7 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
         prev.map((a) => (a.id === appointment.id ? updated.data : a))
       );
       showToast("Check-in cho bệnh nhân thành công", "success");
+      void fetchAppointments(true);
     } catch (err: unknown) {
       if (err instanceof ApiClientError && err.status === 409) {
         setRowConflicts((prev) => ({
@@ -415,6 +431,7 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
         prev.map((a) => (a.id === appointment.id ? updated.data : a))
       );
       showToast("Đã hủy lịch hẹn", "success");
+      void fetchAppointments(true);
     } catch (err: unknown) {
       if (err instanceof ApiClientError && err.status === 409) {
         setRowConflicts((prev) => ({
@@ -450,6 +467,7 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
         prev.map((a) => (a.id === appointment.id ? updated.data : a))
       );
       showToast("Đã ghi nhận bệnh nhân không đến", "success");
+      void fetchAppointments(true);
     } catch (err: unknown) {
       if (err instanceof ApiClientError && err.status === 409) {
         setRowConflicts((prev) => ({
@@ -544,7 +562,7 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
     searchQuery.trim().length > 0 ||
     selectedDate !== todayStr;
 
-  const loadingRows = loading && currentAppointments.length === 0;
+  const loadingRows = loadedQuery !== queryKey && (loading || settledQuery !== queryKey);
   const emptyContent = error && currentAppointments.length === 0 ? (
     <ErrorState
       message={error}
@@ -612,11 +630,11 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
             <span>Đang tải lại dữ liệu lịch hẹn...</span>
           </div>
         )}
-        {isStaleData && (
+        {isStaleData && loadedQuery === queryKey && (
           <div style={{ marginBottom: 16 }}>
             <Alert variant="warning" title="Dữ liệu chưa thể cập nhật (Đang hiển thị kết quả gần nhất)">
               <div>
-                Không thể kết nối đến máy chủ để làm mới lịch hẹn. Đang hiển thị kết quả đã lưu gần nhất.
+                Không thể kết nối đến máy chủ để làm mới lịch hẹn. Đang hiển thị kết quả lúc {formatUpdatedTime(lastUpdated)}.
               </div>
               <div style={{ marginTop: 8 }}>
                 <Button
@@ -652,7 +670,7 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
 
       </div>
 
-      {totalCount > 20 && (
+      {loadedQuery === queryKey && totalCount > 20 && (
         <nav className={styles.paginationBar} aria-label="Phân trang lịch hẹn">
           <span>
             {filteredAppointments.length} kết quả trên trang {page} · {totalCount} lịch hẹn theo bộ lọc ngày và trạng thái

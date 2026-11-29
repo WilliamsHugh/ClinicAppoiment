@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, type ReactNode } from "react";
+import { Fragment, useEffect, type ReactNode } from "react";
 import { ShieldAlert } from "lucide-react";
 import { canAccessRoute, routeForPath } from "../lib/navigation/routes";
 import { useSession } from "../lib/session/session-context";
+import { sessionScopeKey } from "../lib/data/session-reads";
 import { LoadingState } from "./states";
 import { Badge, Button } from "./ui";
 import { PageHeader } from "./page-header";
@@ -85,7 +86,7 @@ export function RouteGuard({ children }: { children: ReactNode }) {
       </div>
     );
   }
-  if (canAccessRoute(route, session)) return <>{children}</>;
+  if (canAccessRoute(route, session)) return <Fragment key={sessionScopeKey(session)}>{children}</Fragment>;
 
   return (
     <div className="page-stack">

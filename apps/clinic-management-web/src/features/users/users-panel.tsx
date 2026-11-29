@@ -1,10 +1,12 @@
 "use client";
 
-import React, { useCallback, useEffect, useState, useTransition } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { PermissionDeniedState } from "../../components/states";
 import { Alert } from "../../components/ui/alert";
 import { Button } from "../../components/ui/button";
-import { createBrowserApiClient, type PaginatedData } from "../../lib/api/client";
+import { type PaginatedData } from "../../lib/api/client";
+import { useSessionApiClient } from "../../lib/data/browser-data";
+import { formatUpdatedTime } from "../../lib/data/refresh";
 import { useSession } from "../../lib/session/session-context";
 import type { ClinicRole } from "../../lib/session/session";
 import { UserTable, type UserItem } from "./user-table";
@@ -15,6 +17,10 @@ import styles from "./users-panel.module.css";
 
 export function UsersPanel() {
   const session = useSession();
+  const api = useSessionApiClient(session);
+  const requestVersion = useRef(0);
+  const [snapshot, setSnapshot] = useState<{ query: string; time: number } | null>(null);
+  const [settledQuery, setSettledQuery] = useState("");
   const [users, setUsers] = useState<UserItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -26,15 +32,14 @@ export function UsersPanel() {
   const [statusFilter, setStatusFilter] = useState<string>("");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [debouncedQuery, setDebouncedQuery] = useState<string>("");
-  const [, startTransition] = useTransition();
 
   // Debounce search query by 300ms per M3-UI-USER-004
   useEffect(() => {
     const timer = setTimeout(() => {
-      setDebouncedQuery(searchQuery);
+      if (searchQuery !== debouncedQuery) { setPage(1); setDebouncedQuery(searchQuery); }
     }, 300);
     return () => clearTimeout(timer);
-  }, [searchQuery]);
+  }, [searchQuery, debouncedQuery]);
 
   // Alert Messages
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
@@ -49,49 +54,48 @@ export function UsersPanel() {
   const currentUserId = session.identity?.id;
   const isAdmin = session.status === "authenticated" && session.identity?.role === "ADMIN";
 
-  const fetchUsers = useCallback(
-    async (targetPage = page, queryOverride?: string) => {
-      if (!isAdmin) return;
-      setLoading(true);
-      setError(null);
-      try {
-        const api = createBrowserApiClient(session);
-        const activeQuery = queryOverride !== undefined ? queryOverride : debouncedQuery;
-        const query: Record<string, string | number> = {
-          page: targetPage,
-          limit: 10,
-        };
-        if (roleFilter) query.role = roleFilter;
-        if (statusFilter) query.status = statusFilter;
-        if (activeQuery.trim()) query.q = activeQuery.trim();
+  const queryKey = JSON.stringify([page, roleFilter, statusFilter, debouncedQuery.trim()]);
+  const hasSnapshot = snapshot?.query === queryKey;
+  const loadingRows = !hasSnapshot && (loading || settledQuery !== queryKey);
 
-        const res = await api.get<PaginatedData<UserItem>>("/api/v1/users", { query });
-        setUsers(res.data.items || []);
-        setPage(res.pagination?.page ?? targetPage);
-        setTotal(res.pagination?.total ?? (res.data.items?.length || 0));
-      } catch (err: unknown) {
-        setError(err instanceof Error ? err.message : "Không thể tải danh sách tài khoản người dùng.");
-      } finally {
+  const fetchUsers = useCallback(async () => {
+    if (!isAdmin) return;
+    const version = ++requestVersion.current;
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await api.get<PaginatedData<UserItem>>("/api/v1/users", {
+        query: { page, limit: 10, role: roleFilter || undefined, status: statusFilter || undefined, q: debouncedQuery.trim() || undefined },
+      });
+      if (version !== requestVersion.current) return;
+      setUsers(res.data.items || []);
+      setTotal(res.pagination?.total ?? res.data.items?.length ?? 0);
+      setSnapshot({ query: queryKey, time: Date.now() });
+    } catch (caught) {
+      if (version === requestVersion.current) {
+        setError(caught instanceof Error ? caught.message : "Không thể tải danh sách tài khoản người dùng.");
+      }
+    } finally {
+      if (version === requestVersion.current) {
+        setSettledQuery(queryKey);
         setLoading(false);
       }
-    },
-    [isAdmin, page, roleFilter, statusFilter, debouncedQuery, session]
-  );
+    }
+  }, [api, isAdmin, page, roleFilter, statusFilter, debouncedQuery, queryKey]);
 
   useEffect(() => {
-    if (isAdmin) {
-      void fetchUsers(1);
-    } else if (session.status !== "loading") {
-      setLoading(false);
-    }
-  }, [isAdmin, session.status, roleFilter, statusFilter, debouncedQuery]);
+    void fetchUsers();
+    return () => { requestVersion.current += 1; };
+  }, [fetchUsers]);
 
-  const handleSearchSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSearchSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (page === 1 && searchQuery === debouncedQuery) {
+      void fetchUsers();
+      return;
+    }
+    setPage(1);
     setDebouncedQuery(searchQuery);
-    startTransition(() => {
-      void fetchUsers(1, searchQuery);
-    });
   };
 
   const handleConfirmRoleChange = async (userId: string, newRole: ClinicRole, totpCode?: string) => {
@@ -99,7 +103,6 @@ export function UsersPanel() {
     setActionSuccess(null);
     setActionError(null);
     try {
-      const api = createBrowserApiClient(session);
       let verificationProofId: string | undefined;
 
       if (totpCode) {
@@ -136,7 +139,7 @@ export function UsersPanel() {
       });
       setActionSuccess("Đã cập nhật vai trò người dùng thành công.");
       setRoleModalUser(null);
-      await fetchUsers(page);
+      await fetchUsers();
     } catch (err: unknown) {
       setActionError(err instanceof Error ? err.message : "Không thể cập nhật vai trò người dùng.");
     } finally {
@@ -156,7 +159,6 @@ export function UsersPanel() {
     setActionSuccess(null);
     setActionError(null);
     try {
-      const api = createBrowserApiClient(session);
       let verificationProofId: string | undefined;
 
       if (totpCode) {
@@ -200,7 +202,7 @@ export function UsersPanel() {
       );
       setStatusModalUser(null);
       setStatusModalTarget(undefined);
-      await fetchUsers(page);
+      await fetchUsers();
     } catch (err: unknown) {
       setActionError(err instanceof Error ? err.message : "Không thể cập nhật trạng thái người dùng.");
     } finally {
@@ -239,8 +241,8 @@ export function UsersPanel() {
       {error && (
         <Alert variant="danger" title="Lỗi tải dữ liệu">
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-            <span>{error}</span>
-            <Button type="button" variant="outline" size="sm" onClick={() => void fetchUsers(page)}>
+            <span>{error}{hasSnapshot && ` Hiển thị kết quả lúc ${formatUpdatedTime(snapshot.time)}.`}</span>
+            <Button type="button" variant="outline" size="sm" onClick={() => void fetchUsers()}>
               Thử lại
             </Button>
           </div>
@@ -312,23 +314,21 @@ export function UsersPanel() {
         )}
 
         <span className={styles.totalPill}>
-          {loading ? "Đang tải tài khoản…" : error && users.length === 0 ? "Chưa tải được tổng số" : <>Tổng: <strong>{total}</strong> tài khoản</>}
+          {loadingRows ? "Đang tải tài khoản…" : hasSnapshot ? <>Tổng: <strong>{total}</strong> tài khoản{loading && " · Đang cập nhật…"}</> : "Chưa tải được tổng số"}
         </span>
       </div>
 
       {/* Data Table */}
       <UserTable
-        users={users}
+        users={hasSnapshot ? users : []}
         currentUserId={currentUserId}
-        loading={loading}
+        loading={loadingRows}
+        refreshing={loading && hasSnapshot}
         error={error}
         page={page}
         limit={10}
         total={total}
-        onPageChange={(newPage) => {
-          setPage(newPage);
-          void fetchUsers(newPage);
-        }}
+        onPageChange={setPage}
         onEditRole={(user) => setRoleModalUser(user)}
         onEditStatus={(user, target) => {
           setStatusModalUser(user);

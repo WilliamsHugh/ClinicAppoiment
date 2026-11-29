@@ -28,10 +28,18 @@ describe("Queue Board Gateway contract", () => {
     expect(urls.filter((url) => url.pathname === `/api/v1/doctors/${doctorId}`)).toHaveLength(1);
     expect(urls.some((url) => url.pathname.startsWith("/api/v1/users"))).toBe(false);
     await service.listDay("2030-01-07");
-    expect(fetcher.mock.calls.filter(([url]) => String(url).includes("/patients/"))).toHaveLength(1);
+    expect(fetcher.mock.calls.filter(([url]) => String(url).includes("/patients/"))).toHaveLength(2);
     const headers = new Headers(fetcher.mock.calls[0][1]?.headers);
     expect(headers.get("Authorization")).toBe("Bearer synthetic-token");
     expect(headers.has("X-Role")).toBe(false);
+  });
+  it("uses inline summaries without extra lookups during a queue refresh", async () => {
+    const fetcher = gateway([{ ...pending, patientName: "Nguyễn Văn An", doctorName: "Bác sĩ Bình" }]);
+    const rows = await api(fetcher).listDay("2030-01-07");
+    expect(rows[0].patientName).toBe("Nguyễn Văn An");
+    expect(rows[0].doctorName).toBe("Bác sĩ Bình");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(new URL(String(fetcher.mock.calls[0][0])).searchParams.get("include")).toBe("names");
   });
   it("scopes every doctor patient lookup to its appointment and skips terminal records", async () => {
     const fetcher = gateway([pending, confirmed, cancelled, noShow]);

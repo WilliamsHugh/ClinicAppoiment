@@ -16,7 +16,10 @@ import { EmptyState, ErrorState, PermissionDeniedState } from "../../components/
 import { Alert, Badge, Button, ConfirmModal, Input, Modal, Skeleton } from "../../components/ui";
 import { Pagination } from "../../components/pagination";
 import { PageHeader } from "../../components/page-header";
-import { ApiClientError, createBrowserApiClient } from "../../lib/api/client";
+import { ApiClientError } from "../../lib/api/client";
+import { useSessionApiClient } from "../../lib/data/browser-data";
+import { sessionScopeKey } from "../../lib/data/session-reads";
+import { formatUpdatedTime } from "../../lib/data/refresh";
 import { useSession } from "../../lib/session/session-context";
 import type { Session } from "../../lib/session/session";
 import { formatVietnamDateTime } from "../../lib/formatting/date-time";
@@ -92,6 +95,11 @@ function formFrom(record: MedicalRecordItem): RecordForm {
   };
 }
 
+function recordSummary(record: MedicalRecordItem): MedicalRecordItem {
+  const { id, appointmentId, patientId, doctorId, status, version, createdAt, appointmentCompletion } = record;
+  return { id, appointmentId, patientId, doctorId, status, version, createdAt, appointmentCompletion, prescription: [] };
+}
+
 function patientName(_patientId: string, name?: string | null): string {
   return name?.trim() || "Bệnh nhân ca khám";
 }
@@ -102,16 +110,11 @@ function apiError(caught: unknown, message: string): ApiClientError {
 
 export function MedicalRecordsPanel() {
   const session = useSession();
-  return <MedicalRecordsPanelWorkspace key={`${session.status}:${session.identity?.id ?? ""}:${session.identity?.role ?? ""}`} session={session} />;
+  return <MedicalRecordsPanelWorkspace key={sessionScopeKey(session)} session={session} />;
 }
 
 function MedicalRecordsPanelWorkspace({ session }: { session: Session }) {
-  const currentSession = useRef(session);
-  currentSession.current = session;
-  const client = useMemo(() => createBrowserApiClient({
-    getAccessToken: () => currentSession.current.getAccessToken(),
-    handleUnauthorized: async () => { await currentSession.current.handleUnauthorized?.(); },
-  }), []);
+  const client = useSessionApiClient(session);
   const isDoctor = session.status === "authenticated" && session.identity?.role === "DOCTOR";
   const [appointments, setAppointments] = useState<AppointmentOption[]>([]);
   const [appointmentPage, setAppointmentPage] = useState(1);
@@ -122,11 +125,16 @@ function MedicalRecordsPanelWorkspace({ session }: { session: Session }) {
   const [recordPage, setRecordPage] = useState(1);
   const [recordTotal, setRecordTotal] = useState(0);
   const [recordsLoading, setRecordsLoading] = useState(true);
+  const [recordsUpdatedAt, setRecordsUpdatedAt] = useState(0);
+  const recordsRequest = useRef(0);
   const [recordsError, setRecordsError] = useState<ApiClientError | null>(null);
   const [selection, setSelection] = useState<{ appointmentId: string; record?: MedicalRecordItem; recordId?: string }>({ appointmentId: "" });
   const [selectedAppointment, setSelectedAppointment] = useState<AppointmentOption | null>(null);
   const [record, setRecord] = useState<MedicalRecordItem | null>(null);
   const [recordVerified, setRecordVerified] = useState(false);
+  const [recordReadExpiry, setRecordReadExpiry] = useState(0);
+  const [historyReadExpiry, setHistoryReadExpiry] = useState(0);
+  const selectionVersion = useRef(0);
   const [selectionLoading, setSelectionLoading] = useState(false);
   const [selectionError, setSelectionError] = useState<ApiClientError | null>(null);
   const [selectionRetry, setSelectionRetry] = useState(0);
@@ -181,26 +189,71 @@ function MedicalRecordsPanelWorkspace({ session }: { session: Session }) {
   }, [client]);
 
   const loadRecords = useCallback(async () => {
+    const version = ++recordsRequest.current;
     setRecordsLoading(true);
     setRecordsError(null);
     try {
       const result = await client.get<Page<MedicalRecordItem>>("/api/v1/medical-records", {
-        query: { page: recordPage, limit: pageSize },
+        query: { page: recordPage, limit: pageSize, scope: "authored", view: "summary" },
       });
-      setRecords(result.data.items || []);
+      if (recordsRequest.current !== version) return;
+      setRecords((result.data.items || []).map(recordSummary));
+      setRecordsUpdatedAt(Date.now());
       setRecordTotal(result.data.total ?? result.data.items.length);
     } catch (caught) {
-      setRecordsError(apiError(caught, "Không thể tải danh sách hồ sơ khám."));
+      if (recordsRequest.current === version) setRecordsError(apiError(caught, "Không thể tải danh sách hồ sơ khám."));
     } finally {
-      setRecordsLoading(false);
+      if (recordsRequest.current === version) setRecordsLoading(false);
     }
   }, [client, recordPage]);
 
   useEffect(() => { if (isDoctor) void loadAppointments(); }, [isDoctor, loadAppointments]);
-  useEffect(() => { if (isDoctor) void loadRecords(); }, [isDoctor, loadRecords]);
+  useEffect(() => {
+    if (isDoctor) void loadRecords();
+    return () => { recordsRequest.current += 1; };
+  }, [isDoctor, loadRecords]);
+
+  useEffect(() => {
+    const expiries = [recordReadExpiry, historyReadExpiry].filter((expiry) => expiry > 0);
+    if (!expiries.length) return;
+    const expire = () => {
+      const now = Date.now();
+      if (recordReadExpiry && now >= recordReadExpiry) {
+        setRecord((previous) => previous ? recordSummary(previous) : null);
+        setRecordVerified(false);
+        setRecordReadExpiry(0);
+        setForm(emptyForm());
+        setDirty(false);
+        setConfirmFinal(false);
+        setClinicalChallenge(null);
+        setClinicalError("Quyền đọc hồ sơ đã hết hạn. Vui lòng xác minh lại.");
+      }
+      if (historyReadExpiry && now >= historyReadExpiry) {
+        setHistoryRecords(null);
+        setHistoryReadExpiry(0);
+        setHistoryError("Quyền đọc tiền sử đã hết hạn.");
+      }
+    };
+    const timer = setTimeout(expire, Math.max(0, Math.min(...expiries) - Date.now()));
+    document.addEventListener("visibilitychange", expire);
+    window.addEventListener("focus", expire);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", expire);
+      window.removeEventListener("focus", expire);
+    };
+  }, [recordReadExpiry, historyReadExpiry]);
 
   useEffect(() => {
     if (!isDoctor) return;
+    selectionVersion.current += 1;
+    setRecordReadExpiry(0);
+    setHistoryReadExpiry(0);
+    setHistoryRecords(null);
+    setHistoryLoading(false);
+    setClinicalChallenge(null);
+    setClinicalBusy(false);
+    setClinicalError(null);
     if (!selection.appointmentId && !selection.recordId && !selection.record) {
       setRecord(null);
       setSelectedAppointment(null);
@@ -239,7 +292,7 @@ function MedicalRecordsPanelWorkspace({ session }: { session: Session }) {
         }
         if (!active) return;
         const appointmentId = selectedRecord?.appointmentId || selection.appointmentId;
-        setRecord(selectedRecord);
+        setRecord(selectedRecord ? recordSummary(selectedRecord) : null);
         // The authored list and deep link contain metadata only. Clinical fields load after TOTP.
         setSelectionLoading(false);
         const localAppointment = appointments.find((a) => a.id === appointmentId);
@@ -275,7 +328,7 @@ function MedicalRecordsPanelWorkspace({ session }: { session: Session }) {
       }
     };
     void load();
-    return () => { active = false; controller.abort(); };
+    return () => { active = false; selectionVersion.current += 1; controller.abort(); };
     // Pagination and background refresh must never replace an open draft.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client, isDoctor, selection, selectionRetry]);
@@ -285,6 +338,7 @@ function MedicalRecordsPanelWorkspace({ session }: { session: Session }) {
     if (dirty) { setPendingSelection(next); return; }
     draftIdempotencyKeyRef.current = "";
     finalizeIdempotencyKeyRef.current = "";
+    selectionVersion.current += 1;
     setSelection(next);
     setClinicalChallenge(null);
     setHistoryRecords(null);
@@ -347,6 +401,7 @@ function MedicalRecordsPanelWorkspace({ session }: { session: Session }) {
     const appointmentId = selectedAppointmentId;
     const patientId = record?.patientId || selectedAppointment?.patientId;
     if (!appointmentId || !patientId || clinicalBusy) return;
+    const version = selectionVersion.current;
     setClinicalBusy(true);
     setClinicalError(null);
     setHistoryError(null);
@@ -358,6 +413,7 @@ function MedicalRecordsPanelWorkspace({ session }: { session: Session }) {
         const recordId = readTarget === "record" ? record?.id : undefined;
         const challengeId = await beginChallenge(purpose, { appointmentId, patientId, accessMode,
           ...(recordId ? { recordId } : {}) });
+        if (version !== selectionVersion.current) return;
         setClinicalChallenge({ challengeId, purpose, appointmentId, patientId, readTarget, recordId });
       } else {
         const body = clinicalBody();
@@ -365,46 +421,58 @@ function MedicalRecordsPanelWorkspace({ session }: { session: Session }) {
         const context = await client.post<{ contextId: string; contentDigest: string }>("/api/v1/medical-records/finalization-contexts", {
           body: { appointmentId, ...(record ? { recordId: record.id } : {}), expectedVersion, record: body },
         });
+        if (version !== selectionVersion.current) return;
         const challengeContext = { contextId: context.data.contextId, contentDigest: context.data.contentDigest,
           ...(record ? { recordId: record.id } : {}) };
         const challengeId = await beginChallenge(purpose, challengeContext);
+        if (version !== selectionVersion.current) return;
         setClinicalChallenge({ challengeId, purpose, appointmentId, patientId, contextId: context.data.contextId, expectedVersion, body });
       }
       setClinicalCode("");
       setConfirmFinal(false);
     } catch (caught) {
-      setClinicalError(caught instanceof Error ? caught.message : "Không thể bắt đầu xác minh TOTP.");
-      setConfirmFinal(false);
+      if (version === selectionVersion.current) {
+        setClinicalError(caught instanceof Error ? caught.message : "Không thể bắt đầu xác minh TOTP.");
+        setConfirmFinal(false);
+      }
     } finally {
-      setClinicalBusy(false);
+      if (version === selectionVersion.current) setClinicalBusy(false);
     }
   };
 
   const verifyClinicalCode = async () => {
     const challenge = clinicalChallenge;
     if (!challenge || clinicalBusy || !/^\d{6}$/.test(clinicalCode)) return;
+    const version = selectionVersion.current;
     setClinicalBusy(true);
     setClinicalError(null);
     try {
       const verified = await client.post<{ authorization?: { proofId: string } }>("/api/v1/auth/mfa/verify", {
         body: { challengeId: challenge.challengeId, code: clinicalCode },
       });
+      if (version !== selectionVersion.current) return;
       const proofId = verified.data.authorization?.proofId;
       if (!proofId) throw new Error("Máy chủ chưa cấp bằng chứng xác minh. Vui lòng thử lại.");
       if (challenge.purpose === "OPEN_CLINICAL_RECORDS") {
-        const grant = await client.post<{ id?: string; grantId?: string }>("/api/v1/medical-records/access-grants", {
+        const grant = await client.post<{ id?: string; grantId?: string; expiresAt: string }>("/api/v1/medical-records/access-grants", {
           body: { verificationProofId: proofId, accessMode: challenge.readTarget === "record" ? "AUTHORED_HISTORY" : "CURRENT_ENCOUNTER",
             appointmentId: challenge.appointmentId, patientId: challenge.patientId,
             ...(challenge.recordId ? { recordId: challenge.recordId } : {}) },
         });
+        if (version !== selectionVersion.current) return;
         const grantId = grant.data.grantId || grant.data.id;
         if (!grantId) throw new Error("Máy chủ chưa trả mã quyền đọc bệnh án.");
+        const expiresAt = Date.parse(grant.data.expiresAt);
+        if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) throw new Error("Quyền đọc bệnh án không còn hiệu lực.");
         setClinicalChallenge(null);
         if (challenge.readTarget === "record" && challenge.recordId) {
           const detail = await client.get<MedicalRecordItem>(`/api/v1/medical-records/${encodeURIComponent(challenge.recordId)}`, {
             headers: { "X-Clinical-Grant": grantId },
           });
+          if (version !== selectionVersion.current) return;
+          if (expiresAt <= Date.now()) throw new Error("Quyền đọc hồ sơ đã hết hạn.");
           setRecord(detail.data);
+          setRecordReadExpiry(expiresAt);
           setForm(formFrom(detail.data));
           setRecordVerified(true);
           return;
@@ -415,25 +483,28 @@ function MedicalRecordsPanelWorkspace({ session }: { session: Session }) {
             query: { scope: "patient-history", view: "detail", patientId: challenge.patientId, page: 1, limit: pageSize },
             headers: { "X-Clinical-Grant": grantId },
           });
+          if (version !== selectionVersion.current) return;
+          if (expiresAt <= Date.now()) throw new Error("Quyền đọc tiền sử đã hết hạn.");
+          setHistoryReadExpiry(expiresAt);
           setHistoryRecords(history.data.items);
         } catch (caught) {
-          setHistoryError(caught instanceof Error ? caught.message : "Không thể tải tiền sử bệnh án.");
+          if (version === selectionVersion.current) setHistoryError(caught instanceof Error ? caught.message : "Không thể tải tiền sử bệnh án.");
         } finally {
-          setHistoryLoading(false);
+          if (version === selectionVersion.current) setHistoryLoading(false);
         }
       } else {
         setClinicalChallenge(null);
         await executeSubmit("FINAL", { proofId, contextId: challenge.contextId!, expectedVersion: challenge.expectedVersion!, body: challenge.body! });
       }
     } catch (caught) {
-      setClinicalError(caught instanceof Error ? caught.message : "Mã TOTP không hợp lệ hoặc đã hết hạn.");
+      if (version === selectionVersion.current) setClinicalError(caught instanceof Error ? caught.message : "Mã TOTP không hợp lệ hoặc đã hết hạn.");
     } finally {
-      setClinicalBusy(false);
-      setClinicalCode("");
+      if (version === selectionVersion.current) { setClinicalBusy(false); setClinicalCode(""); }
     }
   };
 
-  const canSave = !submitting && !selectionLoading && !selectionError && ((Boolean(record) && recordVerified) || (!record && selectedAppointment?.status === "CHECKED_IN"));
+  const canReadRecord = recordVerified && (!recordReadExpiry || recordReadExpiry > Date.now());
+  const canSave = !submitting && !selectionLoading && !selectionError && ((Boolean(record) && canReadRecord) || (!record && selectedAppointment?.status === "CHECKED_IN"));
 
   const handleResolveConflict = async () => {
     if (!record?.id) return;
@@ -456,7 +527,7 @@ function MedicalRecordsPanelWorkspace({ session }: { session: Session }) {
   const executeSubmit = async (status: "DRAFT" | "FINAL", authorization?: { proofId: string; contextId: string; expectedVersion: number; body: ClinicalBody }) => {
     if (status === "FINAL" && !authorization) return;
     if (submitInFlight.current || finalized || selectionError || selectionLoading || !selectedAppointmentId) return;
-    if (!record && selectedAppointment?.status !== "CHECKED_IN") return;
+    if (record ? !canReadRecord || (recordReadExpiry > 0 && recordReadExpiry <= Date.now()) : selectedAppointment?.status !== "CHECKED_IN") return;
     submitInFlight.current = true;
     setConfirmFinal(false);
     setSubmitting(true);
@@ -500,14 +571,18 @@ function MedicalRecordsPanelWorkspace({ session }: { session: Session }) {
       if (!saved.id) throw new ApiClientError("Máy chủ chưa trả mã hồ sơ. Hãy tải lại ca trước khi lưu tiếp.", 502, "UPSTREAM_INVALID_RESPONSE");
 
       if (status === "FINAL") {
+        setHistoryRecords(null);
+        setHistoryReadExpiry(0);
         finalizeIdempotencyKeyRef.current = "";
       } else {
         draftIdempotencyKeyRef.current = "";
       }
 
-      setRecord({ ...saved, id: saved.id });
-      setRecordVerified(true);
-      setForm(formFrom({ ...saved, id: saved.id }));
+      const confirmed = { ...saved, id: saved.id };
+      const mayShowBody = !recordReadExpiry || recordReadExpiry > Date.now();
+      setRecord(mayShowBody ? confirmed : recordSummary(confirmed));
+      setRecordVerified(mayShowBody);
+      setForm(mayShowBody ? formFrom(confirmed) : emptyForm());
       setDirty(false);
       setSuccessMessage(saved.status === "FINAL"
         ? `Hồ sơ khám bệnh đã được hoàn tất và chuyển sang chế độ chỉ đọc. ${saved.appointmentCompletion === "COMPLETED" ? "Ca khám đã hoàn thành." : saved.appointmentCompletion === "PENDING" ? "Đang đồng bộ trạng thái lịch hẹn." : "Trạng thái hoàn thành lịch hẹn chưa được xác nhận."}`
@@ -523,7 +598,7 @@ function MedicalRecordsPanelWorkspace({ session }: { session: Session }) {
 
   // Autosave draft every 30s when dirty && canSave && !submitting && !finalized && Boolean(record)
   useEffect(() => {
-    if (!dirty || !canSave || submitting || finalized || !record || !recordVerified) return;
+    if (!dirty || !canSave || submitting || finalized || !record || !canReadRecord) return;
     const timer = setTimeout(() => {
       if (validate()) {
         void executeSubmit("DRAFT");
@@ -531,7 +606,7 @@ function MedicalRecordsPanelWorkspace({ session }: { session: Session }) {
     }, 30000);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dirty, canSave, submitting, finalized, record, recordVerified]);
+  }, [dirty, canSave, submitting, finalized, record, canReadRecord]);
 
   if (session.status !== "loading" && !isDoctor) {
     return <PermissionDeniedState title="Không có quyền truy cập hồ sơ khám" message="Chỉ bác sĩ được phân công mới có quyền lập và quản lý bệnh án khám bệnh. Quản trị viên và nhân viên phòng khám không có quyền truy cập hồ sơ lâm sàng." action={{ label: "Về trang chủ", href: "/" }} />;
@@ -603,6 +678,7 @@ function MedicalRecordsPanelWorkspace({ session }: { session: Session }) {
               </Button>
             </div>
             {recordsLoading && records.length > 0 && <p className={styles.fieldHelp} role="status">Đang làm mới… Đang tải dữ liệu hồ sơ mới nhất. Đang hiển thị kết quả từ lần tải trước.</p>}
+            {recordsError && recordsUpdatedAt > 0 && records.length > 0 && <p role="status" className={styles.fieldHelp}>Đang hiển thị kết quả lúc {formatUpdatedTime(recordsUpdatedAt)}.</p>}
             {recordsError && <ErrorState message={recordsError.message} requestId={recordsError.requestId} onRetry={() => void loadRecords()} />}
             <div className={styles.historyList} aria-busy={sessionLoading || recordsLoading}>
               {(sessionLoading || recordsLoading) && !records.length ? [0, 1].map((row) => (
@@ -617,7 +693,6 @@ function MedicalRecordsPanelWorkspace({ session }: { session: Session }) {
                     </div>
                     <Skeleton height={20} width={76} />
                   </div>
-                  <Skeleton height={16} width="70%" className={styles.historyDiagnosis} />
                   <Skeleton height={32} width={136} className={styles.recordActionBtn} />
                 </div>
               )) : !records.length && !recordsError ? (
@@ -654,9 +729,6 @@ function MedicalRecordsPanelWorkspace({ session }: { session: Session }) {
                         {item.status === "FINAL" ? "Đã hoàn tất" : "Đang cập nhật"}
                       </Badge>
                     </div>
-                    <p className={styles.historyDiagnosis}>
-                      {item.diagnosis || "Chưa ghi nhận chẩn đoán"}
-                    </p>
                     <Button
                       variant={isSelected ? "primary" : "secondary"}
                       size="sm"
@@ -719,7 +791,7 @@ function MedicalRecordsPanelWorkspace({ session }: { session: Session }) {
             </div>
           ) : selectionLoading ? (
             <div className={styles.formGrid} aria-busy="true" aria-label="Đang tải hồ sơ ca đã chọn"><Skeleton height={80} width="100%" /><Skeleton height={120} width="100%" /></div>
-          ) : selectionError ? <ErrorState message={selectionError.message} requestId={selectionError.requestId} onRetry={() => setSelectionRetry((value) => value + 1)} /> : record && !recordVerified ? (
+          ) : selectionError ? <ErrorState message={selectionError.message} requestId={selectionError.requestId} onRetry={() => setSelectionRetry((value) => value + 1)} /> : record && !canReadRecord ? (
             <div className={styles.totpGateCard}>
               <span className={styles.totpGateIcon} aria-hidden="true">
                 <ShieldCheck size={24} />
@@ -784,7 +856,7 @@ function MedicalRecordsPanelWorkspace({ session }: { session: Session }) {
                 <div className={styles.recordHeader}><h3 id="patient-history-heading" className={styles.prescriptionTitle}>Tiền sử bệnh án của bệnh nhân</h3><Button type="button" variant="secondary" size="sm" disabled={submitting || clinicalBusy} loading={historyLoading} onClick={() => void startClinicalOperation("OPEN_CLINICAL_RECORDS")}>Xác minh TOTP để xem</Button></div>
                 {historyError && <Alert variant="danger" title="Không thể tải tiền sử">{historyError} Xác minh lại để lấy quyền truy cập mới.</Alert>}
                 {historyLoading && <Skeleton height={80} width="100%" />}
-                {historyRecords && !historyLoading && (historyRecords.length ? <div className={styles.historyList}>{historyRecords.map((item) => <article className={styles.recordCard} key={item.id}><p className={styles.recordMeta}>{formatVietnamDateTime(item.createdAt)} · {item.status === "FINAL" ? "Đã hoàn tất" : "Đang cập nhật"}</p><p className={styles.historyDiagnosis}>{item.diagnosis || "Chưa có chẩn đoán"}</p>{item.notes && <p className={styles.fieldHelp}>Ghi chú: {item.notes}</p>}{item.treatmentPlan && <p className={styles.fieldHelp}>Điều trị: {item.treatmentPlan}</p>}{item.prescription?.length > 0 && <ul>{item.prescription.map((medicine, index) => <li key={`${item.id}-${index}`}>{medicine.medicineName} · {medicine.dosage} · {medicine.frequency} · {medicine.duration}</li>)}</ul>}</article>)}</div> : <p className={styles.fieldHelp}>Chưa có bệnh án trước đó trong phạm vi được phép xem.</p>)}
+                {historyRecords && historyReadExpiry > Date.now() && !historyLoading && (historyRecords.length ? <div className={styles.historyList}>{historyRecords.map((item) => <article className={styles.recordCard} key={item.id}><p className={styles.recordMeta}>{formatVietnamDateTime(item.createdAt)} · {item.status === "FINAL" ? "Đã hoàn tất" : "Đang cập nhật"}</p><p className={styles.historyDiagnosis}>{item.diagnosis || "Chưa có chẩn đoán"}</p>{item.notes && <p className={styles.fieldHelp}>Ghi chú: {item.notes}</p>}{item.treatmentPlan && <p className={styles.fieldHelp}>Điều trị: {item.treatmentPlan}</p>}{item.prescription?.length > 0 && <ul>{item.prescription.map((medicine, index) => <li key={`${item.id}-${index}`}>{medicine.medicineName} · {medicine.dosage} · {medicine.frequency} · {medicine.duration}</li>)}</ul>}</article>)}</div> : <p className={styles.fieldHelp}>Chưa có bệnh án trước đó trong phạm vi được phép xem.</p>)}
               </section>}
               {finalized && (
                 <div className={styles.finalizedBanner}>

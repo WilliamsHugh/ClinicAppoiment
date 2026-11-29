@@ -129,7 +129,7 @@ function clinicalResponse(input: RequestInfo | URL, init: RequestInit | undefine
   if (url.pathname === "/api/v1/auth/mfa/factors") return envelope({ items: [{ factorId: "factor-1", type: "totp", status: "verified" }] });
   if (url.pathname === "/api/v1/auth/mfa/challenges") return envelope({ challengeId: "challenge-1" }, 201);
   if (url.pathname === "/api/v1/auth/mfa/verify") return envelope({ authorization: { proofId: "proof-1" } });
-  if (url.pathname === "/api/v1/medical-records/access-grants") return envelope({ id: "grant-1" }, 201);
+  if (url.pathname === "/api/v1/medical-records/access-grants") return envelope({ id: "grant-1", expiresAt: new Date(Date.now() + 900_000).toISOString() }, 201);
   if (url.pathname === `/api/v1/medical-records/${record.id}` && init?.method !== "PATCH") {
     if (url.searchParams.get("view") === "summary") {
       const { id, appointmentId, patientId, doctorId, status, createdAt } = record;
@@ -352,7 +352,7 @@ describe("Medical Records Feature Components (M3-WEB-011)", () => {
       });
 
       expect(container.textContent).toContain("Hồ sơ bệnh án gần đây");
-      expect(container.textContent).toContain("Viêm họng cấp");
+      expect(container.textContent).not.toContain("Viêm họng cấp");
       expect(container.textContent).toContain("Đang cập nhật");
     });
 
@@ -538,7 +538,7 @@ describe("Medical Records Feature Components (M3-WEB-011)", () => {
         if (url.pathname === "/api/v1/auth/mfa/factors") return envelope({ items: [{ factorId: "factor-1", type: "totp", status: "verified" }] });
         if (url.pathname === "/api/v1/auth/mfa/challenges") return envelope({ challengeId: "challenge-1" }, 201);
         if (url.pathname === "/api/v1/auth/mfa/verify") return envelope({ authorization: { proofId: "proof-1" } });
-        if (url.pathname === "/api/v1/medical-records/access-grants") return envelope({ id: "grant-1" }, 201);
+        if (url.pathname === "/api/v1/medical-records/access-grants") return envelope({ id: "grant-1", expiresAt: new Date(Date.now() + 900_000).toISOString() }, 201);
         if (url.pathname === "/api/v1/appointments") return envelope({ items: [mockAppointment] });
         if (url.pathname === "/api/v1/medical-records" && url.searchParams.get("scope") === "patient-history") {
           historyGrantHeader = new Headers(init?.headers).get("X-Clinical-Grant") ?? "";
@@ -884,7 +884,8 @@ describe("Medical Records Feature Components (M3-WEB-011)", () => {
       });
 
       // Old record is visible
-      expect(container.textContent).toContain("Viêm họng cấp");
+      expect(container.textContent).toContain("Xem chi tiết hồ sơ");
+      expect(container.textContent).not.toContain("Viêm họng cấp");
       expect(container.textContent).toContain("Đã hoàn tất");
 
       // Click "Làm mới"
@@ -898,7 +899,8 @@ describe("Medical Records Feature Components (M3-WEB-011)", () => {
       });
 
       // During refresh: Old record is STILL in DOM and stale notice banner is displayed!
-      expect(container.textContent).toContain("Viêm họng cấp");
+      expect(container.textContent).toContain("Xem chi tiết hồ sơ");
+      expect(container.textContent).not.toContain("Viêm họng cấp");
       expect(container.textContent).toContain("Đang làm mới…");
       expect(container.textContent).toContain("Đang tải dữ liệu hồ sơ mới nhất. Đang hiển thị kết quả từ lần tải trước.");
 
@@ -912,7 +914,8 @@ describe("Medical Records Feature Components (M3-WEB-011)", () => {
         await new Promise((r) => setTimeout(r, 50));
       });
 
-      expect(container.textContent).toContain("Viêm họng cấp");
+      expect(container.textContent).toContain("Xem chi tiết hồ sơ");
+      expect(container.textContent).not.toContain("Viêm họng cấp");
     });
 
     it("loads a recordId deep link outside the history page and keeps FINAL read-only", async () => {
@@ -937,6 +940,11 @@ describe("Medical Records Feature Components (M3-WEB-011)", () => {
       expect(symptoms?.readOnly).toBe(true);
       expect(fetchSpy.mock.calls.some(([input]) => String(input).includes(`/medical-records/${target.id}`))).toBe(true);
       expect(container.textContent).toContain("Trạng thái hoàn thành lịch hẹn chưa được xác nhận.");
+
+      vi.spyOn(Date, "now").mockReturnValue(Date.now() + 901_000);
+      await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+      expect(container.querySelector("#symptoms-input")).toBeNull();
+      expect(container.textContent).toContain("Quyền đọc hồ sơ đã hết hạn");
     });
 
     it("keeps appointmentId deep links scoped when the target draft is outside the history page", async () => {

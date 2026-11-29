@@ -1,8 +1,10 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
-import { createBrowserApiClient } from "../../lib/api/client";
 import type { Session } from "../../lib/session/session";
+import { useSessionApiClient } from "../../lib/data/browser-data";
+import { freshness } from "../../lib/data/freshness";
+import { formatUpdatedTime, useVisibleRefresh } from "../../lib/data/refresh";
 import { useSession } from "../../lib/session/session-context";
 import { ConfirmModal } from "../../components/ui";
 import { allowedActions, appointmentApi, clinicTime, clinicToday, queueError, statusLabels,
@@ -40,9 +42,12 @@ export function QueueBoard(props: QueueBoardProps) {
 
 function AuthenticatedQueue({ session, PatientLookup, hideHeader = false }: QueueBoardProps & { session: Session }) {
   const role = session.identity!.role;
-  const api = useMemo(() => appointmentApi(createBrowserApiClient(session), role), [session, role]);
+  const client = useSessionApiClient(session);
+  const api = useMemo(() => appointmentApi(client, role), [client, role]);
   const [date, setDate] = useState(clinicToday);
   const [loadedDate, setLoadedDate] = useState("");
+  const [settledDate, setSettledDate] = useState("");
+  const [lastUpdated, setLastUpdated] = useState(0);
   const [items, setItems] = useState<QueueAppointment[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -61,14 +66,24 @@ function AuthenticatedQueue({ session, PatientLookup, hideHeader = false }: Queu
     setLoading(true); setError("");
     api.listDay(date, controller.signal).then((rows) => {
       if (controller.signal.aborted) return;
-      setItems(rows); setLoadedDate(date);
+      setItems(rows); setLoadedDate(date); setLastUpdated(Date.now());
     }).catch((caught: unknown) => {
       if (!controller.signal.aborted) setError(queueError(caught));
-    }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    }).finally(() => {
+      if (!controller.signal.aborted) { setSettledDate(date); setLoading(false); }
+    });
     return () => controller.abort();
   }, [api, date, revision]);
 
   const refresh = () => setRevision((value) => value + 1);
+  useVisibleRefresh({
+    enabled: Boolean(date) && !loading && !busyId && !modal && !confirmation,
+    query: date,
+    maxAge: date === clinicToday() ? freshness.queue : freshness.appointments,
+    interval: date === clinicToday() ? freshness.queue : undefined,
+    lastSuccess: () => loadedDate === date ? lastUpdated : 0,
+    refresh,
+  });
   const rawVisible = loadedDate === date ? items : [];
   const visible = role === "DOCTOR" ? rawVisible.filter((item) => item.status !== "PENDING") : rawVisible;
   const visibleColumns = role === "DOCTOR" ? columns.filter((col) => col.status !== "PENDING") : columns;
@@ -118,14 +133,14 @@ function AuthenticatedQueue({ session, PatientLookup, hideHeader = false }: Queu
         onChange={(event) => { setDate(event.target.value); setNotice(""); }} /></label>
       <button type="button" disabled={!!busyId} onClick={() => { setDate(clinicToday()); setNotice(""); }}>Hôm nay</button>
       <button type="button" disabled={loading || !!busyId || !date} onClick={refresh}>Tải lại</button>
-      <span className={styles.muted} aria-live="polite">{!loading && loadedDate === date && `${visible.length} lịch hẹn`}</span>
+      <span className={styles.muted} aria-live="polite">{loadedDate === date && `${visible.length} lịch hẹn`}</span>
     </section>
     {!date && <p role="alert">Vui lòng chọn ngày khám.</p>}
     {notice && <p role="status" className={styles.notice}>{notice}</p>}
-    {error && <div role="alert" className={styles.error}>{error} <button type="button" disabled={loading} onClick={refresh}>Thử lại</button>
-      {visible.length > 0 && <p>Dữ liệu hiện có thể đã thay đổi. Tải lại thành công trước khi tiếp tục thao tác.</p>}</div>}
-    {(loading && visible.length === 0) ? <SkeletonBoard /> : date && (!error || visible.length > 0) && <>
-      {loading && visible.length > 0 && <p className={styles.notice} role="status" aria-live="polite">
+    {settledDate === date && error && <div role="alert" className={styles.error}>{error} <button type="button" disabled={loading} onClick={refresh}>Thử lại</button>
+      {loadedDate === date && lastUpdated > 0 && <p>Dữ liệu hiện có thể đã thay đổi. Kết quả lần trước lúc {formatUpdatedTime(lastUpdated)}. Tải lại thành công trước khi tiếp tục thao tác.</p>}</div>}
+    {date && loadedDate !== date && (loading || settledDate !== date) ? <SkeletonBoard /> : date && (!error || loadedDate === date) && <>
+      {loading && loadedDate === date && <p className={styles.notice} role="status" aria-live="polite">
         Đang tải lại dữ liệu hàng đợi...
       </p>}
       {visible.some((item) => item.identityUnavailable) && <p className={styles.warning} role="status">

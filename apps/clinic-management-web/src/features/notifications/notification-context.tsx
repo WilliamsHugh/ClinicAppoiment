@@ -6,14 +6,21 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
-import { ApiClientError, createBrowserApiClient } from "../../lib/api/client";
+import { ApiClientError } from "../../lib/api/client";
+import { useSessionApiClient } from "../../lib/data/browser-data";
+import { freshness } from "../../lib/data/freshness";
+import { useVisibleRefresh } from "../../lib/data/refresh";
+import { sessionScopeKey } from "../../lib/data/session-reads";
+import type { Session } from "../../lib/session/session";
 import { useSession } from "../../lib/session/session-context";
 
 export interface NotificationContextValue {
   unreadCount: number | null;
+  unreadRevision?: number;
   isLoading: boolean;
   loading?: boolean;
   error?: string | null;
@@ -42,81 +49,99 @@ const defaultContextValue: NotificationContextValue = {
 
 export const NotificationContext = createContext<NotificationContextValue>(defaultContextValue);
 
-export function NotificationProvider({
-  children,
-  initialUnreadCount,
-}: {
+interface NotificationProviderProps {
   children: ReactNode;
   initialUnreadCount?: number | null;
-}) {
+}
+
+export function NotificationProvider(props: NotificationProviderProps) {
   const session = useSession();
+  return <SessionNotifications key={sessionScopeKey(session)} session={session} {...props} />;
+}
+
+function SessionNotifications({ children, initialUnreadCount, session }: NotificationProviderProps & { session: Session }) {
   const [unreadCount, setUnreadCountState] = useState<number | null>(
     typeof initialUnreadCount !== "undefined" ? initialUnreadCount : null
   );
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
-  const client = useMemo(() => createBrowserApiClient(session), [session]);
+  const client = useSessionApiClient(session);
+  const count = useRef(unreadCount);
+  const [unreadRevision, setUnreadRevision] = useState(0);
+  const version = useRef(0);
+  const lastSuccess = useRef(0);
+  const pending = useRef<Promise<void> | null>(null);
+  const supportsCount = useRef(true);
 
-  const refreshUnreadCount = useCallback(async () => {
-    if (session.status !== "authenticated") {
-      setUnreadCountState(null);
-      setIsLoading(false);
-      return;
-    }
+  const setUnreadCount = useCallback<NotificationContextValue["setUnreadCount"]>((value) => {
+    version.current += 1;
+    const next = typeof value === "function" ? value(count.current) : value;
+    count.current = next === null ? null : Math.max(0, next);
+    setUnreadCountState(count.current);
+  }, []);
 
-    try {
+  const refreshUnreadCount = useCallback(() => {
+    if (session.status !== "authenticated") return Promise.resolve();
+    if (pending.current) return pending.current;
+    const requestVersion = version.current;
+
+    const load = async () => {
       setIsLoading(true);
       setError(null);
-      const res = await client.get<{ items: unknown[]; total?: number }>(
-        "/api/v1/notifications",
-        { query: { status: "UNREAD", limit: 1 } }
-      );
-      const total = typeof res.data?.total === "number" ? res.data.total : 0;
-      setUnreadCountState(total);
-    } catch (caught) {
-      setError(
-        caught instanceof ApiClientError
-          ? caught.message
-          : caught instanceof Error
-          ? caught.message
-          : "Không thể lấy số lượng thông báo chưa đọc."
-      );
-    } finally {
-      setIsLoading(false);
-    }
-  }, [client, session.status]);
+      try {
+        let total: number | undefined;
+        if (supportsCount.current) {
+          try {
+            const result = await client.get<{ unreadCount: number }>("/api/v1/notifications/unread-count");
+            total = result.data?.unreadCount;
+          } catch (caught) {
+            if (!(caught instanceof ApiClientError) || caught.status !== 404) throw caught;
+            supportsCount.current = false;
+          }
+        }
+        if (!supportsCount.current) {
+          const result = await client.get<{ total?: number }>("/api/v1/notifications", { query: { status: "UNREAD", limit: 1 } });
+          total = result.data?.total;
+        }
+        if (version.current !== requestVersion) return;
+        if (typeof total !== "number" || !Number.isSafeInteger(total) || total < 0) {
+          throw new Error("Máy chủ chưa trả số lượng thông báo hợp lệ.");
+        }
+        lastSuccess.current = Date.now();
+        if (count.current !== null && count.current !== total) setUnreadRevision((value) => value + 1);
+        setUnreadCount(total);
+      } catch (caught) {
+        if (version.current === requestVersion) {
+          setError(caught instanceof Error ? caught.message : "Không thể lấy số lượng thông báo chưa đọc.");
+        }
+      } finally {
+        setIsLoading(false);
+      }
+    };
+    const request = load().finally(() => { if (pending.current === request) pending.current = null; });
+    pending.current = request;
+    return request;
+  }, [client, session.status, setUnreadCount]);
 
   useEffect(() => {
-    if (session.status === "authenticated") {
-      void refreshUnreadCount();
-    } else {
-      setUnreadCountState(null);
-      setIsLoading(false);
-      setError(null);
-    }
+    if (session.status === "authenticated" && !document.hidden && navigator.onLine !== false) void refreshUnreadCount();
+    return () => { version.current += 1; pending.current = null; };
   }, [session.status, refreshUnreadCount]);
 
+  useVisibleRefresh({
+    enabled: session.status === "authenticated",
+    maxAge: freshness.unread,
+    interval: freshness.unread,
+    lastSuccess: () => lastSuccess.current,
+    refresh: refreshUnreadCount,
+  });
+
   const decrementUnreadCount = useCallback((by: number = 1) => {
-    setUnreadCountState((prev) => {
-      if (prev === null) return null;
-      return Math.max(0, prev - by);
-    });
-  }, []);
+    setUnreadCount((previous) => previous === null ? null : previous - by);
+  }, [setUnreadCount]);
 
-  const markAllReadSuccess = useCallback(() => {
-    setUnreadCountState(0);
-  }, []);
-
-  const setUnreadCount = useCallback(
-    (countOrUpdater: number | null | ((prev: number | null) => number | null)) => {
-      setUnreadCountState((prev) => {
-        const next = typeof countOrUpdater === "function" ? countOrUpdater(prev) : countOrUpdater;
-        return next === null ? null : Math.max(0, next);
-      });
-    },
-    []
-  );
+  const markAllReadSuccess = useCallback(() => setUnreadCount(0), [setUnreadCount]);
 
   const markAsRead = useCallback(
     async (id: string) => {
@@ -140,15 +165,16 @@ export function NotificationProvider({
         );
         decrementUnreadCount(ids.length);
       } else {
-        setUnreadCountState(0);
+        setUnreadCount(0);
       }
     },
-    [client, decrementUnreadCount]
+    [client, decrementUnreadCount, setUnreadCount]
   );
 
   const value = useMemo<NotificationContextValue>(
     () => ({
-      unreadCount,
+      unreadCount: session.status === "authenticated" ? unreadCount : null,
+      unreadRevision,
       isLoading,
       loading: isLoading,
       error,
@@ -161,6 +187,7 @@ export function NotificationProvider({
     }),
     [
       unreadCount,
+      unreadRevision,
       isLoading,
       error,
       refreshUnreadCount,
@@ -169,6 +196,7 @@ export function NotificationProvider({
       markAllReadSuccess,
       markAsRead,
       markAllAsRead,
+      session.status,
     ]
   );
 

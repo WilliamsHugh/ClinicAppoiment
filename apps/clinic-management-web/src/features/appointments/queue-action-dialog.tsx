@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useEffect, useRef, useState, type FormEvent } from "react";
+import { freshness } from "../../lib/data/freshness";
+import { formatUpdatedTime, useVisibleRefresh } from "../../lib/data/refresh";
 import { ApiClientError } from "../../lib/api/client";
 import { clinicTime, clinicToday, queueError, type Appointment, type AppointmentApi,
   type QueueAction, type QueueAppointment, type Slot } from "./queue-api";
@@ -24,6 +26,9 @@ export function QueueActionDialog({ item, action, api, onClose, onUpdated, onSta
   const [busy, setBusy] = useState(false);
   const [stale, setStale] = useState(false);
   const [revision, setRevision] = useState(0);
+  const [checked, setChecked] = useState<{ date: string; time: number } | null>(null);
+  const lastChecked = checked?.date === date ? checked.time : 0;
+  const visibleSlots = lastChecked ? slots : [];
   const busyRef = useRef(false);
   const alive = useRef(true);
   const idempotencyKeyRef = useRef<string>(typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `queue-${Date.now()}-${Math.random().toString(36).slice(2)}`);
@@ -31,15 +36,26 @@ export function QueueActionDialog({ item, action, api, onClose, onUpdated, onSta
   useEffect(() => {
     if (action !== "reschedule" || !date) return;
     const controller = new AbortController();
-    setLoading(true); setSlotError(""); setSelected(""); setSlots([]);
+    setLoading(true); setSlotError("");
     api.slots(item.doctorId, date, controller.signal).then((values) => {
-      if (!controller.signal.aborted) setSlots(values.filter((slot) =>
-        Date.parse(slot.startAt) !== Date.parse(item.scheduledStartAt)));
+      if (controller.signal.aborted) return;
+      const available = values.filter((slot) => Date.parse(slot.startAt) !== Date.parse(item.scheduledStartAt));
+      setSlots(available);
+      setChecked({ date, time: Date.now() });
+      setSelected((current) => available.some((slot) => slot.startAt === current) ? current : "");
     }).catch((caught: unknown) => {
       if (!controller.signal.aborted) setSlotError(queueError(caught));
     }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [api, item.doctorId, item.scheduledStartAt, action, date, revision]);
+
+  useVisibleRefresh({
+    enabled: action === "reschedule" && Boolean(date) && !loading && !busy && !stale,
+    query: date,
+    maxAge: freshness.slots,
+    lastSuccess: () => lastChecked,
+    refresh: () => setRevision((value) => value + 1),
+  });
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -47,8 +63,8 @@ export function QueueActionDialog({ item, action, api, onClose, onUpdated, onSta
     if ((action === "cancel" || action === "reschedule") && !reason.trim()) {
       setError("Vui lòng nhập lý do."); return;
     }
-    const slot = slots.find((value) => value.startAt === selected);
-    if (action === "reschedule" && (!date || loading || !slot)) {
+    const slot = visibleSlots.find((value) => value.startAt === selected);
+    if (action === "reschedule" && (!date || loading || Boolean(slotError) || !slot)) {
       setError("Vui lòng chọn khung giờ mới còn trống."); return;
     }
     busyRef.current = true; setBusy(true); setError("");
@@ -84,11 +100,14 @@ export function QueueActionDialog({ item, action, api, onClose, onUpdated, onSta
         {action === "reschedule" && <>
           <label>Ngày khám mới (giờ Việt Nam)<input type="date" required min={clinicToday()} value={date}
             onChange={(event) => { setDate(event.target.value); setSelected(""); }} /></label>
-          {loading ? <div role="status" className={styles.skeleton} aria-label="Đang tải khung giờ" aria-busy="true" /> :
+          {lastChecked > 0 && <small className={styles.muted} role="status">
+            {loading ? "Đang kiểm tra lại" : "Kiểm tra lúc"} {formatUpdatedTime(lastChecked)}
+          </small>}
+          {loading && !lastChecked ? <div role="status" className={styles.skeleton} aria-label="Đang tải khung giờ" aria-busy="true" /> :
             slotError ? <div role="alert">{slotError} <button type="button" onClick={() => setRevision((value) => value + 1)}>Thử lại khung giờ</button></div> :
-            slots.length === 0 ? <p role="status">Ngày này không còn khung giờ phù hợp. Hãy chọn ngày khác.</p> :
-            <label>Khung giờ trống<select required value={selected} onChange={(event) => setSelected(event.target.value)}>
-              <option value="">Chọn khung giờ</option>{slots.map((slot) => <option key={slot.startAt} value={slot.startAt}>
+            visibleSlots.length === 0 ? <p role="status">Ngày này không còn khung giờ phù hợp. Hãy chọn ngày khác.</p> :
+            <label>Khung giờ trống<select required disabled={loading} value={selected} onChange={(event) => setSelected(event.target.value)}>
+              <option value="">Chọn khung giờ</option>{visibleSlots.map((slot) => <option key={slot.startAt} value={slot.startAt}>
                 {clinicTime(slot.startAt)}–{clinicTime(slot.endAt)}</option>)}
             </select></label>}
         </>}
@@ -101,7 +120,7 @@ export function QueueActionDialog({ item, action, api, onClose, onUpdated, onSta
       <div className={styles.actions}>
         <button type="button" disabled={busy} onClick={onClose}>Quay lại</button>
         <button type="submit" className={action === "cancel" || action === "no-show" ? styles.danger : styles.primary}
-          disabled={busy || stale || (action === "reschedule" && (loading || !date || !selected))}>
+          disabled={busy || stale || (action === "reschedule" && (loading || Boolean(slotError) || !date || !selected))}>
           {busy ? "Đang lưu…" : `Xác nhận ${actionLabels[action].toLocaleLowerCase("vi-VN")}`}</button>
       </div>
     </form>

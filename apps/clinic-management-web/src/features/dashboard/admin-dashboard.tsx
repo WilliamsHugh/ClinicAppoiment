@@ -3,8 +3,9 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, AlertTriangle, ArrowRight } from "lucide-react";
+import { useSessionApiClient } from "../../lib/data/browser-data";
 import { useSession } from "../../lib/session/session-context";
-import { createBrowserApiClient, type PaginatedData } from "../../lib/api/client";
+import { type PaginatedData } from "../../lib/api/client";
 import { Badge, Button, Skeleton, Alert } from "../../components/ui";
 import {
   formatClientCheckedAt,
@@ -47,13 +48,15 @@ export const STATIC_SYSTEM_SERVICES = SYSTEM_SERVICES;
 
 export function AdminDashboard() {
   const session = useSession();
-  const [health, setHealth] = useState<SystemHealth | null>(null);
+  const api = useSessionApiClient(session);
+  const cachedHealth = api.cached<SystemHealth>("/api/v1/system/health");
+  const [health, setHealth] = useState<SystemHealth | null>(() => cachedHealth?.result.data ?? null);
   const [userSummary, setUserSummary] = useState<UserSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [healthError, setHealthError] = useState<string | null>(null);
   const [userError, setUserError] = useState<string | null>(null);
-  const [lastHealthChecked, setLastHealthChecked] = useState<Date | null>(null);
+  const [lastHealthChecked, setLastHealthChecked] = useState<Date | null>(() => cachedHealth ? new Date(cachedHealth.updatedAt) : null);
 
   const loadData = useCallback(async (isBackground = false) => {
     if (session.status !== "authenticated" || session.identity?.role !== "ADMIN") return;
@@ -63,15 +66,13 @@ export function AdminDashboard() {
       setLoading(true);
     }
 
-    const api = createBrowserApiClient(session);
-
     // Isolated health check request
     const healthPromise = api
-      .get<SystemHealth>("/api/v1/system/health")
+      .get<SystemHealth>("/api/v1/system/health", { forceRefresh: isBackground })
       .then((res) => {
         if (res.data) {
           setHealth(res.data);
-          const checkedAt = new Date();
+          const checkedAt = new Date(api.cached<SystemHealth>("/api/v1/system/health")?.updatedAt ?? Date.now());
           setLastHealthChecked(checkedAt);
           setHealthError(null);
         }
@@ -110,7 +111,7 @@ export function AdminDashboard() {
     await Promise.allSettled([healthPromise, usersPromise]);
     setLoading(false);
     setIsRefreshing(false);
-  }, [session]);
+  }, [api, session.status, session.identity?.role]);
 
   useEffect(() => {
     if (session.status === "authenticated" && session.identity?.role === "ADMIN") {
@@ -130,7 +131,7 @@ export function AdminDashboard() {
       <TodayScheduleSummary
         session={session}
         loading={isRefreshing || loading}
-        onRefresh={() => void loadData(false)}
+        onRefresh={() => void loadData(true)}
       />
 
       {/* 2-column Layout: system health and account management */}
@@ -186,7 +187,7 @@ export function AdminDashboard() {
               <Alert variant="danger" title="Lỗi kết nối hạ tầng hệ thống">
                 {healthError}
                 <div style={{ marginTop: 8 }}>
-                  <Button variant="outline" size="sm" onClick={() => void loadData(false)}>
+                  <Button variant="outline" size="sm" onClick={() => void loadData(true)}>
                     Thử lại
                   </Button>
                 </div>

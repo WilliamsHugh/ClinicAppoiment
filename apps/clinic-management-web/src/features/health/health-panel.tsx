@@ -1,72 +1,72 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CheckCircle2, AlertTriangle } from "lucide-react";
 import { ErrorState, Skeleton } from "../../components/states";
 import { Badge, Button } from "../../components/ui";
-import { ApiClientError, createBrowserApiClient } from "../../lib/api/client";
+import { ApiClientError } from "../../lib/api/client";
+import { useSessionApiClient } from "../../lib/data/browser-data";
+import { freshness } from "../../lib/data/freshness";
+import { useVisibleRefresh } from "../../lib/data/refresh";
 import { useSession } from "../../lib/session/session-context";
 import {
   canViewSystemHealth,
   formatClientCheckedAt,
   getSystemServiceHealth,
   getSystemServiceStatus,
-  isSystemAllHealthy,
   loadSystemHealth,
+  isSystemAllHealthy,
   SYSTEM_SERVICES,
   type SystemHealth,
 } from "./health";
 import { ServiceStatusBadge } from "./service-status-badge";
 
-let cachedSystemHealth: SystemHealth | null = null;
-let cachedHealthLastChecked: Date | null = null;
-
 export function HealthPanel() {
   const session = useSession();
-  const client = useMemo(() => createBrowserApiClient(session), [session]);
-  const [health, setHealth] = useState<SystemHealth | null>(cachedSystemHealth);
-  const [loading, setLoading] = useState(!cachedSystemHealth);
+  const client = useSessionApiClient(session);
+  const allowed = canViewSystemHealth(session);
+  const snapshot = allowed ? client.cached<SystemHealth>("/api/v1/system/health") : undefined;
+  const [health, setHealth] = useState<SystemHealth | null>(() => snapshot?.result.data ?? null);
+  const [loading, setLoading] = useState(!snapshot);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<ApiClientError | null>(null);
-  const [lastChecked, setLastChecked] = useState<Date | null>(cachedHealthLastChecked);
+  const [lastChecked, setLastChecked] = useState<Date | null>(() => snapshot ? new Date(snapshot.updatedAt) : null);
+  const running = useRef(false);
 
-  const refresh = useCallback(
-    async (isBackground = false) => {
-      if (!canViewSystemHealth(session)) return;
-      if (isBackground) {
-        setIsRefreshing(true);
-      } else {
-        setLoading(true);
-      }
-      setError(null);
-      try {
-        const result = await loadSystemHealth(client, session);
-        setHealth(result.data);
-        cachedSystemHealth = result.data;
-        const checkedAt = new Date();
-        setLastChecked(checkedAt);
-        cachedHealthLastChecked = checkedAt;
-      } catch (caught) {
-        setError(
-          caught instanceof ApiClientError
-            ? caught
-            : new ApiClientError(
-                caught instanceof Error ? caught.message : "Không thể tải sức khỏe hệ thống.",
-                0,
-                "UNKNOWN_ERROR"
-              )
-        );
-      } finally {
-        setLoading(false);
-        setIsRefreshing(false);
-      }
-    },
-    [client, session]
-  );
+  const refresh = useCallback(async (force = true) => {
+    if (!allowed || running.current) return;
+    const cached = client.cached<SystemHealth>("/api/v1/system/health");
+    if (!force && cached && Date.now() - cached.updatedAt < freshness.health) {
+      setHealth(cached.result.data);
+      setLastChecked(new Date(cached.updatedAt));
+      setLoading(false);
+      return;
+    }
+    running.current = true;
+    setIsRefreshing(true);
+    setError(null);
+    try {
+      const result = await loadSystemHealth(client, session, force);
+      setHealth(result.data);
+      setLastChecked(new Date(client.cached<SystemHealth>("/api/v1/system/health")?.updatedAt ?? Date.now()));
+    } catch (caught) {
+      setError(caught instanceof ApiClientError ? caught : new ApiClientError(
+        caught instanceof Error ? caught.message : "Không thể tải sức khỏe hệ thống.", 0, "UNKNOWN_ERROR"));
+    } finally {
+      running.current = false;
+      setLoading(false);
+      setIsRefreshing(false);
+    }
+  }, [client, allowed, session]);
 
-  useEffect(() => {
-    void refresh(Boolean(cachedSystemHealth));
-  }, [refresh]);
+  useEffect(() => { void refresh(false); }, [refresh]);
+  useVisibleRefresh({
+    enabled: allowed,
+    maxAge: freshness.health,
+    interval: freshness.healthInterval,
+    lastSuccess: () => lastChecked?.getTime() ?? 0,
+    refresh,
+  });
 
   if (session.status === "loading") {
     return (
@@ -112,7 +112,7 @@ export function HealthPanel() {
       <ErrorState
         message={error.message}
         requestId={error.requestId}
-        onRetry={() => void refresh(false)}
+        onRetry={() => void refresh()}
       />
     );
   }
@@ -160,7 +160,7 @@ export function HealthPanel() {
         </div>
         <Button
           variant="outline"
-          onClick={() => void refresh(Boolean(health))}
+          onClick={() => void refresh()}
           loading={loading || isRefreshing}
           disabled={loading || isRefreshing}
           aria-label="Kiểm tra lại tình trạng hệ thống"

@@ -23,6 +23,7 @@ export interface UserTableProps {
   users: UserItem[];
   currentUserId?: string;
   loading: boolean;
+  refreshing?: boolean;
   error?: string | null;
   page: number;
   limit: number;
@@ -62,6 +63,7 @@ export function UserTable({
   users,
   currentUserId,
   loading,
+  refreshing,
   error,
   page,
   limit,
@@ -72,7 +74,7 @@ export function UserTable({
 }: UserTableProps) {
   return (
     <div className={styles.tableCard}>
-      <div className={styles.tableContainer} role="region" aria-label="Danh sách tài khoản người dùng" aria-busy={loading || undefined} tabIndex={0}>
+      <div className={styles.tableContainer} role="region" aria-label="Danh sách tài khoản người dùng" aria-busy={loading || refreshing || undefined} tabIndex={0}>
         <table className={styles.table} aria-label="Danh sách tài khoản người dùng">
           <thead>
             <tr>
@@ -208,7 +210,7 @@ export function UserTable({
 
       {!loading && users.length > 0 && (
         <div className={styles.paginationFooter}>
-          <Pagination page={page} limit={limit} total={total} onPageChange={onPageChange} />
+          <Pagination page={page} limit={limit} total={total} disabled={refreshing} onPageChange={onPageChange} />
         </div>
       )}
     </div>

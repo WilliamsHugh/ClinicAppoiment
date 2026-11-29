@@ -1,4 +1,6 @@
 import type { Session } from "../session/session";
+import type { SessionReads } from "../data/session-reads";
+import { freshness } from "../data/freshness";
 
 export interface PaginationMeta {
   page: number;
@@ -10,6 +12,7 @@ export interface ApiResult<T> {
   data: T;
   pagination?: PaginationMeta;
   requestId?: string;
+  noStore?: true;
 }
 
 export interface PaginatedData<T> extends PaginationMeta {
@@ -44,6 +47,7 @@ export interface RequestOptions {
   idempotencyKey?: string;
   signal?: AbortSignal;
   timeoutMs?: number;
+  forceRefresh?: boolean;
 }
 
 export interface ApiClientOptions {
@@ -51,6 +55,8 @@ export interface ApiClientOptions {
   session: Pick<Session, "getAccessToken"> & Partial<Pick<Session, "handleUnauthorized">>;
   fetcher?: typeof fetch;
   timeoutMs?: number;
+  reads?: SessionReads;
+  isCurrentSession?: () => boolean;
 }
 
 interface SuccessEnvelope<T> {
@@ -88,6 +94,40 @@ function appendQuery(path: string, query?: Record<string, QueryValue>): string {
   return serialized ? `${pathname}?${serialized}` : pathname;
 }
 
+function readKey(path: string, query?: Record<string, QueryValue>): string {
+  const [pathname, search] = appendQuery(path, query).split("?", 2);
+  const params = new URLSearchParams(search);
+  params.sort();
+  return params.size ? `${pathname}?${params}` : pathname;
+}
+
+function cacheAge(path: string): number {
+  if (path === "/api/v1/doctors" || path === "/api/v1/specialties") return freshness.catalog;
+  if (path === "/api/v1/system/health") return freshness.health;
+  return 0;
+}
+
+function affectedReads(path: string): string[] {
+  const resource = path.split(/[/?]/)[3];
+  switch (resource) {
+    case "appointments":
+      return ["/api/v1/appointments", "/api/v1/appointments/summary"];
+    case "medical-records":
+      return ["/api/v1/medical-records", "/api/v1/appointments", "/api/v1/appointments/summary"];
+    case "notifications":
+      return ["/api/v1/notifications", "/api/v1/notifications/unread-count"];
+    case "users":
+      return ["/api/v1/users", "/api/v1/users/me"];
+    case "doctors":
+      if (!/^\/api\/v1\/doctors(?:\/[^/?]+)?$/.test(path)) return [];
+      return ["/api/v1/doctors"];
+    case "specialties":
+      return ["/api/v1/doctors", "/api/v1/specialties"];
+    default:
+      return [];
+  }
+}
+
 export class ApiClient {
   private readonly fetcher: typeof fetch;
   private readonly timeoutMs: number;
@@ -100,7 +140,21 @@ export class ApiClient {
   }
 
   get<T>(path: string, options?: RequestOptions) {
+    if (this.options.isCurrentSession?.() === false) {
+      return Promise.reject(new ApiClientError("Yêu cầu thuộc phiên đã kết thúc.", 0, "REQUEST_ABORTED"));
+    }
+    const reads = this.options.reads;
+    if (reads && !options?.signal && !options?.headers && !options?.timeoutMs) {
+      const key = readKey(path, options?.query);
+      return reads.read(key, cacheAge(path.split("?", 1)[0]), options?.forceRefresh === true, () =>
+        this.request<T>("GET", path, options));
+    }
     return this.request<T>("GET", path, options);
+  }
+
+  cached<T>(path: string) {
+    if (this.options.isCurrentSession?.() === false) return undefined;
+    return this.options.reads?.peek<T>(readKey(path));
   }
 
   post<T>(path: string, options?: RequestOptions) {
@@ -152,6 +206,9 @@ export class ApiClient {
       });
       const requestId = response.headers.get("X-Request-Id") ?? undefined;
       const text = await response.text();
+      if (this.options.isCurrentSession?.() === false) {
+        throw new ApiClientError("Yêu cầu thuộc phiên đã kết thúc.", 0, "REQUEST_ABORTED");
+      }
       let parsed: unknown;
 
       try {
@@ -191,10 +248,13 @@ export class ApiClient {
         );
       }
 
+      if (method !== "GET") this.options.reads?.invalidate(affectedReads(path));
       return {
         data: envelope.data,
         pagination: paginationFrom(envelope.data),
-        requestId: envelope.requestId ?? requestId
+        requestId: envelope.requestId ?? requestId,
+        ...(response.headers.get("Cache-Control")?.split(",").some((directive) => directive.trim().toLowerCase() === "no-store")
+          ? { noStore: true as const } : {}),
       };
     } catch (error) {
       if (error instanceof ApiClientError) throw error;
@@ -216,10 +276,14 @@ export class ApiClient {
 
 export function createBrowserApiClient(
   session: Pick<Session, "getAccessToken"> & Partial<Pick<Session, "handleUnauthorized">>,
+  reads?: SessionReads,
+  isCurrentSession?: () => boolean,
 ): ApiClient {
   return new ApiClient({
     baseUrl: process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8080",
-    session
+    session,
+    reads,
+    isCurrentSession
   });
 }
 

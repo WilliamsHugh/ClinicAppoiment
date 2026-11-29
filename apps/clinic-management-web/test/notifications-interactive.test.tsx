@@ -364,7 +364,7 @@ describe("NotificationsPanel State & Mutation Transitions (Nhánh 2 Agent B)", (
         if (url.pathname.includes("notif-2") && failSecond) return errorResponse(503, "Chưa cập nhật được");
         return envelope({ status: "READ" });
       }
-      if (url.searchParams.get("limit") === "1") return envelope({ items: [], total: 31 });
+      if (url.pathname.endsWith("/unread-count")) return envelope({ unreadCount: 31 });
       panelLoads++;
       return envelope({ items: sampleNotifications, total: 31 });
     }));
@@ -439,7 +439,7 @@ describe("NotificationsPanel State & Mutation Transitions (Nhánh 2 Agent B)", (
           readAt: "2026-11-17T10:06:00.000Z"
         });
       }
-      if (url.searchParams.get("limit") === "1") return envelope({ items: [], total: 2 });
+      if (url.pathname.endsWith("/unread-count")) return envelope({ unreadCount: 2 });
       return envelope({ items: [olderItem, newerItem], total: 2 });
     }));
 

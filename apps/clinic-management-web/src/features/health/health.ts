@@ -111,9 +111,11 @@ export function canViewSystemHealth(session: Session): boolean {
   return session.status === "authenticated" && session.identity?.role === "ADMIN";
 }
 
-export async function loadSystemHealth(client: Pick<ApiClient, "get">, session: Session): Promise<ApiResult<SystemHealth>> {
+export async function loadSystemHealth(client: Pick<ApiClient, "get">, session: Session, forceRefresh = false): Promise<ApiResult<SystemHealth>> {
   if (!canViewSystemHealth(session)) {
     throw new Error("FORBIDDEN");
   }
-  return client.get<SystemHealth>("/api/v1/system/health");
+  return forceRefresh
+    ? client.get<SystemHealth>("/api/v1/system/health", { forceRefresh })
+    : client.get<SystemHealth>("/api/v1/system/health");
 }

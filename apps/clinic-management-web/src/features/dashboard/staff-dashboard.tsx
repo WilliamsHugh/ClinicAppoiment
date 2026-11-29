@@ -3,8 +3,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Calendar, CheckCircle2, ChevronLeft, ChevronRight, UserCheck, XCircle } from "lucide-react";
+import { useSessionApiClient } from "../../lib/data/browser-data";
+import { freshness } from "../../lib/data/freshness";
+import { formatUpdatedTime, useVisibleRefresh } from "../../lib/data/refresh";
 import { useSession } from "../../lib/session/session-context";
-import { createBrowserApiClient, type PaginatedData } from "../../lib/api/client";
+import { type PaginatedData } from "../../lib/api/client";
 import { Button, ConfirmModal, Skeleton, Alert } from "../../components/ui";
 import { EmptyState, ErrorState } from "../../components/states";
 import { StatusBadge } from "../../components/status-badge";
@@ -54,6 +57,9 @@ function shiftIsoDate(dateIso: string, deltaDays: number): string {
 
 export function StaffDashboard() {
   const session = useSession();
+  const api = useSessionApiClient(session);
+  const request = useRef(0);
+  const [lastLoaded, setLastLoaded] = useState<{ date: string; time: number } | null>(null);
   const [appointments, setAppointments] = useState<AppointmentItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -75,14 +81,11 @@ export function StaffDashboard() {
 
   const loadData = useCallback(async (isBackground = false) => {
     if (session.status !== "authenticated") return;
-    if (isBackground) {
-      setIsRefreshing(true);
-    } else {
-      setLoading(true);
-    }
+    const version = ++request.current;
+    setIsRefreshing(isBackground);
+    setLoading(!isBackground);
     setError(null);
     try {
-      const api = createBrowserApiClient(session);
       const startUtc = new Date(`${selectedDate}T00:00:00+07:00`).toISOString();
       const endUtc = new Date(Date.parse(startUtc) + 86400_000).toISOString();
       const res = await api.get<PaginatedData<AppointmentItem>>("/api/v1/appointments", {
@@ -94,19 +97,24 @@ export function StaffDashboard() {
           include: "names",
         },
       });
+      if (request.current !== version) return;
       const items = res.data.items || [];
       setAppointments(items);
+      setLastLoaded({ date: selectedDate, time: Date.now() });
     } catch (caught: unknown) {
+      if (request.current !== version) return;
       setError(
         caught instanceof Error
           ? caught.message
           : "Không thể tải dữ liệu hàng đợi tiếp đón."
       );
     } finally {
-      setLoading(false);
-      setIsRefreshing(false);
+      if (request.current === version) {
+        setLoading(false);
+        setIsRefreshing(false);
+      }
     }
-  }, [session, selectedDate]);
+  }, [api, session.status, selectedDate]);
 
   useEffect(() => {
     if (session.status === "authenticated") {
@@ -114,7 +122,18 @@ export function StaffDashboard() {
     } else {
       setAppointments([]);
     }
-  }, [session.status, session.identity?.id, loadData]);
+    return () => { request.current += 1; };
+  }, [session.status, loadData]);
+
+  const lastUpdated = lastLoaded?.date === selectedDate ? lastLoaded.time : 0;
+  useVisibleRefresh({
+    enabled: session.status === "authenticated" && !loading && !isRefreshing && !actionBusyId && !confirmAction,
+    query: selectedDate,
+    maxAge: selectedDate === todayStr ? freshness.queue : freshness.appointments,
+    interval: selectedDate === todayStr ? freshness.queue : undefined,
+    lastSuccess: () => lastUpdated,
+    refresh: () => loadData(Boolean(lastUpdated)),
+  });
 
   const handleQuickStaffAction = async () => {
     if (!confirmAction || actionBusyRef.current) return;
@@ -123,7 +142,6 @@ export function StaffDashboard() {
     setActionBusyId(appointment.id);
     setActionNotice(null);
     try {
-      const api = createBrowserApiClient(session);
       const endpoint =
         type === "confirm"
           ? `/api/v1/appointments/${encodeURIComponent(appointment.id)}/confirm`
@@ -146,6 +164,7 @@ export function StaffDashboard() {
           : `Đã Check-in tiếp đón ${pName} vào hàng đợi chờ bác sĩ khám.`
       );
       setConfirmAction(null);
+      void loadData(true);
     } catch (caught: unknown) {
       setError(
         caught instanceof Error ? caught.message : "Không thể cập nhật trạng thái lịch hẹn."
@@ -256,7 +275,7 @@ export function StaffDashboard() {
       <TodayScheduleSummary
         session={session}
         loading={isRefreshing || loading}
-        onRefresh={() => void loadData(false)}
+        onRefresh={() => void loadData(Boolean(lastUpdated))}
       >
         <div className={styles.shiftNavigator} aria-label="Điều hướng ngày tiếp đón">
           <div className={styles.shiftDateGroup}>
@@ -314,13 +333,13 @@ export function StaffDashboard() {
         </div>
       )}
 
-      {error && appointments.length === 0 && (
+      {error && !lastUpdated && (
         <ErrorState message={error} onRetry={() => void loadData(false)} />
       )}
-      {error && appointments.length > 0 && (
+      {error && lastUpdated > 0 && (
         <div style={{ marginBottom: 16 }}>
           <Alert variant="warning" title="Dữ liệu chưa thể cập nhật">
-            {error}. Đang hiển thị hàng đợi tiếp đón đã lưu gần nhất.
+            {error}. Đang hiển thị kết quả lúc {formatUpdatedTime(lastUpdated)}.
           </Alert>
         </div>
       )}
@@ -328,7 +347,7 @@ export function StaffDashboard() {
       {/* 2-column Layout: Cột chính là Hàng đợi cần xử lý (Queue PENDING + CONFIRMED) */}
       <div className={styles.dashboardGrid}>
         {/* CỘT CHÍNH: Hàng đợi cần xử lý (Queue) */}
-        <section className={styles.sectionCard} aria-labelledby="staff-queue-heading">
+        <section className={styles.sectionCard} aria-labelledby="staff-queue-heading" aria-busy={loading || isRefreshing}>
           <div className={styles.sectionHeader}>
             <div>
               <h2 id="staff-queue-heading">Hàng đợi cần xử lý</h2>

@@ -4,7 +4,9 @@ import React, { useEffect, useMemo, useRef, useState, type FormEvent } from "rea
 import { Calendar, Clock, Stethoscope, Users } from "lucide-react";
 import { ErrorState, Skeleton } from "../../components/states";
 import { Button, ConfirmModal } from "../../components/ui";
-import { createBrowserApiClient } from "../../lib/api/client";
+import { useSessionApiClient } from "../../lib/data/browser-data";
+import { freshness } from "../../lib/data/freshness";
+import { formatUpdatedTime, useVisibleRefresh } from "../../lib/data/refresh";
 import { useSession } from "../../lib/session/session-context";
 import {
   doctorApi,
@@ -38,11 +40,14 @@ const ictToUtc = (value: string) => new Date(`${value}:00+07:00`).toISOString();
 const message = (error: unknown) =>
   error instanceof Error ? error.message : "Không thể hoàn thành yêu cầu.";
 
+const emptyDoctors: Page<Doctor> = { items: [], page: 1, limit: 20, total: 0 };
+
 export function DoctorPanel() {
   const session = useSession();
-  const api = useMemo(() => doctorApi(createBrowserApiClient(session)), [session]);
+  const client = useSessionApiClient(session);
+  const api = useMemo(() => doctorApi(client), [client]);
   const [specialties, setSpecialties] = useState<Specialty[]>([]);
-  const [doctors, setDoctors] = useState<Page<Doctor>>({ items: [], page: 1, limit: 20, total: 0 });
+  const [doctors, setDoctors] = useState<Page<Doctor>>(emptyDoctors);
   const [accounts, setAccounts] = useState<UserAccount[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selected, setSelected] = useState<Doctor | null>(null);
@@ -57,6 +62,10 @@ export function DoctorPanel() {
   const [query, setQuery] = useState("");
   const [specialtyFilter, setSpecialtyFilter] = useState("");
   const [page, setPage] = useState(1);
+  const doctorQueryKey = JSON.stringify([page, query, specialtyFilter]);
+  const [loadedDoctorQuery, setLoadedDoctorQuery] = useState("");
+  const [settledDoctorQuery, setSettledDoctorQuery] = useState("");
+  const displayedDoctors = loadedDoctorQuery === doctorQueryKey ? doctors : emptyDoctors;
   const [date, setDate] = useState(localToday);
   const [loading, setLoading] = useState(true);
   const [specialtyLoading, setSpecialtyLoading] = useState(true);
@@ -71,6 +80,13 @@ export function DoctorPanel() {
   const [slotError, setSlotError] = useState("");
   const [slotLoading, setSlotLoading] = useState(false);
   const [slotRevision, setSlotRevision] = useState(0);
+  const [scheduleRevision, setScheduleRevision] = useState(0);
+  const scheduleChecked = useRef(0);
+  const timeOffChecked = useRef(0);
+  const slotQuery = selected?.isActive && date ? `${selected.id}:${date}` : "";
+  const [checkedSlots, setCheckedSlots] = useState<{ query: string; time: number } | null>(null);
+  const slotCheckedAt = checkedSlots?.query === slotQuery ? checkedSlots.time : 0;
+  const visibleSlots = slotCheckedAt ? slots : [];
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [mutatingAction, setMutatingAction] = useState<string | null>(null);
@@ -149,17 +165,17 @@ export function DoctorPanel() {
         specialtyId: specialtyFilter || undefined,
         ...(admin ? {} : { isActive: true }),
       })
-      .then((response) => { if (alive) setDoctors(response.data); })
+      .then((response) => { if (alive) { setDoctors(response.data); setLoadedDoctorQuery(doctorQueryKey); } })
       .catch((caught: unknown) => {
         if (alive) setDoctorError(message(caught));
       })
       .finally(() => {
-        if (alive) setLoading(false);
+        if (alive) { setLoading(false); setSettledDoctorQuery(doctorQueryKey); }
       });
     return () => {
       alive = false;
     };
-  }, [api, session.status, admin, page, query, specialtyFilter, revision]);
+  }, [api, session.status, admin, page, query, specialtyFilter, doctorQueryKey, revision]);
 
   useEffect(() => {
     if (role !== "DOCTOR" || selectedId) return;
@@ -206,35 +222,59 @@ export function DoctorPanel() {
     let alive = true;
     setScheduleLoading(true); setScheduleError("");
     api.allSchedules(selectedId)
-      .then((items) => { if (alive) setSchedules(items); })
-      .catch((caught) => { if (alive) setScheduleError(message(caught)); })
+      .then((items) => { if (alive) { setSchedules(items); scheduleChecked.current = Date.now(); } })
+      .catch((caught) => {
+        if (alive) setScheduleError(scheduleChecked.current
+          ? `${message(caught)} Kết quả lần trước lúc ${formatUpdatedTime(scheduleChecked.current)}.`
+          : message(caught));
+      })
       .finally(() => { if (alive) setScheduleLoading(false); });
     return () => { alive = false; };
-  }, [api, selectedId, revision, session.status]);
+  }, [api, selectedId, revision, scheduleRevision, session.status]);
 
   useEffect(() => {
     if (!selected || !canManage || session.status !== "authenticated") return;
     let alive = true;
     setTimeOffLoading(true); setTimeOffError("");
     api.timeOffs(selected.id, undefined, timeOffPage)
-      .then((result) => { if (alive) { setTimeOffs(result.data.items); setTimeOffTotal(result.data.total); } })
-      .catch((caught) => { if (alive) setTimeOffError(message(caught)); })
+      .then((result) => { if (alive) { setTimeOffs(result.data.items); setTimeOffTotal(result.data.total); timeOffChecked.current = Date.now(); } })
+      .catch((caught) => {
+        if (alive) setTimeOffError(timeOffChecked.current
+          ? `${message(caught)} Kết quả lần trước lúc ${formatUpdatedTime(timeOffChecked.current)}.`
+          : message(caught));
+      })
       .finally(() => { if (alive) setTimeOffLoading(false); });
     return () => { alive = false; };
-  }, [api, selected?.id, canManage, timeOffPage, revision, session.status]);
+  }, [api, selected?.id, canManage, timeOffPage, revision, scheduleRevision, session.status]);
 
   useEffect(() => {
     if (!selected || session.status !== "authenticated") return;
     let alive = true;
-    setSlots([]); setSlotError("");
-    if (!selected.isActive) { setSlotLoading(false); return; }
+    setSlotError("");
+    if (!slotQuery) { setSlotLoading(false); return; }
     setSlotLoading(true);
     api.slots(selected.id, date)
-      .then((result) => { if (alive) setSlots(result.data); })
+      .then((result) => { if (alive) { setSlots(result.data); setCheckedSlots({ query: slotQuery, time: Date.now() }); } })
       .catch((caught) => { if (alive) setSlotError(message(caught)); })
       .finally(() => { if (alive) setSlotLoading(false); });
     return () => { alive = false; };
-  }, [api, selected?.id, selected?.isActive, date, revision, slotRevision, session.status]);
+  }, [api, selected?.id, date, slotQuery, revision, slotRevision, session.status]);
+
+  const viewingSchedule = session.status === "authenticated" && (isDoctorRole || tab === "schedule");
+  useVisibleRefresh({
+    enabled: viewingSchedule && Boolean(selectedId) && !busy && !scheduleLoading && !timeOffLoading,
+    query: selectedId ?? undefined,
+    maxAge: freshness.schedules,
+    lastSuccess: () => canManage ? Math.min(scheduleChecked.current, timeOffChecked.current) : scheduleChecked.current,
+    refresh: () => setScheduleRevision((value) => value + 1),
+  });
+  useVisibleRefresh({
+    enabled: viewingSchedule && Boolean(slotQuery) && !busy && !slotLoading,
+    query: slotQuery,
+    maxAge: freshness.slots,
+    lastSuccess: () => slotCheckedAt,
+    refresh: () => setSlotRevision((value) => value + 1),
+  });
 
   async function mutate(action: () => Promise<unknown>, success: string, onSuccess?: () => void, actionKey?: string) {
     if (busyRef.current) return;
@@ -289,6 +329,8 @@ export function DoctorPanel() {
 
   function selectDoctor(item: Doctor) {
     setSelectedId(item.id); setSelected(item); setTab("schedule");
+    scheduleChecked.current = 0; timeOffChecked.current = 0;
+    setCheckedSlots(null);
     setSchedules([]); setTimeOffs([]); setSlots([]); setTimeOffPage(1); setTimeOffTotal(0);
     setScheduleId(null); setTimeOffId(null); setEditingDoctor(false); setDoctorFormOpen(false);
     setWeekday(1); setStartTime("08:00"); setEndTime("12:00"); setDuration(30);
@@ -411,8 +453,8 @@ export function DoctorPanel() {
                   if (item) selectDoctor(item);
                 }}>
                   <option value="">Chọn bác sĩ để xem lịch</option>
-                  {selected && !doctors.items.some((item) => item.id === selected.id) && <option value={selected.id}>{selected.displayName}</option>}
-                  {doctors.items.map((item) => <option key={item.id} value={item.id}>{item.displayName}{!item.isActive ? " (ngừng hoạt động)" : ""}</option>)}
+                  {selected && !displayedDoctors.items.some((item) => item.id === selected.id) && <option value={selected.id}>{selected.displayName}</option>}
+                  {displayedDoctors.items.map((item) => <option key={item.id} value={item.id}>{item.displayName}{!item.isActive ? " (ngừng hoạt động)" : ""}</option>)}
                 </select>
               </label>
               <Button type="button" variant="secondary" onClick={() => setTab("doctors")}>Chọn từ danh sách bác sĩ</Button>
@@ -427,7 +469,7 @@ export function DoctorPanel() {
       {/* Danh sách & Tìm kiếm bác sĩ (STAFF & ADMIN) */}
       {!isDoctorRole && activeTab === "doctors" && <>
       <DoctorList
-        doctors={doctors}
+        doctors={displayedDoctors}
         specialties={specialties}
         search={search}
         onSearchChange={setSearch}
@@ -439,10 +481,10 @@ export function DoctorPanel() {
         }}
         selectedId={selectedId}
         onSelectDoctor={selectDoctor}
-        loading={loading}
+        loading={loading || settledDoctorQuery !== doctorQueryKey}
         page={page}
         onPageChange={setPage}
-        error={doctorError}
+        error={settledDoctorQuery === doctorQueryKey ? doctorError : ""}
         onRetry={() => setRevision((value) => value + 1)}
       />
       {specialtyError && <div role="alert" className={styles.error}><span>Chưa tải được bộ lọc chuyên khoa: {specialtyError}</span><Button type="button" variant="secondary" onClick={() => setRevision((value) => value + 1)}>Thử lại chuyên khoa</Button></div>}
@@ -537,13 +579,16 @@ export function DoctorPanel() {
                         <Clock size={16} aria-hidden="true" />
                         <span>Khung giờ khả dụng</span>
                       </h3>
-                      {!slotLoading && !slotError && (
+                      {slotCheckedAt > 0 && !slotError && (
                         <span className={styles.slotCountBadge}>
-                          {slots.length} khung giờ trống
+                          {visibleSlots.length} khung giờ trống
                         </span>
                       )}
                     </div>
-                    {slotLoading ? (
+                    {slotCheckedAt > 0 && <p className={styles.muted} role="status">
+                      {slotLoading ? "Đang kiểm tra lại" : "Kiểm tra lúc"} {formatUpdatedTime(slotCheckedAt)}
+                    </p>}
+                    {slotLoading && !slotCheckedAt ? (
                       <div className={styles.chips} aria-busy="true" aria-label="Đang nạp khung giờ khả dụng">
                         <Skeleton height={34} width={150} borderRadius="8px" />
                         <Skeleton height={34} width={150} borderRadius="8px" />
@@ -556,11 +601,11 @@ export function DoctorPanel() {
                           Thử lại khung giờ
                         </Button>
                       </div>
-                    ) : slots.length === 0 ? (
+                    ) : visibleSlots.length === 0 ? (
                       <p className={styles.emptySlotNotice}>Không có khung giờ phù hợp trong ngày này.</p>
                     ) : (
                       <div className={styles.chips} aria-label="Khung giờ khả dụng">
-                        {slots.map((slot) => (
+                        {visibleSlots.map((slot) => (
                           <span key={slot.startAt}>
                             {displayTime(slot.startAt)} – {displayTime(slot.endAt)}
                           </span>
@@ -894,7 +939,11 @@ export function DoctorPanel() {
           timeOffLoading={timeOffLoading || loadingOwnDoctor}
           timeOffPage={timeOffPage}
           timeOffTotal={timeOffTotal}
-          onTimeOffPageChange={(next) => { setTimeOffs([]); setTimeOffPage(next); }}
+          onTimeOffPageChange={(next) => {
+            timeOffChecked.current = 0;
+            setTimeOffs([]);
+            setTimeOffPage(next);
+          }}
           busy={busy || loadingOwnDoctor || Boolean(detailError)}
           busyAction={mutatingAction}
           detailLoading={detailLoading}
