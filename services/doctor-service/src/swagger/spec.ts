@@ -53,7 +53,8 @@ export const doctorOpenApi = {
       patch: operation("Update doctor (ADMIN)", response(ref("Doctor")), { parameters: [parameter("id", "path")], requestBody: body(ref("DoctorUpdate")) })
     },
     "/api/v1/doctors/{id}/schedules": {
-      get: operation("List doctor schedules", list(ref("Schedule")), { parameters: [parameter("id", "path"), ...pageParameters] }),
+      get: operation("List doctor schedules (own DOCTOR, STAFF, ADMIN)", list(ref("Schedule")),
+        { parameters: [parameter("id", "path"), ...pageParameters] }),
       post: { ...operation("Create a schedule (own DOCTOR, STAFF, ADMIN)", response(ref("Schedule")),
         { parameters: [parameter("id", "path")], requestBody: body(ref("ScheduleCreate")) }), responses: { "201": response(ref("Schedule")), ...errors } }
     },

@@ -31,6 +31,7 @@ export function createDoctorGuards(repository: Pick<DoctorRepository, "findDocto
       const ownDoctor = await repository.findDoctorByUser(user.id);
       if (ownDoctor?.id !== doctorId) throw new ApiError(403, "ACCESS_DENIED", "This is not your schedule");
     }
+    return user;
   }
 
   function requireInternalCaller(req: Request) {

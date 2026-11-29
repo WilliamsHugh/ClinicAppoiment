@@ -79,7 +79,7 @@ export const v2ServicesContract: ServiceV2Contract[] = [
       { method: "POST", path: "/api/v1/doctors", security: "bearerAuth", expectedErrors: [400, 401, 403] },
       { method: "GET", path: "/api/v1/doctors/{id}", security: "bearerAuth", requiredParams: ["id"], expectedErrors: [400, 401, 404] },
       { method: "PATCH", path: "/api/v1/doctors/{id}", security: "bearerAuth", requiredParams: ["id"], expectedErrors: [400, 401, 403, 404] },
-      { method: "GET", path: "/api/v1/doctors/{id}/schedules", security: "bearerAuth", requiredParams: ["id"], expectedErrors: [400, 401, 404] },
+      { method: "GET", path: "/api/v1/doctors/{id}/schedules", security: "bearerAuth", requiredParams: ["id"], expectedErrors: [400, 401, 403, 404] },
       { method: "POST", path: "/api/v1/doctors/{id}/schedules", security: "bearerAuth", requiredParams: ["id"], expectedErrors: [400, 401, 403, 404, 409] },
       { method: "PATCH", path: "/api/v1/schedules/{id}", security: "bearerAuth", requiredParams: ["id"], expectedErrors: [400, 401, 403, 404, 409] },
       { method: "GET", path: "/api/v1/doctors/{id}/time-offs", security: "bearerAuth", requiredParams: ["id"], expectedErrors: [400, 401, 403, 404] },

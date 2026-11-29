@@ -30,6 +30,7 @@ function fixture() {
     findSpecialty: vi.fn().mockResolvedValue({ id: specialtyId, isActive: true }),
     createDoctor: vi.fn().mockResolvedValue(doctor),
     findSchedule: vi.fn().mockResolvedValue(schedule),
+    listSchedules: vi.fn().mockResolvedValue({ items: [schedule], page: 1, limit: 20, total: 1 }),
     allSchedules: vi.fn().mockResolvedValue([schedule]),
     allTimeOffs: vi.fn().mockResolvedValue([]),
     updateSchedule: vi.fn().mockResolvedValue(schedule),
@@ -176,6 +177,31 @@ describe("Doctor API authorization and slot contract", () => {
       .send({ userId, specialtyId, displayName: "Dr A" });
     expect(response.status).toBe(422);
     expect(repository.createDoctor).not.toHaveBeenCalled();
+  });
+
+  it.each(["DOCTOR", "STAFF", "ADMIN"])("lets %s read schedules within their scope", async (role) => {
+    const { app, repository } = fixture();
+    const response = await request(app).get(`/api/v1/doctors/${doctorId}/schedules`)
+      .set("X-User-Id", userId).set("X-Role", role);
+    expect(response.status).toBe(200);
+    expect(response.body.data).toEqual({ items: [schedule], page: 1, limit: 20, total: 1 });
+    expect(repository.listSchedules).toHaveBeenCalledWith(doctorId, { page: 1, limit: 20 });
+  });
+
+  it("denies schedule reads by a different doctor or a patient", async () => {
+    const { app, repository } = fixture();
+    const path = `/api/v1/doctors/${doctorId}/schedules`;
+    const otherUserId = "00000000-0000-4000-8000-000000000099";
+    vi.mocked(repository.findDoctorByUser).mockResolvedValue({
+      ...doctor, id: "00000000-0000-4000-8000-000000000098", userId: otherUserId
+    });
+    for (const role of ["DOCTOR", "PATIENT"]) {
+      const response = await request(app).get(path)
+        .set("X-User-Id", otherUserId).set("X-Role", role);
+      expect(response.status).toBe(403);
+      expect(response.body.error.code).toBe("ACCESS_DENIED");
+    }
+    expect(repository.listSchedules).not.toHaveBeenCalled();
   });
 
   it("rejects edits to another doctor's schedule", async () => {

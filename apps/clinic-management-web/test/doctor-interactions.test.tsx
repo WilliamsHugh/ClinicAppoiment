@@ -164,14 +164,19 @@ describe("DoctorPanel Gateway interactions", () => {
   });
 
   it("lets a DOCTOR edit only their own schedules and time off", async () => {
-    const fetcher = gateway();
+    const fetcher = gateway((path, method) => path === "/api/v1/doctors/doctor-2/schedules" && method === "GET"
+      ? failure(403, "Access denied") : undefined);
     await render("DOCTOR", fetcher);
     expect(calls(fetcher, "/api/v1/users", "GET")).toHaveLength(0);
     await click(doctorButton("Bác sĩ Bình"));
+    expect(section("Chi tiết bác sĩ").textContent).toContain("Bác sĩ Bình");
     expect(host.textContent).not.toContain("Quản lý lịch làm việc");
+    expect(calls(fetcher, "/api/v1/doctors/doctor-2/schedules", "GET")).toHaveLength(0);
     expect(calls(fetcher, "/api/v1/doctors/doctor-2/time-offs", "GET")).toHaveLength(0);
+    expect(calls(fetcher, "/api/v1/doctors/doctor-2/available-slots", "GET")).toHaveLength(1);
 
     await click(doctorButton("Bác sĩ An"));
+    expect(calls(fetcher, "/api/v1/doctors/doctor-1/schedules", "GET")).toHaveLength(1);
     const schedules = section("Quản lý lịch làm việc");
     await click(button(schedules, "Sửa"));
     await change(field(schedules, "Kết thúc"), "13:00");

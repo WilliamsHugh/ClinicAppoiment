@@ -196,6 +196,7 @@ Role: `PATIENT`, `DOCTOR`, `STAFF`, `ADMIN`.
 | Use case | PATIENT | DOCTOR | STAFF | ADMIN |
 |---|---:|---:|---:|---:|
 | Xem chuyên khoa/bác sĩ/slot | Có | Có | Có | Có |
+| Xem lịch làm việc định kỳ và thời gian nghỉ | Không | Lịch của mình | Có | Có |
 | Xem/sửa hồ sơ cá nhân | Hồ sơ mình | Hồ sơ mình | Hồ sơ mình | Tài khoản theo quyền quản trị |
 | Tạo lịch cho bệnh nhân | Cho mình | Không | Có | Có |
 | Xem lịch hẹn | Lịch của mình | Lịch được phân công | Theo phạm vi phòng khám | Tất cả |
@@ -254,16 +255,19 @@ Khi actor là `DOCTOR`, User Service đối chiếu `appointmentId` với Doctor
 | `POST` | `/api/v1/specialties` | `ADMIN` | `{ "name": string, "description"?: string }` |
 | `PATCH` | `/api/v1/specialties/{specialtyId}` | `ADMIN` | `{ "name"?: string, "description"?: string, "isActive"?: boolean }` |
 | `GET` | `/api/v1/doctors` | Bất kỳ role đã đăng nhập | `page`, `limit`, `specialtyId`, `q`; `isActive` chỉ có hiệu lực với `ADMIN`, role khác chỉ thấy bác sĩ active |
+| `GET` | `/api/v1/doctors/me` | `DOCTOR` | Trả hồ sơ bác sĩ đang hoạt động của tài khoản đã xác minh; `404 DOCTOR_NOT_FOUND` nếu chưa có hồ sơ đang hoạt động |
 | `POST` | `/api/v1/doctors` | `ADMIN` | `{ "userId": string, "specialtyId": string, "displayName": string, "bio"?: string }` |
 | `GET` | `/api/v1/doctors/{doctorId}` | Bất kỳ role đã đăng nhập | Không có |
 | `PATCH` | `/api/v1/doctors/{doctorId}` | `ADMIN` | Doctor fields có thể cập nhật |
-| `GET` | `/api/v1/doctors/{doctorId}/schedules` | Bất kỳ role đã đăng nhập | `page`, `limit`; trả `{ items, page, limit, total }` |
+| `GET` | `/api/v1/doctors/{doctorId}/schedules` | Bác sĩ sở hữu lịch, `STAFF`, `ADMIN` | `page`, `limit`; trả `{ items, page, limit, total }`; `PATIENT` và `DOCTOR` xem lịch người khác nhận `403 ACCESS_DENIED` |
 | `POST` | `/api/v1/doctors/{doctorId}/schedules` | Bác sĩ chính mình, `STAFF`, `ADMIN` | `{ "weekday": 0..6, "startTime": "HH:mm", "endTime": "HH:mm", "slotDurationMinutes": integer }` |
 | `PATCH` | `/api/v1/schedules/{scheduleId}` | Bác sĩ sở hữu lịch, `STAFF`, `ADMIN` | Các trường lịch có thể cập nhật |
 | `GET` | `/api/v1/doctors/{doctorId}/available-slots?date=YYYY-MM-DD` | Bất kỳ role đã đăng nhập | `date` bắt buộc; trả `[{ "startAt": ISODateTime, "endAt": ISODateTime }]` |
-| `GET` | `/api/v1/doctors/{doctorId}/time-offs` | Bác sĩ chính mình, `STAFF`, `ADMIN` | `page`, `limit`; `PATIENT` không được truy cập |
+| `GET` | `/api/v1/doctors/{doctorId}/time-offs` | Bác sĩ sở hữu lịch, `STAFF`, `ADMIN` | `page`, `limit`; `PATIENT` và bác sĩ ngoài phạm vi sở hữu nhận `403 ACCESS_DENIED` |
 | `POST` | `/api/v1/doctors/{doctorId}/time-offs` | Bác sĩ chính mình, `STAFF`, `ADMIN` | `{ "startAt": ISODateTime, "endAt": ISODateTime, "reason"?: string }` |
 | `PATCH` | `/api/v1/doctors/{doctorId}/time-offs/{timeOffId}` | Bác sĩ sở hữu, `STAFF`, `ADMIN` | Các trường thời gian nghỉ có thể cập nhật; `timeOffId` phải thuộc `doctorId`, nếu không trả `404 TIME_OFF_NOT_FOUND` |
+
+Trang **Lịch làm việc của tôi** trên web lấy `doctorId` từ `GET /api/v1/doctors/me` và tải lịch định kỳ cùng thời gian nghỉ của chính bác sĩ đó. Màn này bỏ danh sách đồng nghiệp và bộ chọn bác sĩ. Luồng đặt khám tiếp tục dùng `available-slots` để chọn khung giờ.
 
 `weekday`: Chủ Nhật `0`, Thứ Hai `1`, ..., Thứ Bảy `6`. `startTime`/`endTime` là giờ địa phương của phòng khám theo `Asia/Ho_Chi_Minh` (UTC+7); response slot luôn là UTC. `date` trong truy vấn slot là ngày ở Việt Nam. Khoảng thời gian dùng quy ước `[startAt, endAt)`. Doctor phải tồn tại và `isActive=true`; slot phải nằm trọn trong schedule và ngoài time-off. Schedule không qua nửa đêm và các schedule đang hoạt động của cùng bác sĩ không chồng nhau.
 

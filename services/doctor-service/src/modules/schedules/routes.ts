@@ -2,7 +2,6 @@ import { Router } from "express";
 import { ok, wrap } from "../../http.js";
 import { ApiError } from "../../middleware/errors.js";
 import type { DoctorGuards } from "../../middleware/guards.js";
-import { actor } from "../../middleware/guards.js";
 import type { DoctorTimeOff, Slot } from "../../models.js";
 import type { DoctorRepository } from "../../repository.js";
 import { overlaps } from "../../slots.js";
@@ -17,8 +16,8 @@ export function createScheduleRouter(repository: RouteRepository, canManage: Doc
   const router = Router();
   const { occupied, protectExistingAppointments } = policy;
   router.get("/api/v1/doctors/:id/schedules", wrap(async (req, res) => {
-    const user = actor(req);
     const id = parse(uuid, req.params.id), query = parse(pagination, req.query);
+    const user = await canManage(req, id);
     const doctor = await repository.findDoctor(id);
     if (!doctor || (!doctor.isActive && user.role !== "ADMIN")) throw new ApiError(404, "DOCTOR_NOT_FOUND", "Doctor not found");
     ok(res, await repository.listSchedules(id, query));
