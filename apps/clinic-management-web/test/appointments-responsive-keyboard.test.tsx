@@ -261,7 +261,7 @@ describe("Agent C · Responsive & Keyboard cho Appointments (Branch 3)", () => {
 
       const logoutBtn = host.querySelector('button[aria-label="Đăng xuất"]');
       expect(logoutBtn).toBeTruthy();
-      expect(logoutBtn?.textContent?.trim()).toBe("Thoát");
+      expect(logoutBtn?.textContent?.trim()).toBe("Đăng xuất");
 
       // Mobile menu toggle is present for small viewports
       const mobileToggle = host.querySelector('button[aria-label="Mở menu điều hướng"]');

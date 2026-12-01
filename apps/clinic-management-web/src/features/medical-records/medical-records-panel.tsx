@@ -1,6 +1,17 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Calendar,
+  CheckCircle2,
+  ClipboardList,
+  Clock,
+  FileText,
+  RefreshCw,
+  ShieldCheck,
+  Stethoscope,
+  UserCheck,
+} from "lucide-react";
 import { EmptyState, ErrorState, PermissionDeniedState } from "../../components/states";
 import { Alert, Badge, Button, ConfirmModal, Input, Modal, Skeleton } from "../../components/ui";
 import { Pagination } from "../../components/pagination";
@@ -11,6 +22,7 @@ import type { Session } from "../../lib/session/session";
 import { formatVietnamDateTime } from "../../lib/formatting/date-time";
 import { AppointmentSelector, type AppointmentOption } from "./appointment-selector";
 import { PrescriptionForm, type PrescriptionItem, type PrescriptionItemErrors } from "./prescription-form";
+import { maskInsuranceNumber } from "../users/patient-lookup-drawer";
 import styles from "./medical-records-panel.module.css";
 
 export interface MedicalRecordItem {
@@ -80,8 +92,8 @@ function formFrom(record: MedicalRecordItem): RecordForm {
   };
 }
 
-function patientName(patientId: string, name?: string): string {
-  return name?.trim() || `Bệnh nhân #${patientId.replace(/-/g, "").slice(-4)}`;
+function patientName(_patientId: string, name?: string | null): string {
+  return name?.trim() || "Bệnh nhân ca khám";
 }
 
 function apiError(caught: unknown, message: string): ApiClientError {
@@ -155,7 +167,7 @@ function MedicalRecordsPanelWorkspace({ session }: { session: Session }) {
     setFetchError(null);
     try {
       const result = await client.get<Page<AppointmentOption>>("/api/v1/appointments", {
-        query: { status: "CHECKED_IN", page, limit: pageSize },
+        query: { status: "CHECKED_IN", page, limit: pageSize, include: "names" },
       });
       const items = result.data.items || [];
       setAppointments((previous) => page === 1 ? items : [...previous, ...items.filter((item) => !previous.some((a) => a.id === item.id))]);
@@ -498,8 +510,8 @@ function MedicalRecordsPanelWorkspace({ session }: { session: Session }) {
       setForm(formFrom({ ...saved, id: saved.id }));
       setDirty(false);
       setSuccessMessage(saved.status === "FINAL"
-        ? `Hồ sơ khám bệnh đã được chốt (FINAL) và chuyển sang chỉ đọc. ${saved.appointmentCompletion === "COMPLETED" ? "Lịch hẹn đã hoàn thành (COMPLETED)." : saved.appointmentCompletion === "PENDING" ? "Đang đồng bộ trạng thái lịch hẹn." : "Trạng thái hoàn thành lịch hẹn chưa được xác nhận."}`
-        : "Đã lưu nháp hồ sơ khám bệnh thành công. Bạn có thể tiếp tục chỉnh sửa.");
+        ? `Hồ sơ khám bệnh đã được hoàn tất và chuyển sang chế độ chỉ đọc. ${saved.appointmentCompletion === "COMPLETED" ? "Ca khám đã hoàn thành." : saved.appointmentCompletion === "PENDING" ? "Đang đồng bộ trạng thái lịch hẹn." : "Trạng thái hoàn thành lịch hẹn chưa được xác nhận."}`
+        : "Đã lưu tạm hồ sơ khám bệnh thành công. Bạn có thể tiếp tục chỉnh sửa.");
       void loadRecords();
     } catch (caught) {
       setServerError(apiError(caught, "Không thể lưu hồ sơ khám bệnh. Dữ liệu đã nhập được giữ nguyên, vui lòng thử lại."));
@@ -530,46 +542,118 @@ function MedicalRecordsPanelWorkspace({ session }: { session: Session }) {
   const displayedAppointments = selectedAppointment && !appointments.some((a) => a.id === selectedAppointment.id)
     ? [selectedAppointment, ...appointments] : appointments;
   const selectedPatientId = record?.patientId || selectedAppointment?.patientId;
+  const knownPatientNames = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const appt of displayedAppointments) {
+      const resolved = appt.patientName?.trim() || appt.patientSummary?.fullName?.trim();
+      if (resolved) map[appt.patientId] = resolved;
+    }
+    if (selectedPatientId && patientProfile?.fullName?.trim()) {
+      map[selectedPatientId] = patientProfile.fullName.trim();
+    }
+    return map;
+  }, [displayedAppointments, selectedPatientId, patientProfile?.fullName]);
+
+  const checkedInCount = useMemo(
+    () => displayedAppointments.filter((a) => a.status === "CHECKED_IN").length,
+    [displayedAppointments]
+  );
 
   return (
     <section className="page-stack">
-      <PageHeader pathname="/medical-records" />
+      <PageHeader pathname="/medical-records" role={session.identity?.role} />
       <div className={styles.workspace}>
         <aside className={styles.index} aria-label="Chọn ca và hồ sơ">
           <section className={styles.panel} aria-labelledby="picker-heading">
             <div className={styles.panelHeader}>
-              <div><h2 id="picker-heading" className={styles.panelTitle}>Chọn ca khám</h2><p className={styles.panelSubtitle}>Ca đã tiếp nhận được phân công cho bạn</p></div>
+              <div className={styles.panelTitleGroup}>
+                <span className={styles.panelIconBox} aria-hidden="true">
+                  <UserCheck size={17} />
+                </span>
+                <div>
+                  <h2 id="picker-heading" className={styles.panelTitle}>Chọn ca khám</h2>
+                  <p className={styles.panelSubtitle}>Ca đã tiếp nhận được phân công cho bạn</p>
+                </div>
+              </div>
+              <span className={styles.countPill}>{checkedInCount} ca chờ</span>
             </div>
             {sessionLoading || (loading && !appointments.length) ? (
               <div className={styles.fieldGroup} aria-busy="true" aria-label="Đang tải ca khám"><span className={styles.fieldLabel}>Lịch hẹn đã tiếp nhận</span><Skeleton height={44} width="100%" /></div>
             ) : (
-              <AppointmentSelector appointments={displayedAppointments} selectedAppointmentId={selectedAppointmentId} disabled={submitting || loading} patientNames={patientProfile?.fullName && selectedPatientId ? { [selectedPatientId]: patientProfile.fullName } : {}} onSelect={(appointmentId) => changeSelection({ appointmentId })} />
+              <AppointmentSelector appointments={displayedAppointments} selectedAppointmentId={selectedAppointmentId} disabled={submitting || loading} patientNames={knownPatientNames} onSelect={(appointmentId) => changeSelection({ appointmentId })} />
             )}
             {fetchError && <ErrorState message={fetchError.message} requestId={fetchError.requestId} onRetry={() => void loadAppointments(hasMoreAppointments ? appointmentPage + 1 : 1)} />}
-            {hasMoreAppointments && <Button variant="secondary" loading={loading} disabled={submitting} onClick={() => void loadAppointments(appointmentPage + 1)}>Tải thêm ca đã tiếp nhận</Button>}
+            {hasMoreAppointments && <Button variant="secondary" size="sm" loading={loading} disabled={submitting} onClick={() => void loadAppointments(appointmentPage + 1)}>Tải thêm ca đã tiếp nhận</Button>}
           </section>
 
           <section className={styles.panel} aria-labelledby="history-heading">
             <div className={styles.panelHeader}>
-              <div><h2 id="history-heading" className={styles.panelTitle}>Hồ sơ bệnh án gần đây</h2><p className={styles.panelSubtitle}>Hồ sơ trong phạm vi được phép xem</p></div>
-              <Button variant="ghost" size="sm" disabled={sessionLoading} loading={recordsLoading && !sessionLoading} onClick={() => void loadRecords()}>Làm mới</Button>
+              <div className={styles.panelTitleGroup}>
+                <span className={styles.panelIconBox} aria-hidden="true">
+                  <ClipboardList size={17} />
+                </span>
+                <div>
+                  <h2 id="history-heading" className={styles.panelTitle}>Hồ sơ bệnh án gần đây</h2>
+                  <p className={styles.panelSubtitle}>Hồ sơ trong phạm vi được phép xem</p>
+                </div>
+              </div>
+              <Button variant="secondary" size="sm" disabled={sessionLoading} loading={recordsLoading && !sessionLoading} onClick={() => void loadRecords()}>
+                <RefreshCw size={13} aria-hidden="true" />
+                <span>Làm mới</span>
+              </Button>
             </div>
             {recordsLoading && records.length > 0 && <p className={styles.fieldHelp} role="status">Đang làm mới… Đang tải dữ liệu hồ sơ mới nhất. Đang hiển thị kết quả từ lần tải trước.</p>}
             {recordsError && <ErrorState message={recordsError.message} requestId={recordsError.requestId} onRetry={() => void loadRecords()} />}
             <div className={styles.historyList} aria-busy={sessionLoading || recordsLoading}>
               {(sessionLoading || recordsLoading) && !records.length ? <><Skeleton height={100} width="100%" /><Skeleton height={100} width="100%" /></> : !records.length && !recordsError ? (
                 <EmptyState title="Chưa có hồ sơ khám bệnh nào" message="Các kết quả khám sau khi bác sĩ lập sẽ xuất hiện tại đây." action={{ label: "Tải lại danh sách", onClick: () => void loadRecords() }} />
-              ) : records.map((item) => (
-                <article key={item.id} className={styles.recordCard} aria-current={record?.id === item.id ? "true" : undefined}>
-                  <div className={styles.recordHeader}>
-                    <h3 className={styles.recordDiagnosis}>{patientName(item.patientId, item.patientId === selectedPatientId ? patientProfile?.fullName : undefined)}</h3>
-                    <Badge variant={item.status === "FINAL" ? "success" : "warning"}>{item.status === "FINAL" ? "Đã chốt (FINAL)" : "Bản nháp (DRAFT)"}</Badge>
-                  </div>
-                  <p className={styles.recordMeta}>{formatVietnamDateTime(item.createdAt)}</p>
-                  <p className={styles.historyDiagnosis}>{item.diagnosis || "Chưa ghi nhận chẩn đoán"}</p>
-                  <Button variant="ghost" size="sm" disabled={submitting} onClick={() => changeSelection({ appointmentId: item.appointmentId, record: item })}>{item.status === "FINAL" ? "Xem hồ sơ (Chỉ đọc)" : "Tiếp tục chỉnh sửa"}</Button>
-                </article>
-              ))}
+              ) : records.map((item) => {
+                const resolvedName = patientName(item.patientId, knownPatientNames[item.patientId]);
+                const initials = resolvedName
+                  .split(/\s+/)
+                  .filter(Boolean)
+                  .slice(-2)
+                  .map((w) => w[0]?.toUpperCase() ?? "")
+                  .join("") || "BN";
+                const isSelected = record?.id === item.id;
+                return (
+                  <article
+                    key={item.id}
+                    className={`${styles.recordCard} ${
+                      item.status === "FINAL" ? styles.recordCardFinal : styles.recordCardPending
+                    } ${isSelected ? styles.recordCardActive : ""}`}
+                    aria-current={isSelected ? "true" : undefined}
+                  >
+                    <div className={styles.recordHeader}>
+                      <div className={styles.recordPatientRow}>
+                        <span className={styles.recordAvatar} aria-hidden="true">{initials}</span>
+                        <div>
+                          <h3 className={styles.recordDiagnosis}>{resolvedName}</h3>
+                          <p className={styles.recordMeta}>
+                            <Clock size={12} aria-hidden="true" />
+                            <span>{formatVietnamDateTime(item.createdAt)}</span>
+                          </p>
+                        </div>
+                      </div>
+                      <Badge variant={item.status === "FINAL" ? "success" : "warning"}>
+                        {item.status === "FINAL" ? "Đã hoàn tất" : "Đang cập nhật"}
+                      </Badge>
+                    </div>
+                    <p className={styles.historyDiagnosis}>
+                      {item.diagnosis || "Chưa ghi nhận chẩn đoán"}
+                    </p>
+                    <Button
+                      variant={isSelected ? "primary" : "secondary"}
+                      size="sm"
+                      disabled={submitting}
+                      className={styles.recordActionBtn}
+                      onClick={() => changeSelection({ appointmentId: item.appointmentId, record: item })}
+                    >
+                      {item.status === "FINAL" ? "Xem chi tiết hồ sơ" : "Tiếp tục chỉnh sửa"}
+                    </Button>
+                  </article>
+                );
+              })}
             </div>
             {recordTotal > pageSize && <Pagination page={recordPage} limit={pageSize} total={recordTotal} disabled={recordsLoading || submitting} onPageChange={(page) => { setRecords([]); setRecordsLoading(true); setRecordPage(page); }} />}
           </section>
@@ -577,23 +661,90 @@ function MedicalRecordsPanelWorkspace({ session }: { session: Session }) {
 
         <section className={styles.panel} aria-labelledby="form-heading">
           <div className={styles.panelHeader}>
-            <div><h2 id="form-heading" className={styles.panelTitle}>Ca đang khám</h2><p className={styles.panelSubtitle}>Ghi nhận kết quả khám và đơn thuốc của ca đã chọn</p></div>
-            {hasSelection && <Button variant="ghost" size="sm" disabled={submitting} onClick={() => changeSelection({ appointmentId: "" })}>Lập hồ sơ ca khám mới</Button>}
+            <div className={styles.panelTitleGroup}>
+              <span className={styles.panelIconBox} aria-hidden="true">
+                <Stethoscope size={18} />
+              </span>
+              <div>
+                <h2 id="form-heading" className={styles.panelTitle}>Ca đang khám</h2>
+                <p className={styles.panelSubtitle}>Ghi nhận kết quả khám và đơn thuốc của ca đã chọn</p>
+              </div>
+            </div>
+            {hasSelection && <Button variant="secondary" size="sm" disabled={submitting} onClick={() => changeSelection({ appointmentId: "" })}>Lập hồ sơ ca khám mới</Button>}
           </div>
-          {!hasSelection ? <div className={styles.selectionPrompt}><h3 className={styles.prescriptionTitle}>Chọn ca để bắt đầu</h3><p className={styles.fieldHelp}>Chọn lịch hẹn đã tiếp nhận hoặc mở một hồ sơ trong danh sách để tiếp tục làm việc.</p></div> : selectionLoading ? (
+          {!hasSelection ? (
+            <div className={styles.selectionPrompt}>
+              <div className={styles.emptyEncounterHero}>
+                <span className={styles.emptyEncounterIcon} aria-hidden="true">
+                  <FileText size={24} />
+                </span>
+                <h3 className={styles.prescriptionTitle}>Chọn ca để bắt đầu</h3>
+                <p className={styles.fieldHelp}>
+                  Chọn lịch hẹn đã tiếp nhận ở cột bên trái hoặc mở một hồ sơ bệnh án gần đây để bắt đầu ghi nhận kết quả lâm sàng.
+                </p>
+              </div>
+
+              <div className={styles.workflowGuideGrid} aria-label="Quy trình lập hồ sơ bệnh án">
+                <div className={styles.workflowStepCard}>
+                  <span className={styles.workflowStepNum}>Bước 01</span>
+                  <strong>Chọn bệnh nhân tiếp nhận</strong>
+                  <p>Chọn ca khám đã làm thủ tục tại quầy hoặc chọn hồ sơ cần cập nhật.</p>
+                </div>
+                <div className={styles.workflowStepCard}>
+                  <span className={styles.workflowStepNum}>Bước 02</span>
+                  <strong>Khám lâm sàng &amp; Kê đơn</strong>
+                  <p>Ghi nhận triệu chứng, chẩn đoán, phác đồ điều trị và danh mục thuốc.</p>
+                </div>
+                <div className={styles.workflowStepCard}>
+                  <span className={styles.workflowStepNum}>Bước 03</span>
+                  <strong>Xác thực TOTP &amp; Hoàn tất</strong>
+                  <p>Lưu tạm trong quá trình khám hoặc xác thực TOTP 6 số để khóa hồ sơ.</p>
+                </div>
+              </div>
+            </div>
+          ) : selectionLoading ? (
             <div className={styles.formGrid} aria-busy="true" aria-label="Đang tải hồ sơ ca đã chọn"><Skeleton height={80} width="100%" /><Skeleton height={120} width="100%" /></div>
-          ) : selectionError ? <ErrorState message={selectionError.message} requestId={selectionError.requestId} onRetry={() => setSelectionRetry((value) => value + 1)} /> : record && !recordVerified ? <div className={styles.selectionPrompt}>
-            <h3 className={styles.prescriptionTitle}>Xác minh để mở hồ sơ</h3>
-            <p className={styles.fieldHelp}>Thông tin lâm sàng chỉ hiển thị sau khi bác sĩ nhập mã TOTP. Quyền mở hồ sơ gắn với phiên đăng nhập và hồ sơ đã chọn.</p>
-            {clinicalError && <Alert variant="danger" title="Không thể mở hồ sơ">{clinicalError}</Alert>}
-            <Button disabled={clinicalBusy} loading={clinicalBusy} onClick={() => void startClinicalOperation("OPEN_CLINICAL_RECORDS", "record")}>Xác minh TOTP để mở hồ sơ</Button>
-          </div> : (
+          ) : selectionError ? <ErrorState message={selectionError.message} requestId={selectionError.requestId} onRetry={() => setSelectionRetry((value) => value + 1)} /> : record && !recordVerified ? (
+            <div className={styles.totpGateCard}>
+              <span className={styles.totpGateIcon} aria-hidden="true">
+                <ShieldCheck size={24} />
+              </span>
+              <h3 className={styles.prescriptionTitle}>Xác minh để mở hồ sơ</h3>
+              <p className={styles.fieldHelp}>
+                Thông tin lâm sàng được bảo vệ theo tiêu chuẩn bảo mật y tế và chỉ hiển thị sau khi bác sĩ xác thực mã TOTP 6 số.
+              </p>
+              {clinicalError && <Alert variant="danger" title="Không thể mở hồ sơ">{clinicalError}</Alert>}
+              <Button variant="primary" disabled={clinicalBusy} loading={clinicalBusy} onClick={() => void startClinicalOperation("OPEN_CLINICAL_RECORDS", "record")}>
+                <ShieldCheck size={16} aria-hidden="true" />
+                <span>Xác minh TOTP để mở hồ sơ</span>
+              </Button>
+            </div>
+          ) : (
             <div className={styles.formGrid}>
-              <div className={styles.recordHeader}><h3 className={styles.prescriptionTitle}>{finalized ? "Bệnh án đã chốt (FINAL) · Chỉ đọc" : record ? "Cập nhật kết quả khám (DRAFT)" : "Lập hồ sơ khám bệnh mới"}</h3><Badge variant={finalized ? "success" : "warning"}>{finalized ? "Đã chốt (FINAL)" : record ? "Bản nháp (DRAFT)" : "Chưa lưu hồ sơ"}</Badge></div>
+              <div className={styles.recordHeader}>
+                <h3 className={styles.prescriptionTitle}>
+                  {finalized ? "Bệnh án đã hoàn tất · Chỉ đọc" : record ? "Cập nhật kết quả khám bệnh" : "Lập hồ sơ khám bệnh mới"}
+                </h3>
+                <Badge variant={finalized ? "success" : "warning"}>
+                  {finalized ? "Đã hoàn tất" : record ? "Đang cập nhật" : "Hồ sơ mới"}
+                </Badge>
+              </div>
               {selectedPatientId && <div className={styles.patientCard} aria-label="Thông tin bệnh nhân ca khám">
-                <div className={styles.patientCardHeader}><h3 className={styles.patientName}>{patientName(selectedPatientId, patientProfile?.fullName)}</h3>{selectedAppointment && <Badge variant={selectedAppointment.status === "CHECKED_IN" ? "info" : "neutral"}>{selectedAppointment.status === "CHECKED_IN" ? "Đã tiếp nhận (CHECKED_IN)" : selectedAppointment.status}</Badge>}</div>
-                {selectedAppointment && <p className={styles.fieldHelp}>Giờ hẹn khám: {formatVietnamDateTime(selectedAppointment.scheduledStartAt)}</p>}
-                {patientLoading && !patientProfile ? <div aria-busy="true" aria-label="Đang tải thông tin bệnh nhân"><Skeleton height={20} width="60%" /></div> : <div className={styles.patientGrid}>{patientProfile?.gender && <div className={styles.patientItem}><span className={styles.patientItemLabel}>Giới tính</span><span className={styles.patientItemValue}>{patientProfile.gender}</span></div>}{patientProfile?.phone && <div className={styles.patientItem}><span className={styles.patientItemLabel}>Số điện thoại</span><span className={styles.patientItemValue}>{patientProfile.phone}</span></div>}{patientProfile?.insuranceNumber && <div className={styles.patientItem}><span className={styles.patientItemLabel}>Số BHYT</span><span className={styles.patientItemValue}>{patientProfile.insuranceNumber}</span></div>}</div>}
+                <div className={styles.patientCardHeader}>
+                  <h3 className={styles.patientName}>{patientName(selectedPatientId, knownPatientNames[selectedPatientId])}</h3>
+                  {selectedAppointment && (
+                    <Badge variant={selectedAppointment.status === "CHECKED_IN" ? "info" : "neutral"}>
+                      {selectedAppointment.status === "CHECKED_IN" ? "Đã tiếp nhận" : selectedAppointment.status}
+                    </Badge>
+                  )}
+                </div>
+                {selectedAppointment && (
+                  <p className={styles.fieldHelp}>
+                    <Calendar size={13} aria-hidden="true" style={{ verticalAlign: "text-bottom", marginRight: 5 }} />
+                    Giờ hẹn khám: {formatVietnamDateTime(selectedAppointment.scheduledStartAt)}
+                  </p>
+                )}
+                {patientLoading && !patientProfile ? <div aria-busy="true" aria-label="Đang tải thông tin bệnh nhân"><Skeleton height={20} width="60%" /></div> : <div className={styles.patientGrid}>{patientProfile?.gender && <div className={styles.patientItem}><span className={styles.patientItemLabel}>Giới tính</span><span className={styles.patientItemValue}>{patientProfile.gender}</span></div>}{patientProfile?.phone && <div className={styles.patientItem}><span className={styles.patientItemLabel}>Số điện thoại</span><span className={styles.patientItemValue}>{patientProfile.phone}</span></div>}{patientProfile?.insuranceNumber && <div className={styles.patientItem}><span className={styles.patientItemLabel}>Số BHYT</span><span className={styles.patientItemValue}>{maskInsuranceNumber(patientProfile.insuranceNumber)}</span></div>}</div>}
                 {patientError && <p className={styles.fieldHelp}>Chưa tải được thông tin bệnh nhân. Đang hiển thị mã rút gọn.</p>}
                 {selectedAppointment?.reason && <p className={styles.fieldHelp}>Lý do khám: {selectedAppointment.reason}</p>}
               </div>}
@@ -618,25 +769,77 @@ function MedicalRecordsPanelWorkspace({ session }: { session: Session }) {
                 <div className={styles.recordHeader}><h3 id="patient-history-heading" className={styles.prescriptionTitle}>Tiền sử bệnh án của bệnh nhân</h3><Button type="button" variant="secondary" size="sm" disabled={submitting || clinicalBusy} loading={historyLoading} onClick={() => void startClinicalOperation("OPEN_CLINICAL_RECORDS")}>Xác minh TOTP để xem</Button></div>
                 {historyError && <Alert variant="danger" title="Không thể tải tiền sử">{historyError} Xác minh lại để lấy quyền truy cập mới.</Alert>}
                 {historyLoading && <Skeleton height={80} width="100%" />}
-                {historyRecords && !historyLoading && (historyRecords.length ? <div className={styles.historyList}>{historyRecords.map((item) => <article className={styles.recordCard} key={item.id}><p className={styles.recordMeta}>{formatVietnamDateTime(item.createdAt)} · {item.status}</p><p className={styles.historyDiagnosis}>{item.diagnosis || "Chưa có chẩn đoán"}</p>{item.notes && <p className={styles.fieldHelp}>Ghi chú: {item.notes}</p>}{item.treatmentPlan && <p className={styles.fieldHelp}>Điều trị: {item.treatmentPlan}</p>}{item.prescription?.length > 0 && <ul>{item.prescription.map((medicine, index) => <li key={`${item.id}-${index}`}>{medicine.medicineName} · {medicine.dosage} · {medicine.frequency} · {medicine.duration}</li>)}</ul>}</article>)}</div> : <p className={styles.fieldHelp}>Chưa có bệnh án trước đó trong phạm vi được phép xem.</p>)}
+                {historyRecords && !historyLoading && (historyRecords.length ? <div className={styles.historyList}>{historyRecords.map((item) => <article className={styles.recordCard} key={item.id}><p className={styles.recordMeta}>{formatVietnamDateTime(item.createdAt)} · {item.status === "FINAL" ? "Đã hoàn tất" : "Đang cập nhật"}</p><p className={styles.historyDiagnosis}>{item.diagnosis || "Chưa có chẩn đoán"}</p>{item.notes && <p className={styles.fieldHelp}>Ghi chú: {item.notes}</p>}{item.treatmentPlan && <p className={styles.fieldHelp}>Điều trị: {item.treatmentPlan}</p>}{item.prescription?.length > 0 && <ul>{item.prescription.map((medicine, index) => <li key={`${item.id}-${index}`}>{medicine.medicineName} · {medicine.dosage} · {medicine.frequency} · {medicine.duration}</li>)}</ul>}</article>)}</div> : <p className={styles.fieldHelp}>Chưa có bệnh án trước đó trong phạm vi được phép xem.</p>)}
               </section>}
-              {finalized && <div className={styles.finalizedBanner}><p className={styles.finalizedTitle}>Hồ sơ đã được chốt hoàn tất (FINAL)</p><p className={styles.finalizedDesc}>Nội dung ở chế độ chỉ đọc. {record?.appointmentCompletion === "COMPLETED" || selectedAppointment?.status === "COMPLETED" ? "Lịch hẹn đã hoàn thành (COMPLETED)." : record?.appointmentCompletion === "PENDING" ? "Đang đồng bộ trạng thái lịch hẹn." : "Trạng thái hoàn thành lịch hẹn chưa được xác nhận."}</p></div>}
+              {finalized && (
+                <div className={styles.finalizedBanner}>
+                  <p className={styles.finalizedTitle}>
+                    <CheckCircle2 size={16} aria-hidden="true" style={{ verticalAlign: "text-bottom", marginRight: 6 }} />
+                    Hồ sơ bệnh án đã hoàn tất
+                  </p>
+                  <p className={styles.finalizedDesc}>
+                    Nội dung ở chế độ chỉ đọc. {record?.appointmentCompletion === "COMPLETED" || selectedAppointment?.status === "COMPLETED" ? "Ca khám đã hoàn thành." : record?.appointmentCompletion === "PENDING" ? "Đang đồng bộ trạng thái lịch hẹn." : "Trạng thái hoàn thành lịch hẹn chưa được xác nhận."}
+                  </p>
+                </div>
+              )}
               <form className={styles.formGrid} onSubmit={(event) => { event.preventDefault(); if (canSave && validate()) { setLastAttemptedStatus("FINAL"); setConfirmFinal(true); } }}>
-                {([
-                  ["symptoms", "symptoms-input", "Triệu chứng lâm sàng", "Mô tả triệu chứng bệnh nhân phản ánh"],
-                  ["diagnosis", "diagnosis-input", "Chẩn đoán sơ bộ / xác định", "Nhập chẩn đoán"],
-                  ["notes", "notes-input", "Ghi chú bác sĩ & Lời dặn", "Ghi chú và dặn dò tái khám"],
-                  ["treatmentPlan", "treatment-input", "Kế hoạch điều trị", "Nhập kế hoạch điều trị"],
-                ] as const).map(([field, id, label, placeholder]) => <div key={field} className={styles.fieldGroup}><label htmlFor={id} className={styles.fieldLabel}>{label}</label><textarea id={id} className={styles.textarea} rows={3} placeholder={placeholder} value={form[field]} disabled={submitting} readOnly={finalized} onChange={(event) => updateForm({ [field]: event.target.value })} /></div>)}
+                <div className={styles.clinicalFieldsGrid}>
+                  {([
+                    ["symptoms", "symptoms-input", "Triệu chứng lâm sàng", "Mô tả triệu chứng bệnh nhân phản ánh"],
+                    ["diagnosis", "diagnosis-input", "Chẩn đoán sơ bộ / xác định", "Nhập chẩn đoán lâm sàng"],
+                    ["treatmentPlan", "treatment-input", "Kế hoạch điều trị", "Nhập phác đồ và hướng điều trị"],
+                    ["notes", "notes-input", "Ghi chú bác sĩ & Lời dặn", "Ghi chú và dặn dò tái khám"],
+                  ] as const).map(([field, id, label, placeholder]) => (
+                    <div key={field} className={styles.fieldGroup}>
+                      <label htmlFor={id} className={styles.fieldLabel}>{label}</label>
+                      <textarea
+                        id={id}
+                        className={styles.textarea}
+                        rows={3}
+                        placeholder={placeholder}
+                        value={form[field]}
+                        disabled={submitting}
+                        readOnly={finalized}
+                        onChange={(event) => updateForm({ [field]: event.target.value })}
+                      />
+                    </div>
+                  ))}
+                </div>
                 <PrescriptionForm items={form.prescription} errors={prescriptionErrors} disabled={submitting} readOnly={finalized} onChange={(prescription) => updateForm({ prescription })} />
                 {Object.keys(prescriptionErrors).length > 0 && <Alert variant="warning" title="Dữ liệu chưa hoàn thiện">Điền đủ tên thuốc, liều lượng, tần suất và thời gian ở các hàng đã nhập.</Alert>}
-                <div className={styles.formActions}>{finalized ? <Badge variant="success">FINAL · ĐÃ CHỐT HOÀN TẤT</Badge> : <><span className={styles.fieldHelp}>{dirty ? "Có thay đổi chưa lưu" : record ? "Đã lưu bản nháp" : "Chưa lưu hồ sơ"}</span><Button type="button" variant="secondary" disabled={!canSave} loading={submitting && lastAttemptedStatus === "DRAFT"} onClick={() => { if (validate()) void executeSubmit("DRAFT"); }}>Lưu nháp (DRAFT)</Button><Button type="submit" disabled={!canSave} loading={submitting && lastAttemptedStatus === "FINAL"}>Chốt bệnh án (FINAL)</Button></>}</div>
+                <div className={styles.formActions}>
+                  {finalized ? (
+                    <Badge variant="success">HỒ SƠ ĐÃ HOÀN TẤT</Badge>
+                  ) : (
+                    <>
+                      <span className={styles.fieldHelp}>
+                        {dirty ? "Có thay đổi chưa lưu" : record ? "Đã lưu tạm hồ sơ" : "Chưa lưu hồ sơ"}
+                      </span>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        disabled={!canSave}
+                        loading={submitting && lastAttemptedStatus === "DRAFT"}
+                        onClick={() => { if (validate()) void executeSubmit("DRAFT"); }}
+                      >
+                        Lưu tạm hồ sơ
+                      </Button>
+                      <Button
+                        type="submit"
+                        disabled={!canSave}
+                        loading={submitting && lastAttemptedStatus === "FINAL"}
+                      >
+                        Hoàn tất bệnh án
+                      </Button>
+                    </>
+                  )}
+                </div>
               </form>
             </div>
           )}
         </section>
       </div>
-      <ConfirmModal isOpen={confirmFinal} onClose={() => setConfirmFinal(false)} onConfirm={() => void startClinicalOperation("FINALIZE_MEDICAL_RECORD")} title="Xác nhận chốt bệnh án (FINAL)" message="Sau khi chốt bệnh án ở trạng thái FINAL, nội dung và đơn thuốc sẽ chuyển sang chỉ đọc. Trạng thái hoàn thành lịch hẹn cần được hệ thống xác nhận riêng. Bạn có chắc chắn muốn chốt hồ sơ này?" confirmLabel="Xác nhận chốt bệnh án" cancelLabel="Quay lại kiểm tra" variant="primary" loading={clinicalBusy} />
+      <ConfirmModal isOpen={confirmFinal} onClose={() => setConfirmFinal(false)} onConfirm={() => void startClinicalOperation("FINALIZE_MEDICAL_RECORD")} title="Xác nhận hoàn tất bệnh án" message="Sau khi hoàn tất bệnh án, nội dung khám và đơn thuốc sẽ chuyển sang chế độ chỉ đọc. Trạng thái hoàn thành lịch hẹn cần được hệ thống xác nhận riêng. Bạn có chắc chắn muốn hoàn tất hồ sơ này?" confirmLabel="Xác nhận hoàn tất" cancelLabel="Quay lại kiểm tra" variant="primary" loading={clinicalBusy} />
       <Modal isOpen={clinicalChallenge !== null} onClose={() => { if (!clinicalBusy) { setClinicalChallenge(null); setClinicalCode(""); } }} title={clinicalChallenge?.purpose === "FINALIZE_MEDICAL_RECORD" ? "Xác minh TOTP để chốt bệnh án" : clinicalChallenge?.readTarget === "record" ? "Xác minh TOTP để mở hồ sơ" : "Xác minh TOTP để xem tiền sử"} footer={<><Button variant="secondary" disabled={clinicalBusy} onClick={() => setClinicalChallenge(null)}>Hủy</Button><Button disabled={clinicalBusy || !/^\d{6}$/.test(clinicalCode)} loading={clinicalBusy} onClick={() => void verifyClinicalCode()}>Xác minh</Button></>}>
         <p className={styles.fieldHelp}>Nhập mã 6 số hiện tại từ ứng dụng xác thực. Yêu cầu xác minh hết hạn sau 5 phút.</p>
         <Input label="Mã TOTP 6 số" type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" value={clinicalCode} onChange={(event) => setClinicalCode(event.target.value.replace(/\D/g, ""))} />

@@ -217,7 +217,7 @@ export function SchedulePanel({
       {/* Thời gian nghỉ phép */}
       {canManage && <section className={styles.card} aria-label="Thời gian nghỉ">
         <h2>Thời gian nghỉ</h2>
-        <p className={styles.muted}>Ngày giờ theo Việt Nam (UTC+7).</p>
+        <p className={styles.muted}>Danh sách thời gian tạm nghỉ của bác sĩ.</p>
         {timeOffError && (
           <p role="alert" className={styles.error}>
             {timeOffError}{" "}

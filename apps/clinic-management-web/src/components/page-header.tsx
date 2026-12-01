@@ -53,6 +53,7 @@ export function getPageHeaderConfig(pathname: string): PageHeaderConfig | undefi
 
 export interface PageHeaderProps extends Partial<PageHeaderConfig> {
   pathname?: string;
+  role?: "DOCTOR" | "STAFF" | "ADMIN" | "PATIENT";
   actions?: ReactNode;
   className?: string;
   children?: ReactNode;
@@ -60,6 +61,7 @@ export interface PageHeaderProps extends Partial<PageHeaderConfig> {
 
 export function PageHeader({
   pathname,
+  role,
   title: propTitle,
   subtitle: propSubtitle,
   actions,
@@ -67,8 +69,17 @@ export function PageHeader({
   children,
 }: PageHeaderProps) {
   const config = pathname ? getPageHeaderConfig(pathname) : undefined;
-  const title = propTitle ?? config?.title ?? "";
-  const subtitle = propSubtitle ?? config?.subtitle;
+  const isDoctorScheduleRoute =
+    role === "DOCTOR" && (pathname === "/doctors" || pathname?.startsWith("/doctors/"));
+  const title =
+    propTitle ??
+    (isDoctorScheduleRoute ? "Lịch làm việc" : config?.title) ??
+    "";
+  const subtitle =
+    propSubtitle ??
+    (isDoctorScheduleRoute
+      ? "Theo dõi và quản lý lịch làm việc định kỳ, thời gian nghỉ phép và khung giờ khám của bạn."
+      : config?.subtitle);
 
   return (
     <header className={`page-heading ${styles.header} ${className || ""}`.trim()}>

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Calendar, Clock, Stethoscope, Users } from "lucide-react";
 import { ErrorState, Skeleton, SkeletonPage } from "../../components/states";
 import { Button, ConfirmModal } from "../../components/ui";
 import { createBrowserApiClient } from "../../lib/api/client";
@@ -114,9 +115,15 @@ export function DoctorPanel() {
 
   const role = session.identity?.role;
   const admin = role === "ADMIN";
+  const isDoctorRole = role === "DOCTOR";
+  const ownDoctor = useMemo(
+    () => (isDoctorRole ? doctors.items.find((item) => item.userId === session.identity?.id) ?? null : null),
+    [doctors.items, isDoctorRole, session.identity?.id]
+  );
+  const isViewingOwnDoctor = Boolean(isDoctorRole && selected && selected.userId === session.identity?.id);
   const canManage =
     !!selected &&
-    (admin || role === "STAFF" || (role === "DOCTOR" && selected.userId === session.identity?.id));
+    (admin || role === "STAFF" || (isDoctorRole && selected.userId === session.identity?.id));
 
   useEffect(() => {
     if (session.status !== "authenticated") return;
@@ -290,25 +297,50 @@ export function DoctorPanel() {
   }
 
   const tabs = [
-    { id: "schedule", label: "Lịch làm việc" },
-    { id: "doctors", label: "Danh sách bác sĩ" },
-    { id: "specialties", label: "Chuyên khoa" },
+    { id: "schedule", label: "Lịch làm việc", icon: <Calendar size={15} aria-hidden="true" /> },
+    { id: "doctors", label: "Danh sách bác sĩ", icon: <Users size={15} aria-hidden="true" /> },
+    { id: "specialties", label: "Chuyên khoa", icon: <Stethoscope size={15} aria-hidden="true" /> },
   ] as const;
-  const navigation = <div className={styles.tabs} role="tablist" aria-label="Bác sĩ và lịch làm việc">
-    {tabs.map((item, index) => <button key={item.id} id={`doctor-tab-${item.id}`} type="button" role="tab"
-      aria-selected={tab === item.id} aria-controls="doctor-panel-content" tabIndex={tab === item.id ? 0 : -1}
-      onClick={() => setTab(item.id)} onKeyDown={(event) => {
-        const next = event.key === "ArrowRight" ? (index + 1) % tabs.length : event.key === "ArrowLeft" ? (index + tabs.length - 1) % tabs.length : event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : -1;
-        if (next < 0) return;
-        event.preventDefault(); setTab(tabs[next].id);
-        document.getElementById(`doctor-tab-${tabs[next].id}`)?.focus();
-      }}>{item.label}</button>)}
-  </div>;
+  const navigation = isDoctorRole ? null : (
+    <div className={styles.tabs} role="tablist" aria-label="Bác sĩ và lịch làm việc">
+      {tabs.map((item, index) => (
+        <button
+          key={item.id}
+          id={`doctor-tab-${item.id}`}
+          type="button"
+          role="tab"
+          aria-selected={tab === item.id}
+          aria-controls="doctor-panel-content"
+          tabIndex={tab === item.id ? 0 : -1}
+          onClick={() => setTab(item.id)}
+          onKeyDown={(event) => {
+            const next =
+              event.key === "ArrowRight"
+                ? (index + 1) % tabs.length
+                : event.key === "ArrowLeft"
+                ? (index + tabs.length - 1) % tabs.length
+                : event.key === "Home"
+                ? 0
+                : event.key === "End"
+                ? tabs.length - 1
+                : -1;
+            if (next < 0) return;
+            event.preventDefault();
+            setTab(tabs[next].id);
+            document.getElementById(`doctor-tab-${tabs[next].id}`)?.focus();
+          }}
+        >
+          {item.icon}
+          <span>{item.label}</span>
+        </button>
+      ))}
+    </div>
+  );
 
   if (session.status === "loading") {
     return (
       <div className={`page-stack ${styles.stack}`}>
-        <PageHeader pathname="/doctors" />
+        <PageHeader pathname="/doctors" role={role} />
         {navigation}
         <SkeletonPage title={false} tableRows={5} tableCols={4} />
       </div>
@@ -323,9 +355,11 @@ export function DoctorPanel() {
     );
   }
 
+  const activeTab = isDoctorRole ? "schedule" : tab;
+
   return (
     <div className={`page-stack ${styles.stack}`}>
-      <PageHeader pathname="/doctors" />
+      <PageHeader pathname="/doctors" role={role} />
       {navigation}
 
       {error && (
@@ -349,29 +383,64 @@ export function DoctorPanel() {
         </div>
       )}
 
-      <div id="doctor-panel-content" role="tabpanel" aria-labelledby={`doctor-tab-${tab}`} className={styles.tabContent}>
-      {tab === "schedule" && <section className={styles.card} aria-label="Chọn bác sĩ xem lịch">
-        <h2>Bác sĩ đang xem</h2>
-        <div className={styles.row}>
-          <label>Bác sĩ
-            <select value={selectedId ?? ""} disabled={busy || loading} onChange={(event) => {
-              const item = doctors.items.find((doctor) => doctor.id === event.target.value);
-              if (item) selectDoctor(item);
-            }}>
-              <option value="">Chọn bác sĩ để xem lịch</option>
-              {selected && !doctors.items.some((item) => item.id === selected.id) && <option value={selected.id}>{selected.displayName}</option>}
-              {doctors.items.map((item) => <option key={item.id} value={item.id}>{item.displayName}{!item.isActive ? " (ngừng hoạt động)" : ""}</option>)}
-            </select>
-          </label>
-          <Button type="button" variant="secondary" onClick={() => setTab("doctors")}>Chọn từ danh sách bác sĩ</Button>
-        </div>
-        {loading && <div role="status" aria-label="Đang tải bác sĩ" aria-busy="true"><Skeleton height={24} width="60%" /></div>}
-        {doctorError && <div role="alert" className={styles.error}><span>{doctorError}</span><Button type="button" variant="secondary" onClick={() => setRevision((value) => value + 1)}>Thử lại danh sách bác sĩ</Button></div>}
-        {!selectedId && <p className={styles.muted}>{role === "DOCTOR" ? "Chưa xác định hồ sơ bác sĩ của bạn. Chọn đúng hồ sơ trong danh sách để xem lịch; chỉ hồ sơ của bạn có quyền chỉnh sửa." : "Chọn bác sĩ để xem lịch làm việc, thời gian nghỉ và khung giờ khả dụng."}</p>}
-      </section>}
+      <div
+        id="doctor-panel-content"
+        role={isDoctorRole ? "region" : "tabpanel"}
+        aria-labelledby={isDoctorRole ? undefined : `doctor-tab-${activeTab}`}
+        aria-label={isDoctorRole ? "Lịch làm việc cá nhân của bác sĩ" : undefined}
+        className={styles.tabContent}
+      >
+      {isDoctorRole ? (
+        <>
+          {loading && !selectedId && (
+            <section className={styles.card} role="status" aria-label="Đang tải lịch làm việc" aria-busy="true">
+              <Skeleton height={28} width="45%" />
+              <Skeleton height={18} width="70%" />
+              <Skeleton height={64} width="100%" />
+            </section>
+          )}
+          {doctorError && !selectedId && (
+            <div role="alert" className={styles.error}>
+              <span>{doctorError}</span>
+              <Button type="button" variant="secondary" onClick={() => setRevision((value) => value + 1)}>
+                Thử lại
+              </Button>
+            </div>
+          )}
+          {!loading && !doctorError && !selectedId && (
+            <section className={styles.card} aria-label="Trạng thái hồ sơ bác sĩ">
+              <p className={styles.muted}>
+                Chưa tìm thấy hồ sơ lịch làm việc gắn với tài khoản bác sĩ của bạn. Vui lòng liên hệ Quản trị viên để kích hoạt hồ sơ.
+              </p>
+            </section>
+          )}
+        </>
+      ) : (
+        activeTab === "schedule" && (
+          <section className={styles.card} aria-label="Chọn bác sĩ xem lịch">
+            <h2>Bác sĩ đang xem</h2>
+            <div className={styles.row}>
+              <label>Bác sĩ
+                <select value={selectedId ?? ""} disabled={busy || loading} onChange={(event) => {
+                  const item = doctors.items.find((doctor) => doctor.id === event.target.value);
+                  if (item) selectDoctor(item);
+                }}>
+                  <option value="">Chọn bác sĩ để xem lịch</option>
+                  {selected && !doctors.items.some((item) => item.id === selected.id) && <option value={selected.id}>{selected.displayName}</option>}
+                  {doctors.items.map((item) => <option key={item.id} value={item.id}>{item.displayName}{!item.isActive ? " (ngừng hoạt động)" : ""}</option>)}
+                </select>
+              </label>
+              <Button type="button" variant="secondary" onClick={() => setTab("doctors")}>Chọn từ danh sách bác sĩ</Button>
+            </div>
+            {loading && <div role="status" aria-label="Đang tải bác sĩ" aria-busy="true"><Skeleton height={24} width="60%" /></div>}
+            {doctorError && <div role="alert" className={styles.error}><span>{doctorError}</span><Button type="button" variant="secondary" onClick={() => setRevision((value) => value + 1)}>Thử lại danh sách bác sĩ</Button></div>}
+            {!selectedId && <p className={styles.muted}>Chọn bác sĩ để xem lịch làm việc, thời gian nghỉ và khung giờ khả dụng.</p>}
+          </section>
+        )
+      )}
 
-      {/* Danh sách & Tìm kiếm bác sĩ */}
-      {tab === "doctors" && <>
+      {/* Danh sách & Tìm kiếm bác sĩ (STAFF & ADMIN) */}
+      {!isDoctorRole && activeTab === "doctors" && <>
       <DoctorList
         doctors={doctors}
         specialties={specialties}
@@ -395,9 +464,45 @@ export function DoctorPanel() {
       </>}
 
       {/* Chi tiết bác sĩ và khung giờ khả dụng */}
-      {tab === "schedule" && selectedId && (
+      {activeTab === "schedule" && selectedId && (
         <section className={styles.card} aria-label="Chi tiết bác sĩ">
-          <h2>{selected?.displayName ?? "Chi tiết bác sĩ"}</h2>
+          <div className={styles.doctorDetailHeader}>
+            <div className={styles.doctorDetailIdentity}>
+              <div className={styles.doctorDetailAvatar} aria-hidden="true">
+                {(selected?.displayName ?? "BS")
+                  .replace(/^BS\.?\s*/i, "")
+                  .trim()
+                  .split(/\s+/)
+                  .slice(-2)
+                  .map((w) => w[0]?.toUpperCase() ?? "")
+                  .join("") || "BS"}
+              </div>
+              <div className={styles.doctorDetailTitleGroup}>
+                <div className={styles.doctorDetailNameRow}>
+                  <h2>{selected?.displayName ?? "Chi tiết bác sĩ"}</h2>
+                  {isViewingOwnDoctor && (
+                    <span className={styles.personalDoctorTag}>Hồ sơ &amp; Lịch trực của bạn</span>
+                  )}
+                  {selected && (
+                    <span className={selected.isActive ? styles.statusActivePill : styles.statusInactivePill}>
+                      {selected.isActive && <span className={styles.statusDotGreen} aria-hidden="true" />}
+                      {selected.isActive ? "Đang hoạt động" : "Ngừng hoạt động"}
+                    </span>
+                  )}
+                </div>
+                {selected && (
+                  <p className={styles.specialtyPill}>
+                    <Stethoscope size={13} aria-hidden="true" />
+                    <span>
+                      {specialties.find((item) => item.id === selected.specialtyId)?.name ??
+                        "Chuyên khoa chưa xác định"}
+                    </span>
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+
           {detailError && <div role="alert" className={styles.error}><span>{detailError}</span><Button type="button" variant="secondary" onClick={() => setRevision((value) => value + 1)}>Thử lại hồ sơ bác sĩ</Button></div>}
           {detailLoading && !selected ? (
             <div style={{ display: "flex", flexDirection: "column", gap: 12 }} aria-busy="true">
@@ -411,54 +516,72 @@ export function DoctorPanel() {
           ) : (
             selected && (
               <>
-                <p>{selected.bio || "Chưa có giới thiệu chuyên môn."}</p>
-                <p className={styles.muted}>
-                  {specialties.find((item) => item.id === selected.specialtyId)?.name ??
-                    "Chuyên khoa chưa xác định"}
-                </p>
-                <label>
-                  Ngày khám (UTC+7)
-                  <input
-                    type="date"
-                    min={localToday()}
-                    value={date}
-                    onChange={(event) => setDate(event.target.value)}
-                  />
-                </label>
-                <h3>Khung giờ khả dụng</h3>
-                {slotLoading ? (
-                  <div className={styles.chips} aria-busy="true" aria-label="Đang nạp khung giờ khả dụng">
-                    <Skeleton height={28} width={130} borderRadius="var(--radius-full)" />
-                    <Skeleton height={28} width={130} borderRadius="var(--radius-full)" />
-                    <Skeleton height={28} width={130} borderRadius="var(--radius-full)" />
+                <div className={styles.doctorBioCallout}>
+                  <p>{selected.bio || "Chưa có giới thiệu chuyên môn."}</p>
+                </div>
+
+                <div className={styles.doctorSlotGrid}>
+                  <div className={styles.datePickerPanel}>
+                    <label>
+                      Ngày khám
+                      <input
+                        type="date"
+                        min={localToday()}
+                        value={date}
+                        onChange={(event) => setDate(event.target.value)}
+                      />
+                    </label>
+                    <p className={styles.muted}>
+                      Khung giờ được kiểm tra lại khi tạo lịch hẹn.
+                    </p>
                   </div>
-                ) : slotError ? (
-                  <div role="alert" className={styles.error} style={{ margin: "12px 0" }}>
-                    <span>{slotError}</span>
-                    <Button type="button" variant="secondary" size="sm" onClick={handleRetrySlots}>
-                      Thử lại khung giờ
-                    </Button>
+
+                  <div className={styles.slotsPanel}>
+                    <div className={styles.slotsPanelHeader}>
+                      <h3>
+                        <Clock size={16} aria-hidden="true" />
+                        <span>Khung giờ khả dụng</span>
+                      </h3>
+                      {!slotLoading && !slotError && (
+                        <span className={styles.slotCountBadge}>
+                          {slots.length} khung giờ trống
+                        </span>
+                      )}
+                    </div>
+                    {slotLoading ? (
+                      <div className={styles.chips} aria-busy="true" aria-label="Đang nạp khung giờ khả dụng">
+                        <Skeleton height={34} width={150} borderRadius="8px" />
+                        <Skeleton height={34} width={150} borderRadius="8px" />
+                        <Skeleton height={34} width={150} borderRadius="8px" />
+                      </div>
+                    ) : slotError ? (
+                      <div role="alert" className={styles.error} style={{ margin: "12px 0" }}>
+                        <span>{slotError}</span>
+                        <Button type="button" variant="secondary" size="sm" onClick={handleRetrySlots}>
+                          Thử lại khung giờ
+                        </Button>
+                      </div>
+                    ) : slots.length === 0 ? (
+                      <p className={styles.emptySlotNotice}>Không có khung giờ phù hợp trong ngày này.</p>
+                    ) : (
+                      <div className={styles.chips} aria-label="Khung giờ khả dụng">
+                        {slots.map((slot) => (
+                          <span key={slot.startAt}>
+                            {displayTime(slot.startAt)} – {displayTime(slot.endAt)}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                ) : slots.length === 0 ? (
-                  <p>Không có khung giờ phù hợp trong ngày này.</p>
-                ) : (
-                  <div className={styles.chips} aria-label="Khung giờ khả dụng (UTC+7)">
-                    {slots.map((slot) => (
-                      <span key={slot.startAt}>
-                        {displayTime(slot.startAt)} – {displayTime(slot.endAt)}
-                      </span>
-                    ))}
-                  </div>
-                )}
-                <p className={styles.muted}>Giờ Việt Nam (UTC+7). Khung giờ được kiểm tra lại khi tạo lịch hẹn.</p>
+                </div>
               </>
             )
           )}
         </section>
       )}
 
-      {/* ADMIN: Quản lý chuyên khoa */}
-      {tab === "specialties" && (
+      {/* ADMIN & STAFF: Danh mục chuyên khoa */}
+      {!isDoctorRole && activeTab === "specialties" && (
         <section className={styles.card} aria-label={admin ? "Quản lý chuyên khoa" : "Danh sách chuyên khoa"}>
           <h2>Chuyên khoa</h2>
           {specialtyError && <div role="alert" className={styles.error}><span>{specialtyError}</span><Button type="button" variant="secondary" onClick={() => setRevision((value) => value + 1)}>Thử lại chuyên khoa</Button></div>}
@@ -763,7 +886,7 @@ export function DoctorPanel() {
       )}
 
       {/* Quản lý lịch làm việc & thời gian nghỉ */}
-      {tab === "schedule" && selected && (
+      {activeTab === "schedule" && selected && (
         <SchedulePanel
           key={selected.id}
           schedules={schedules}

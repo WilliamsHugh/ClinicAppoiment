@@ -16,6 +16,12 @@ export interface Appointment {
   updatedBy?: string;
   createdAt: string;
   updatedAt: string;
+  patientName?: string;
+  doctorName?: string;
+  specialtyName?: string;
+  patientSummary?: { id: string; fullName?: string | null } | null;
+  doctorSummary?: { id: string; displayName?: string | null } | null;
+  specialtySummary?: { id: string; name?: string | null } | null;
 }
 
 export interface Page<T> {
@@ -33,6 +39,7 @@ export interface AppointmentQuery {
   to?: string;
   patientId?: string;
   doctorId?: string;
+  include?: "names";
 }
 
 export interface PatientProfile {
@@ -54,6 +61,7 @@ export const appointmentApi = (client: ApiClient) => ({
         to: query.to,
         patientId: query.patientId,
         doctorId: query.doctorId,
+        include: query.include,
       },
     }),
 

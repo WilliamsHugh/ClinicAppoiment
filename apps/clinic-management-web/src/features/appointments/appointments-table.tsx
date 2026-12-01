@@ -47,9 +47,12 @@ function formatTime(startIso: string, endIso: string) {
   }
 }
 
-function getPatientDisplay(patientId: string, name?: string): { name: string; sub: string } {
+function getPatientDisplay(patientId: string, name?: string | null, reason?: string | null): { name: string; sub: string } {
   if (name && name.trim()) {
-    return { name, sub: `Mã: #${patientId.slice(-4).toUpperCase()}` };
+    return {
+      name: name.trim(),
+      sub: reason && reason.trim() ? `Lý do: ${reason.trim()}` : "Hồ sơ đã xác thực",
+    };
   }
   return {
     name: `Bệnh nhân #${patientId.slice(-4).toUpperCase()}`,
@@ -102,12 +105,20 @@ export function AppointmentsTable({
               );
               const patient = getPatientDisplay(
                 appointment.patientId,
-                patientsMap[appointment.patientId]
+                patientsMap[appointment.patientId] || appointment.patientName || appointment.patientSummary?.fullName,
+                appointment.reason
               );
-              const doctorName = doctorsMap[appointment.doctorId] || `Bác sĩ #${appointment.doctorId.slice(-4).toUpperCase()}`;
-              const specialtyName = appointment.specialtyId
-                ? specialtiesMap[appointment.specialtyId] || "Chuyên khoa"
-                : "Đa khoa";
+              const doctorName =
+                doctorsMap[appointment.doctorId] ||
+                appointment.doctorName ||
+                appointment.doctorSummary?.displayName ||
+                "Bác sĩ phụ trách";
+              const specialtyName =
+                appointment.specialtyName ||
+                appointment.specialtySummary?.name ||
+                (appointment.specialtyId
+                  ? specialtiesMap[appointment.specialtyId] || "Chuyên khoa"
+                  : "Đa khoa");
               const inFlight = actionLoadingId === appointment.id;
               const conflict = rowConflicts[appointment.id];
 
@@ -122,7 +133,7 @@ export function AppointmentsTable({
                     <td className={styles.appointmentTime}>
                       <div className={styles.timeCell}>
                         <span className={styles.timeHours}>{timeRange}</span>
-                        <span className={styles.timeDate}>{dateStr} · UTC+7</span>
+                        <span className={styles.timeDate}>{dateStr}</span>
                       </div>
                     </td>
                     <td className={styles.appointmentPatient}>

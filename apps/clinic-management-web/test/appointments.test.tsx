@@ -189,7 +189,7 @@ describe("AppointmentsPanel (M3-WEB-010)", () => {
 
     // Verify Title & Filter Bar
     expect(host.textContent).toContain("Quản lý lịch hẹn");
-    expect(host.textContent).toContain("Ngày khám (UTC+7):");
+    expect(host.textContent).toContain("Ngày khám:");
     expect(host.textContent).toContain("Chờ xác nhận");
 
     // Verify resolved patient name and fallback (no raw UUID leakage)

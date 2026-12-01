@@ -47,8 +47,12 @@ describe("PageHeader Component & Registry", () => {
 
     expect(fallbackHtml).toContain(">Bác sĩ và lịch làm việc</h1>");
     expect(fallbackHtml).toContain("Quản lý thông tin bác sĩ, chuyên khoa, lịch làm việc và khung giờ khám.");
-    // Must NOT contain invented h2 "Tìm bác sĩ" in fallback
+    // Must NOT contain invented h2 "Tìm bác sĩ" in fallback, and must match 3-tab structure
     expect(fallbackHtml).not.toContain("Tìm bác sĩ</h2>");
+    expect(fallbackHtml).toContain("Lịch làm việc");
+    expect(fallbackHtml).toContain("Danh sách bác sĩ");
+    expect(fallbackHtml).toContain("Chuyên khoa");
+    expect(fallbackHtml).toContain("Bác sĩ đang xem</h2>");
   });
 
   it("renders identical H1 and task summary across PageHeader and RouteLoadingFallback for /health", () => {
@@ -111,6 +115,8 @@ describe("PageHeader Component & Registry", () => {
 
     expect(fallbackHtml).toContain(">Hồ sơ cá nhân</h1>");
     expect(fallbackHtml).toContain("Quản lý thông tin tài khoản, bảo mật và cài đặt làm việc trong phòng khám.");
+    expect(fallbackHtml).toContain("Thông tin cá nhân</h2>");
+    expect(fallbackHtml).toContain("Bảo mật và phiên đăng nhập</h2>");
   });
 
   it("keeps the home route out of the dashboard loading fallback", () => {

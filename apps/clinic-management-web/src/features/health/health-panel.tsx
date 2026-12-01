@@ -154,8 +154,8 @@ export function HealthPanel() {
             {isRefreshing
               ? `Đang kiểm tra lại dịch vụ... (hiển thị kết quả nhận lúc ${formattedTime})`
               : error
-              ? `Lần nhận phản hồi thành công gần nhất tại trình duyệt: ${formattedTime} (Giờ Việt Nam UTC+7)`
-              : `Thời điểm nhận kết quả tại trình duyệt: ${formattedTime} (Giờ Việt Nam UTC+7)`}
+              ? `Lần nhận phản hồi thành công gần nhất tại trình duyệt: ${formattedTime}`
+              : `Thời điểm nhận kết quả tại trình duyệt: ${formattedTime}`}
           </span>
         </div>
         <Button
@@ -201,10 +201,13 @@ export function HealthPanel() {
 
           return (
             <article key={svc.key} className="health-service">
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
-                <h3 style={{ margin: 0 }}>{svc.shortName}</h3>
-              </div>
-              <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
+                <div>
+                  <h3 style={{ margin: 0 }}>{svc.shortName}</h3>
+                  <span style={{ fontSize: "0.78rem", color: "var(--muted)", display: "block", marginTop: 2 }}>
+                    {svc.name}
+                  </span>
+                </div>
                 {loading && !health ? (
                   <Skeleton height={24} width={140} borderRadius="var(--radius-full)" aria-busy="true" />
                 ) : (

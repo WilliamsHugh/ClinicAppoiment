@@ -17,9 +17,31 @@ import { ServiceStatusBadge } from "../health/service-status-badge";
 import { TodayScheduleSummary } from "./today-schedule-summary";
 import styles from "./dashboard.module.css";
 
+interface AdminUserItem {
+  id: string;
+  fullName?: string;
+  email?: string;
+  role?: "PATIENT" | "DOCTOR" | "STAFF" | "ADMIN";
+  status?: "ACTIVE" | "INACTIVE" | "LOCKED";
+}
+
 interface UserSummary {
   total: number;
+  doctors: number;
+  staff: number;
+  admins: number;
+  patients: number;
+  workforce: AdminUserItem[];
 }
+
+const SERVICE_DESCRIPTIONS: Record<string, string> = {
+  "api-gateway": "Định tuyến bảo mật, kiểm soát phiên đăng nhập & phân quyền truy cập",
+  users: "Xác thực đa nhân tố (TOTP), quản lý tài khoản & hồ sơ bệnh nhân",
+  doctors: "Quản lý danh mục chuyên khoa, hồ sơ bác sĩ & khung giờ khám",
+  appointments: "Điều phối đặt lịch, hàng đợi tiếp đón & trạng thái ca khám",
+  medicalRecords: "Lưu trữ bệnh án điện tử, đơn thuốc & cấp quyền lâm sàng",
+  notifications: "Phân phối thông báo thời gian thực & sự kiện vận hành",
+};
 
 export const STATIC_SYSTEM_SERVICES = SYSTEM_SERVICES;
 
@@ -59,13 +81,24 @@ export function AdminDashboard() {
         setHealthError(msg);
       });
 
-    // Isolated user count request
+    // Isolated user directory summary request
     const usersPromise = api
-      .get<PaginatedData<unknown>>("/api/v1/users", { query: { limit: 1 } })
+      .get<PaginatedData<AdminUserItem>>("/api/v1/users", { query: { limit: 50 } })
       .then((res) => {
         if (res.data) {
-          const summary = { total: res.data.total };
-          setUserSummary(summary);
+          const items = Array.isArray(res.data.items) ? res.data.items : [];
+          const total =
+            res.pagination?.total ??
+            res.data.total ??
+            items.length;
+          const doctors = items.filter((u) => u.role === "DOCTOR").length;
+          const staff = items.filter((u) => u.role === "STAFF").length;
+          const admins = items.filter((u) => u.role === "ADMIN").length;
+          const patients = items.filter((u) => u.role === "PATIENT").length;
+          const workforce = items
+            .filter((u) => u.role === "DOCTOR" || u.role === "STAFF" || u.role === "ADMIN")
+            .slice(0, 4);
+          setUserSummary({ total, doctors, staff, admins, patients, workforce });
           setUserError(null);
         }
       })
@@ -115,7 +148,7 @@ export function AdminDashboard() {
                 {isRefreshing
                   ? "Đang kiểm tra lại dịch vụ..."
                   : lastHealthChecked
-                  ? `Thời điểm nhận kết quả tại trình duyệt: ${formattedHealthTime} (UTC+7)`
+                  ? `Thời điểm nhận kết quả tại trình duyệt: ${formattedHealthTime}`
                   : "Đang kiểm tra kết nối"}
               </span>
             </div>
@@ -169,53 +202,32 @@ export function AdminDashboard() {
             </div>
           )}
 
-          <p style={{ fontSize: "0.875rem", color: "var(--muted)", margin: 0 }}>
-            Tình trạng kết nối và giám sát hoạt động của API Gateway và 5 microservices độc lập:
-          </p>
+          <div className={styles.adminServiceList} role="list" aria-label="Danh sách dịch vụ hệ thống">
+            {SYSTEM_SERVICES.map((svc) => {
+              const rawStatus = getSystemServiceStatus(health, svc.key);
 
-          <div className={styles.tableWrapper}>
-            <table className={styles.dataTable}>
-              <thead>
-                <tr>
-                  <th>Dịch vụ</th>
-                  <th>Mã định danh</th>
-                  <th>Trạng thái</th>
-                </tr>
-              </thead>
-              <tbody>
-                {SYSTEM_SERVICES.map((svc) => {
-                  const rawStatus = getSystemServiceStatus(health, svc.key);
-
-                  return (
-                    <tr key={svc.key}>
-                      <td style={{ fontWeight: 600 }}>{svc.name}</td>
-                      <td style={{ color: "var(--muted)", fontFamily: "monospace", fontSize: "0.8125rem" }}>
-                        {svc.key}
-                      </td>
-                      <td>
-                        {loading && !health ? (
-                          <Skeleton height={20} width={120} borderRadius="var(--radius-full)" aria-busy="true" />
-                        ) : (
-                          <ServiceStatusBadge rawStatus={rawStatus} size="sm" />
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-
-          <div style={{ marginTop: 8, display: "flex", justifyContent: "flex-end" }}>
-            <Link href="/health">
-              <Button variant="secondary" size="sm">
-                Chi tiết kết nối hệ thống
-              </Button>
-            </Link>
+              return (
+                <div key={svc.key} className={styles.adminServiceRow} role="listitem">
+                  <div className={styles.adminServiceInfo}>
+                    <span className={styles.adminServiceName}>{svc.name}</span>
+                    <span className={styles.adminServiceDesc}>
+                      {SERVICE_DESCRIPTIONS[svc.key] || "Dịch vụ vận hành phòng khám"}
+                    </span>
+                  </div>
+                  <div>
+                    {loading && !health ? (
+                      <Skeleton height={22} width={130} borderRadius="var(--radius-full)" aria-busy="true" />
+                    ) : (
+                      <ServiceStatusBadge rawStatus={rawStatus} size="sm" />
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </section>
 
-        {/* CỘT PHỤ: Tổng số tài khoản */}
+        {/* CỘT PHỤ: Phân bổ nhân sự & tài khoản */}
         <aside
           className={styles.sectionCard}
           aria-labelledby="user-stats-heading"
@@ -225,11 +237,7 @@ export function AdminDashboard() {
             <div>
               <h2 id="user-stats-heading">Quản trị người dùng</h2>
               <span style={{ fontSize: "0.8125rem", color: "var(--muted)" }}>
-                {userError
-                  ? "Chưa thể cập nhật"
-                  : userSummary
-                  ? `Tổng số: ${userSummary.total} tài khoản`
-                  : "..."}
+                Phân quyền &amp; trạng thái tài khoản
               </span>
             </div>
             <Link
@@ -237,7 +245,7 @@ export function AdminDashboard() {
               className={styles.sectionActionLink}
               style={{ display: "inline-flex", alignItems: "center", gap: 4 }}
             >
-              Quản lý <ArrowRight size={14} aria-hidden="true" />
+              Danh sách <ArrowRight size={14} aria-hidden="true" />
             </Link>
           </div>
 
@@ -249,28 +257,105 @@ export function AdminDashboard() {
             </div>
           )}
 
+          <div className={styles.adminUserHero}>
+            <span className={styles.adminUserHeroLabel}>Tổng tài khoản hệ thống</span>
+            <span className={styles.adminUserHeroValue}>
+              {userSummary ? (
+                userSummary.total
+              ) : (
+                <Skeleton height={24} width={36} aria-busy="true" />
+              )}
+            </span>
+          </div>
+
           <div className={styles.summaryList}>
             <div className={styles.summaryItem}>
               <div className={styles.summaryItemLabel}>
-                <span>Tài khoản trong hệ thống</span>
+                <span className={styles.summaryDot} style={{ background: "#0284c7" }} aria-hidden="true" />
+                <span>Bác sĩ chuyên khoa</span>
               </div>
               <span className={styles.summaryItemCount}>
-                {userSummary ? (
-                  userSummary.total
-                ) : (
-                  <Skeleton height={20} width={30} aria-busy="true" />
-                )}
+                {userSummary ? userSummary.doctors : <Skeleton height={18} width={22} />}
+              </span>
+            </div>
+
+            <div className={styles.summaryItem}>
+              <div className={styles.summaryItemLabel}>
+                <span className={styles.summaryDot} style={{ background: "#d97706" }} aria-hidden="true" />
+                <span>Lễ tân &amp; Điều phối</span>
+              </div>
+              <span className={styles.summaryItemCount}>
+                {userSummary ? userSummary.staff : <Skeleton height={18} width={22} />}
+              </span>
+            </div>
+
+            <div className={styles.summaryItem}>
+              <div className={styles.summaryItemLabel}>
+                <span className={styles.summaryDot} style={{ background: "#2563eb" }} aria-hidden="true" />
+                <span>Quản trị viên</span>
+              </div>
+              <span className={styles.summaryItemCount}>
+                {userSummary ? userSummary.admins : <Skeleton height={18} width={22} />}
+              </span>
+            </div>
+
+            <div className={styles.summaryItem}>
+              <div className={styles.summaryItemLabel}>
+                <span className={styles.summaryDot} style={{ background: "#64748b" }} aria-hidden="true" />
+                <span>Hồ sơ bệnh nhân</span>
+              </div>
+              <span className={styles.summaryItemCount}>
+                {userSummary ? userSummary.patients : <Skeleton height={18} width={22} />}
               </span>
             </div>
           </div>
 
-          <div style={{ marginTop: 12, paddingTop: 16, borderTop: "1px solid var(--line)" }}>
-            <Link href="/users" style={{ width: "100%", display: "block" }}>
-              <Button variant="primary" style={{ width: "100%" }}>
-                Quản lý tài khoản
-              </Button>
-            </Link>
-          </div>
+          {userSummary && userSummary.workforce.length > 0 && (
+            <div className={styles.adminRosterBlock}>
+              <span className={styles.adminRosterTitle}>Nhân sự vận hành</span>
+              {userSummary.workforce.map((member) => {
+                const name = member.fullName || member.email || "Nhân sự";
+                const initials =
+                  name
+                    .trim()
+                    .split(/\s+/)
+                    .slice(-2)
+                    .map((w) => w[0]?.toUpperCase() ?? "")
+                    .join("") || "NS";
+                return (
+                  <div key={member.id} className={styles.adminRosterRow}>
+                    <div className={styles.adminRosterLeft}>
+                      <span className={styles.adminRosterAvatar} aria-hidden="true">
+                        {initials}
+                      </span>
+                      <div className={styles.adminRosterMeta}>
+                        <span className={styles.adminRosterName}>{name}</span>
+                        {member.email && (
+                          <span className={styles.adminRosterEmail}>{member.email}</span>
+                        )}
+                      </div>
+                    </div>
+                    <Badge
+                      variant={
+                        member.role === "ADMIN"
+                          ? "primary"
+                          : member.role === "DOCTOR"
+                          ? "info"
+                          : "warning"
+                      }
+                      size="sm"
+                    >
+                      {member.role === "ADMIN"
+                        ? "Admin"
+                        : member.role === "DOCTOR"
+                        ? "Bác sĩ"
+                        : "Lễ tân"}
+                    </Badge>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </aside>
       </div>
     </div>

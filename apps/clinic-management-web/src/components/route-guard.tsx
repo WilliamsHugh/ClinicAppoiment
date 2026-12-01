@@ -124,32 +124,36 @@ export function RouteLoadingFallback({ pathname, route }: { pathname: string; ro
       <div className="page-stack" aria-busy="true" aria-label="Đang nạp danh sách bác sĩ">
         <PageHeader pathname="/doctors" />
 
+        <div
+          role="tablist"
+          aria-label="Bác sĩ và lịch làm việc"
+          style={{ display: "flex", gap: 8, marginTop: 16, marginBottom: 16, flexWrap: "wrap" }}
+        >
+          <Button disabled variant="primary" size="sm">Lịch làm việc</Button>
+          <Button disabled variant="secondary" size="sm">Danh sách bác sĩ</Button>
+          <Button disabled variant="secondary" size="sm">Chuyên khoa</Button>
+        </div>
+
         <section
           style={{
             background: "var(--surface)",
             border: "1px solid var(--line)",
             borderRadius: "var(--radius-lg)",
             padding: "20px",
-            marginTop: 16,
-            marginBottom: 20,
           }}
-          aria-label="Tìm bác sĩ"
+          aria-label="Chọn bác sĩ xem lịch"
         >
-          <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 16 }}>
-            <div style={{ display: "flex", flexDirection: "column", gap: 6, flex: 1, minWidth: 200 }}>
-              <span style={{ fontSize: "0.8125rem", color: "var(--muted)" }}>Tên bác sĩ</span>
-              <Skeleton height={36} width="100%" borderRadius="var(--radius-md)" />
+          <h2 style={{ fontSize: "1.125rem", fontWeight: 600, color: "var(--ink)", margin: "0 0 12px 0" }}>
+            Bác sĩ đang xem
+          </h2>
+          <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-end", marginBottom: 16 }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 6, flex: 1, minWidth: 220 }}>
+              <span style={{ fontSize: "0.8125rem", color: "var(--muted)" }}>Bác sĩ</span>
+              <Skeleton height={44} width="100%" borderRadius="var(--radius-md)" />
             </div>
-            <div style={{ display: "flex", flexDirection: "column", gap: 6, width: 200 }}>
-              <span style={{ fontSize: "0.8125rem", color: "var(--muted)" }}>Chuyên khoa</span>
-              <Skeleton height={36} width="100%" borderRadius="var(--radius-md)" />
-            </div>
-            <div style={{ alignSelf: "flex-end" }}>
-              <Button disabled variant="primary">Tìm kiếm</Button>
-            </div>
+            <Button disabled variant="secondary">Chọn từ danh sách bác sĩ</Button>
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            <SkeletonCard />
             <SkeletonCard />
             <SkeletonCard />
           </div>
@@ -160,115 +164,89 @@ export function RouteLoadingFallback({ pathname, route }: { pathname: string; ro
 
   if (pathname.startsWith("/medical-records")) {
     return (
-      <div className="page-stack" aria-label="Đang nạp hồ sơ khám">
+      <div className="page-stack" aria-busy="true" aria-label="Đang nạp hồ sơ khám">
         <PageHeader pathname="/medical-records" />
 
-        <section
+        <div
           style={{
-            background: "var(--surface)",
-            border: "1px solid var(--line)",
-            borderRadius: "var(--radius-lg)",
-            padding: "24px",
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))",
+            gap: 20,
             marginTop: 16,
           }}
         >
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-            <div>
-              <h2 style={{ fontSize: "1.15rem", margin: 0, color: "var(--ink)", fontWeight: 600 }}>
-                Lập hồ sơ khám bệnh mới
-              </h2>
-              <p style={{ margin: "4px 0 0", fontSize: "0.875rem", color: "var(--muted)" }}>
-                Chọn lịch hẹn đã check-in để bắt đầu khám và lưu kết quả
-              </p>
-            </div>
-            <Badge variant="warning" size="sm">Bản nháp (DRAFT)</Badge>
-          </div>
-
           <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-            <div aria-busy="true">
-              <span style={{ fontSize: "0.875rem", fontWeight: 600, color: "var(--ink)" }}>
-                Lịch hẹn khám đã check-in
-              </span>
-              <Skeleton height={42} width="100%" borderRadius="var(--radius-md)" style={{ marginTop: 6 }} />
-            </div>
-
-            <div>
-              <span style={{ fontSize: "0.875rem", fontWeight: 600, color: "var(--ink)" }}>
-                Triệu chứng lâm sàng
-              </span>
-              <textarea
-                rows={2}
-                disabled
-                placeholder="Mô tả triệu chứng bệnh nhân phản ánh..."
-                style={{
-                  width: "100%",
-                  marginTop: 6,
-                  padding: "10px 12px",
-                  borderRadius: "var(--radius-md)",
-                  border: "1px solid var(--line)",
-                  background: "var(--surface-subtle)",
-                }}
-              />
-            </div>
-
-            <div>
-              <span style={{ fontSize: "0.875rem", fontWeight: 600, color: "var(--ink)" }}>
-                Chẩn đoán sơ bộ / xác định
-              </span>
-              <textarea
-                rows={2}
-                disabled
-                placeholder="Chẩn đoán bệnh lý của bác sĩ..."
-                style={{
-                  width: "100%",
-                  marginTop: 6,
-                  padding: "10px 12px",
-                  borderRadius: "var(--radius-md)",
-                  border: "1px solid var(--line)",
-                  background: "var(--surface-subtle)",
-                }}
-              />
-            </div>
-
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: 12 }}>
-              <Button disabled variant="secondary">
-                Lưu nháp (DRAFT)
-              </Button>
-              <Button disabled variant="primary">
-                Chốt bệnh án (FINAL)
-              </Button>
-            </div>
-          </div>
-        </section>
-
-        <section
-          style={{
-            background: "var(--surface)",
-            border: "1px solid var(--line)",
-            borderRadius: "var(--radius-lg)",
-            padding: "24px",
-            marginTop: 16,
-          }}
-        >
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-            <div>
-              <h2 style={{ fontSize: "1.15rem", margin: 0, color: "var(--ink)", fontWeight: 600 }}>
-                Hồ sơ bệnh án gần đây
+            <section
+              style={{
+                background: "var(--surface)",
+                border: "1px solid var(--line)",
+                borderRadius: "var(--radius-lg)",
+                padding: "20px",
+              }}
+              aria-label="Chọn ca khám"
+            >
+              <h2 style={{ fontSize: "1.125rem", margin: 0, color: "var(--ink)", fontWeight: 600 }}>
+                Chọn ca khám
               </h2>
-              <p style={{ margin: "4px 0 0", fontSize: "0.875rem", color: "var(--muted)" }}>
-                Danh sách các ca khám đã ghi nhận trong hệ thống
+              <p style={{ margin: "4px 0 12px", fontSize: "0.875rem", color: "var(--muted)" }}>
+                Ca đã tiếp nhận được phân công cho bạn
               </p>
-            </div>
-            <Button disabled variant="secondary" size="sm">
-              Làm mới
-            </Button>
+              <span style={{ fontSize: "0.875rem", fontWeight: 500, color: "var(--ink)" }}>
+                Lịch hẹn đã tiếp nhận
+              </span>
+              <Skeleton height={44} width="100%" borderRadius="var(--radius-md)" style={{ marginTop: 6 }} />
+            </section>
+
+            <section
+              style={{
+                background: "var(--surface)",
+                border: "1px solid var(--line)",
+                borderRadius: "var(--radius-lg)",
+                padding: "20px",
+              }}
+              aria-label="Hồ sơ bệnh án gần đây"
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+                <div>
+                  <h2 style={{ fontSize: "1.125rem", margin: 0, color: "var(--ink)", fontWeight: 600 }}>
+                    Hồ sơ bệnh án gần đây
+                  </h2>
+                  <p style={{ margin: "4px 0 0", fontSize: "0.875rem", color: "var(--muted)" }}>
+                    Hồ sơ trong phạm vi được phép xem
+                  </p>
+                </div>
+                <Button disabled variant="ghost" size="sm">
+                  Làm mới
+                </Button>
+              </div>
+              <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                <Skeleton height={96} width="100%" borderRadius="var(--radius-md)" />
+                <Skeleton height={96} width="100%" borderRadius="var(--radius-md)" />
+              </div>
+            </section>
           </div>
 
-          <div aria-busy="true" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            <Skeleton height={100} width="100%" borderRadius="var(--radius-md)" />
-            <Skeleton height={100} width="100%" borderRadius="var(--radius-md)" />
-          </div>
-        </section>
+          <section
+            style={{
+              background: "var(--surface)",
+              border: "1px solid var(--line)",
+              borderRadius: "var(--radius-lg)",
+              padding: "20px",
+            }}
+            aria-label="Ca đang khám"
+          >
+            <h2 style={{ fontSize: "1.125rem", margin: 0, color: "var(--ink)", fontWeight: 600 }}>
+              Ca đang khám
+            </h2>
+            <p style={{ margin: "4px 0 16px", fontSize: "0.875rem", color: "var(--muted)" }}>
+              Ghi nhận kết quả khám và đơn thuốc của ca đã chọn
+            </p>
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              <Skeleton height={80} width="100%" borderRadius="var(--radius-md)" />
+              <Skeleton height={120} width="100%" borderRadius="var(--radius-md)" />
+            </div>
+          </section>
+        </div>
       </div>
     );
   }
@@ -310,25 +288,46 @@ export function RouteLoadingFallback({ pathname, route }: { pathname: string; ro
       <div className="page-stack" aria-busy="true" aria-label="Đang nạp hồ sơ cá nhân">
         <PageHeader pathname="/profile" />
 
-        <div style={{ display: "flex", gap: 24, marginTop: 16 }}>
-          <div style={{ width: 200, display: "flex", flexDirection: "column", gap: 8 }}>
-            <Skeleton height={36} width="100%" borderRadius="var(--radius-md)" />
-            <Skeleton height={36} width="100%" borderRadius="var(--radius-md)" />
-            <Skeleton height={36} width="100%" borderRadius="var(--radius-md)" />
-          </div>
-          <div style={{ flex: 1, background: "var(--surface)", border: "1px solid var(--line)", borderRadius: "var(--radius-lg)", padding: "24px" }}>
-            <div style={{ display: "flex", gap: 16, alignItems: "center", marginBottom: 24 }}>
-              <Skeleton height={64} width={64} borderRadius="50%" />
-              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                <Skeleton height={20} width={180} />
-                <Skeleton height={14} width={120} />
-              </div>
-            </div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 20, marginTop: 16 }}>
+          <section
+            style={{
+              background: "var(--surface)",
+              border: "1px solid var(--line)",
+              borderRadius: "var(--radius-lg)",
+              padding: "24px",
+            }}
+            aria-label="Thông tin cá nhân"
+          >
+            <h2 style={{ fontSize: "1.125rem", fontWeight: 600, color: "var(--ink)", margin: "0 0 4px 0" }}>
+              Thông tin cá nhân
+            </h2>
+            <p style={{ margin: "0 0 16px 0", fontSize: "0.875rem", color: "var(--muted)" }}>
+              Cập nhật tên và số điện thoại liên hệ của bạn.
+            </p>
             <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-              <Skeleton height={38} width="100%" borderRadius="var(--radius-md)" />
-              <Skeleton height={38} width="100%" borderRadius="var(--radius-md)" />
+              <Skeleton height={44} width="100%" borderRadius="var(--radius-md)" />
+              <Skeleton height={44} width="100%" borderRadius="var(--radius-md)" />
+              <Skeleton height={44} width="100%" borderRadius="var(--radius-md)" />
             </div>
-          </div>
+          </section>
+
+          <section
+            style={{
+              background: "var(--surface)",
+              border: "1px solid var(--line)",
+              borderRadius: "var(--radius-lg)",
+              padding: "24px",
+            }}
+            aria-label="Bảo mật và phiên đăng nhập"
+          >
+            <h2 style={{ fontSize: "1.125rem", fontWeight: 600, color: "var(--ink)", margin: "0 0 4px 0" }}>
+              Bảo mật và phiên đăng nhập
+            </h2>
+            <p style={{ margin: "0 0 16px 0", fontSize: "0.875rem", color: "var(--muted)" }}>
+              Quản lý các phiên đăng nhập đang hoạt động của tài khoản trên các thiết bị.
+            </p>
+            <Skeleton height={60} width="100%" borderRadius="var(--radius-md)" />
+          </section>
         </div>
       </div>
     );

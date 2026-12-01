@@ -3,6 +3,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiClientError, createBrowserApiClient, type PaginatedData } from "../../lib/api/client";
 import { useSession } from "../../lib/session/session-context";
+import { Alert, Button, Skeleton } from "../../components/ui";
+import { StatusBadge } from "../../components/status-badge";
 import type { PatientLookupContext } from "../appointments/queue-board";
 
 export interface PatientProfileData {
@@ -31,6 +33,7 @@ export interface PatientAppointmentHistoryItem {
 export function maskInsuranceNumber(number?: string | null): string {
   if (!number || !number.trim()) return "—";
   const trimmed = number.trim();
+  if (trimmed.endsWith("...***")) return trimmed;
   if (trimmed.length <= 5) return trimmed;
   return `${trimmed.slice(0, 5)}...***`;
 }
@@ -64,54 +67,6 @@ function formatHistoryDate(value: string): string {
     year: "numeric",
   }).format(new Date(parsed));
 }
-
-const HISTORY_STATUS_CONFIG: Record<
-  PatientAppointmentHistoryItem["status"],
-  { label: string; bg: string; color: string; border: string; className: string }
-> = {
-  PENDING: {
-    label: "Chờ xác nhận",
-    bg: "#fef3c7",
-    color: "#b45309",
-    border: "#fde68a",
-    className: "bg-amber-100 text-amber-700",
-  },
-  CONFIRMED: {
-    label: "Đã xác nhận",
-    bg: "#e0f2fe",
-    color: "#0369a1",
-    border: "#bae6fd",
-    className: "bg-sky-100 text-sky-700",
-  },
-  CHECKED_IN: {
-    label: "Đã check-in",
-    bg: "#ede9fe",
-    color: "#6d28d9",
-    border: "#ddd6fe",
-    className: "bg-violet-100 text-violet-700",
-  },
-  COMPLETED: {
-    label: "Hoàn thành",
-    bg: "#d1fae5",
-    color: "#047857",
-    border: "#a7f3d0",
-    className: "bg-emerald-100 text-emerald-700",
-  },
-  CANCELLED: {
-    label: "Đã hủy",
-    bg: "#ffe4e6",
-    color: "#be123c",
-    border: "#fecdd3",
-    className: "bg-rose-100 text-rose-700",
-  },
-  NO_SHOW: {
-    label: "Không đến",
-    bg: "#f1f5f9",
-    color: "#475569",
-    border: "#e2e8f0",
-    className: "bg-slate-100 text-slate-600",
-  },
-};
 
 export function PatientLookupDrawer({ patientId, appointmentId, onClose }: PatientLookupContext) {
   const session = useSession();
@@ -217,19 +172,19 @@ export function PatientLookupDrawer({ patientId, appointmentId, onClose }: Patie
       style={{
         marginTop: "16px",
         padding: "16px",
-        borderRadius: "10px",
-        border: "1px solid #e2e8f0",
-        background: "#f8fafc",
+        borderRadius: "var(--radius-lg)",
+        border: "1px solid var(--line)",
+        background: "var(--surface-subtle)",
       }}
     >
       <h3
         style={{
           margin: "0 0 12px 0",
           paddingBottom: "8px",
-          borderBottom: "1px solid #e2e8f0",
+          borderBottom: "1px solid var(--line)",
           fontSize: "16px",
-          fontWeight: 700,
-          color: "#0f172a",
+          fontWeight: 600,
+          color: "var(--ink)",
         }}
       >
         Hồ sơ bệnh nhân
@@ -238,48 +193,21 @@ export function PatientLookupDrawer({ patientId, appointmentId, onClose }: Patie
       {loading ? (
         <div role="status" aria-label="Đang tải hồ sơ bệnh nhân" style={{ display: "grid", gap: "10px", padding: "8px 0" }}>
           {[0, 1, 2, 3, 4].map((index) => (
-            <div
+            <Skeleton
               key={index}
-              className="skeleton-line"
-              style={{
-                height: "16px",
-                borderRadius: "6px",
-                background: "#e2e8f0",
-                width: index % 2 === 0 ? "85%" : "65%",
-              }}
+              height={16}
+              width={index % 2 === 0 ? "85%" : "65%"}
+              borderRadius="var(--radius-md)"
             />
           ))}
         </div>
       ) : error ? (
-        <div
-          role="alert"
-          style={{
-            padding: "12px",
-            borderRadius: "8px",
-            background: "#fef2f2",
-            border: "1px solid #fecaca",
-            color: "#b91c1c",
-            fontSize: "14px",
-          }}
-        >
-          <p style={{ margin: "0 0 10px 0" }}>{error}</p>
-          <button
-            type="button"
-            onClick={handleRetry}
-            style={{
-              padding: "6px 12px",
-              borderRadius: "6px",
-              border: "1px solid #dc2626",
-              background: "#fff",
-              color: "#dc2626",
-              fontWeight: 600,
-              fontSize: "13px",
-              cursor: "pointer",
-            }}
-          >
+        <Alert variant="danger" title="Không thể tải hồ sơ bệnh nhân">
+          <p style={{ margin: "0 0 8px 0" }}>{error}</p>
+          <Button type="button" variant="outline" size="sm" onClick={handleRetry}>
             Thử lại
-          </button>
-        </div>
+          </Button>
+        </Alert>
       ) : (
         <>
           <dl
@@ -292,35 +220,35 @@ export function PatientLookupDrawer({ patientId, appointmentId, onClose }: Patie
               fontSize: "14px",
             }}
           >
-            <dt style={{ color: "#64748b", fontWeight: 500 }}>Họ tên:</dt>
-            <dd style={{ margin: 0, color: "#0f172a", fontWeight: 600 }}>
+            <dt style={{ color: "var(--muted)", fontWeight: 500 }}>Họ tên:</dt>
+            <dd style={{ margin: 0, color: "var(--ink)", fontWeight: 600 }}>
               {profile?.fullName?.trim() || "Chưa cập nhật"}
             </dd>
 
-            <dt style={{ color: "#64748b", fontWeight: 500 }}>SĐT:</dt>
-            <dd style={{ margin: 0, color: "#0f172a" }}>
+            <dt style={{ color: "var(--muted)", fontWeight: 500 }}>SĐT:</dt>
+            <dd style={{ margin: 0, color: "var(--ink)" }}>
               {profile?.phone?.trim() || "Chưa cập nhật"}
             </dd>
 
-            <dt style={{ color: "#64748b", fontWeight: 500 }}>Ngày sinh:</dt>
-            <dd style={{ margin: 0, color: "#0f172a" }}>
+            <dt style={{ color: "var(--muted)", fontWeight: 500 }}>Ngày sinh:</dt>
+            <dd style={{ margin: 0, color: "var(--ink)" }}>
               {formatPatientDate(profile?.dateOfBirth)}
             </dd>
 
-            <dt style={{ color: "#64748b", fontWeight: 500 }}>Thẻ BHYT:</dt>
-            <dd style={{ margin: 0, color: "#0f172a", fontFamily: "monospace", fontWeight: 600 }}>
+            <dt style={{ color: "var(--muted)", fontWeight: 500 }}>Thẻ BHYT:</dt>
+            <dd style={{ margin: 0, color: "var(--ink)", fontFamily: "monospace", fontWeight: 600 }}>
               {maskInsuranceNumber(profile?.insuranceNumber)}
             </dd>
 
-            <dt style={{ color: "#64748b", fontWeight: 500 }}>Địa chỉ:</dt>
-            <dd style={{ margin: 0, color: "#0f172a" }}>
+            <dt style={{ color: "var(--muted)", fontWeight: 500 }}>Địa chỉ:</dt>
+            <dd style={{ margin: 0, color: "var(--ink)" }}>
               {profile?.address?.trim() || "Chưa cập nhật"}
             </dd>
           </dl>
 
           <div
             style={{
-              borderTop: "1px solid #e2e8f0",
+              borderTop: "1px solid var(--line)",
               paddingTop: "12px",
             }}
           >
@@ -328,15 +256,15 @@ export function PatientLookupDrawer({ patientId, appointmentId, onClose }: Patie
               style={{
                 margin: "0 0 10px 0",
                 fontSize: "14px",
-                fontWeight: 700,
-                color: "#1e293b",
+                fontWeight: 600,
+                color: "var(--ink)",
               }}
             >
               Lịch sử đặt khám gần đây
             </h4>
 
             {history.length === 0 ? (
-              <p style={{ margin: 0, fontSize: "13px", color: "#64748b" }}>
+              <p style={{ margin: 0, fontSize: "13px", color: "var(--muted)" }}>
                 Chưa có lịch sử đặt khám.
               </p>
             ) : (
@@ -349,47 +277,29 @@ export function PatientLookupDrawer({ patientId, appointmentId, onClose }: Patie
                   gap: "8px",
                 }}
               >
-                {history.map((item) => {
-                  const statusStyle = HISTORY_STATUS_CONFIG[item.status] ?? HISTORY_STATUS_CONFIG.PENDING;
-                  return (
-                    <li
-                      key={item.id}
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        gap: "8px",
-                        padding: "8px 10px",
-                        borderRadius: "6px",
-                        background: "#ffffff",
-                        border: "1px solid #e2e8f0",
-                        fontSize: "13px",
-                      }}
-                    >
-                      <span style={{ color: "#334155" }}>
-                        <strong>{formatHistoryDate(item.scheduledStartAt)}</strong>
-                        {" - "}
-                        <span>{item.resolvedDoctorName}</span>
-                      </span>
-                      <span
-                        className={statusStyle.className}
-                        style={{
-                          display: "inline-block",
-                          padding: "2px 8px",
-                          borderRadius: "9999px",
-                          fontSize: "12px",
-                          fontWeight: 600,
-                          background: statusStyle.bg,
-                          color: statusStyle.color,
-                          border: `1px solid ${statusStyle.border}`,
-                          whiteSpace: "nowrap",
-                        }}
-                      >
-                        {statusStyle.label}
-                      </span>
-                    </li>
-                  );
-                })}
+                {history.map((item) => (
+                  <li
+                    key={item.id}
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: "8px",
+                      padding: "8px 10px",
+                      borderRadius: "var(--radius-md)",
+                      background: "var(--surface)",
+                      border: "1px solid var(--line)",
+                      fontSize: "13px",
+                    }}
+                  >
+                    <span style={{ color: "var(--ink)" }}>
+                      <strong>{formatHistoryDate(item.scheduledStartAt)}</strong>
+                      {" - "}
+                      <span>{item.resolvedDoctorName}</span>
+                    </span>
+                    <StatusBadge status={item.status} size="sm" />
+                  </li>
+                ))}
               </ul>
             )}
           </div>
@@ -400,27 +310,14 @@ export function PatientLookupDrawer({ patientId, appointmentId, onClose }: Patie
         style={{
           marginTop: "14px",
           paddingTop: "12px",
-          borderTop: "1px solid #e2e8f0",
+          borderTop: "1px solid var(--line)",
           display: "flex",
           justifyContent: "flex-end",
         }}
       >
-        <button
-          type="button"
-          onClick={onClose}
-          style={{
-            padding: "6px 14px",
-            borderRadius: "6px",
-            border: "1px solid #cbd5e1",
-            background: "#ffffff",
-            color: "#334155",
-            fontSize: "13px",
-            fontWeight: 600,
-            cursor: "pointer",
-          }}
-        >
+        <Button type="button" variant="outline" size="sm" onClick={onClose}>
           Đóng
-        </button>
+        </Button>
       </div>
     </section>
   );

@@ -1,11 +1,11 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Calendar, CheckCircle2, ChevronLeft, ChevronRight, UserCheck, XCircle } from "lucide-react";
 import { useSession } from "../../lib/session/session-context";
 import { createBrowserApiClient, type PaginatedData } from "../../lib/api/client";
-import { Button, Skeleton, Alert } from "../../components/ui";
+import { Button, ConfirmModal, Skeleton, Alert } from "../../components/ui";
 import { EmptyState, ErrorState } from "../../components/states";
 import { StatusBadge } from "../../components/status-badge";
 import {
@@ -14,7 +14,7 @@ import {
   formatVietnamTime,
   formatPatientDisplay,
 } from "./today-schedule-summary";
-import { getVietnamDayRange } from "../../lib/formatting/date-time";
+import { getVietnamTodayISO } from "../../lib/formatting/date-time";
 import styles from "./dashboard.module.css";
 
 export interface AppointmentItem {
@@ -29,12 +29,26 @@ export interface AppointmentItem {
   patientName?: string;
   doctorName?: string;
   specialtyName?: string;
+  patientSummary?: { id: string; fullName?: string | null } | null;
+  doctorSummary?: { id: string; displayName?: string | null } | null;
+  specialtySummary?: { id: string; name?: string | null } | null;
 }
 
 interface DayVolume {
   dateLabel: string;
   count: number;
   isToday: boolean;
+}
+
+function shiftIsoDate(dateIso: string, deltaDays: number): string {
+  const base = new Date(`${dateIso}T00:00:00+07:00`);
+  const next = new Date(base.getTime() + deltaDays * 86400_000);
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(next);
 }
 
 export function StaffDashboard() {
@@ -44,7 +58,19 @@ export function StaffDashboard() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [now] = useState<Date>(() => new Date());
+  const todayStr = useMemo(() => getVietnamTodayISO(now), [now]);
+  const [selectedDate, setSelectedDate] = useState<string>(() => getVietnamTodayISO());
   const [queueTab, setQueueTab] = useState<"ALL" | "CONFIRMED" | "PENDING">("ALL");
+  const [actionBusyId, setActionBusyId] = useState<string | null>(null);
+  const actionBusyRef = useRef(false);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [confirmAction, setConfirmAction] = useState<{
+    appointment: AppointmentItem;
+    type: "confirm" | "check-in";
+  } | null>(null);
+
+  const selectedDateObj = useMemo(() => new Date(`${selectedDate}T00:00:00+07:00`), [selectedDate]);
+  const isTodaySelected = selectedDate === todayStr;
 
   const loadData = useCallback(async (isBackground = false) => {
     if (session.status !== "authenticated") return;
@@ -56,7 +82,8 @@ export function StaffDashboard() {
     setError(null);
     try {
       const api = createBrowserApiClient(session);
-      const { startUtc, endUtc } = getVietnamDayRange();
+      const startUtc = new Date(`${selectedDate}T00:00:00+07:00`).toISOString();
+      const endUtc = new Date(Date.parse(startUtc) + 86400_000).toISOString();
       const res = await api.get<PaginatedData<AppointmentItem>>("/api/v1/appointments", {
         query: {
           from: startUtc,
@@ -78,7 +105,7 @@ export function StaffDashboard() {
       setLoading(false);
       setIsRefreshing(false);
     }
-  }, [session]);
+  }, [session, selectedDate]);
 
   useEffect(() => {
     if (session.status === "authenticated") {
@@ -88,15 +115,46 @@ export function StaffDashboard() {
     }
   }, [session.status, session.identity?.id, loadData]);
 
-  // Lọc lịch khám hôm nay theo giờ Việt Nam
-  const todayStr = useMemo(() => {
-    return new Intl.DateTimeFormat("en-CA", {
-      timeZone: "Asia/Ho_Chi_Minh",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).format(now);
-  }, [now]);
+  const handleQuickStaffAction = async () => {
+    if (!confirmAction || actionBusyRef.current) return;
+    actionBusyRef.current = true;
+    const { appointment, type } = confirmAction;
+    setActionBusyId(appointment.id);
+    setActionNotice(null);
+    try {
+      const api = createBrowserApiClient(session);
+      const endpoint =
+        type === "confirm"
+          ? `/api/v1/appointments/${encodeURIComponent(appointment.id)}/confirm`
+          : `/api/v1/appointments/${encodeURIComponent(appointment.id)}/check-in`;
+      const idempotencyKey = `staff-dash-${type}-${appointment.id}-${Date.now()}`;
+      const res = await api.patch<AppointmentItem>(endpoint, {
+        body: {},
+        headers: { "Idempotency-Key": idempotencyKey },
+      });
+      setAppointments((prev) =>
+        prev.map((item) => (item.id === appointment.id ? { ...item, ...res.data } : item))
+      );
+      const pName = formatPatientDisplay(
+        appointment.patientName || appointment.patientSummary?.fullName,
+        appointment.patientId
+      );
+      setActionNotice(
+        type === "confirm"
+          ? `Đã xác nhận lịch hẹn của ${pName} thành công.`
+          : `Đã Check-in tiếp đón ${pName} vào hàng đợi chờ bác sĩ khám.`
+      );
+      setConfirmAction(null);
+    } catch (caught: unknown) {
+      setError(
+        caught instanceof Error ? caught.message : "Không thể cập nhật trạng thái lịch hẹn."
+      );
+      setConfirmAction(null);
+    } finally {
+      actionBusyRef.current = false;
+      setActionBusyId(null);
+    }
+  };
 
   const todayAppointments = useMemo(() => {
     return appointments.filter((item) => {
@@ -107,12 +165,12 @@ export function StaffDashboard() {
           month: "2-digit",
           day: "2-digit",
         }).format(new Date(item.scheduledStartAt));
-        return itemDate === todayStr;
+        return itemDate === selectedDate;
       } catch {
         return false;
       }
     });
-  }, [appointments, todayStr]);
+  }, [appointments, selectedDate]);
 
   // Hàng đợi cần xử lý của nhân viên: PENDING (cần xác nhận) + CONFIRMED (cần đón tiếp/check-in)
   const pendingAppointments = useMemo(() => {
@@ -198,7 +256,62 @@ export function StaffDashboard() {
         session={session}
         loading={isRefreshing || loading}
         onRefresh={() => void loadData(false)}
-      />
+      >
+        <div className={styles.shiftNavigator} aria-label="Điều hướng ngày tiếp đón">
+          <div className={styles.shiftDateGroup}>
+            <Calendar size={15} aria-hidden="true" className={styles.shiftCalendarIcon} />
+            <span className={styles.shiftDateLabel}>
+              {isTodaySelected ? "Ca trực hôm nay:" : "Ca trực ngày:"}{" "}
+              <strong>{formatVietnamDate(selectedDateObj)}</strong>
+            </span>
+          </div>
+          <div className={styles.shiftNavControls}>
+            <button
+              type="button"
+              className={styles.shiftNavBtn}
+              onClick={() => setSelectedDate((d) => shiftIsoDate(d, -1))}
+              title="Xem ca trực ngày hôm trước"
+            >
+              <ChevronLeft size={15} aria-hidden="true" />
+              <span>Hôm trước</span>
+            </button>
+            <button
+              type="button"
+              className={`${styles.shiftNavBtn} ${isTodaySelected ? styles.shiftNavBtnActive : ""}`}
+              onClick={() => setSelectedDate(todayStr)}
+              disabled={isTodaySelected}
+            >
+              Hôm nay
+            </button>
+            <button
+              type="button"
+              className={styles.shiftNavBtn}
+              onClick={() => setSelectedDate((d) => shiftIsoDate(d, 1))}
+              title="Xem ca trực ngày tiếp theo"
+            >
+              <span>Hôm sau</span>
+              <ChevronRight size={15} aria-hidden="true" />
+            </button>
+            <input
+              type="date"
+              value={selectedDate}
+              onChange={(e) => {
+                if (e.target.value) setSelectedDate(e.target.value);
+              }}
+              className={styles.shiftDateInput}
+              aria-label="Chọn ngày điều phối"
+            />
+          </div>
+        </div>
+      </TodayScheduleSummary>
+
+      {actionNotice && (
+        <div style={{ marginBottom: 16 }}>
+          <Alert variant="success" title="Cập nhật hàng đợi thành công" onClose={() => setActionNotice(null)}>
+            {actionNotice}
+          </Alert>
+        </div>
+      )}
 
       {error && appointments.length === 0 && (
         <ErrorState message={error} onRetry={() => void loadData(false)} />
@@ -286,20 +399,44 @@ export function StaffDashboard() {
                       <StatusBadge status={item.status} size="sm" />
                     </div>
                     <div className={styles.queuePatient}>
-                      {formatPatientDisplay(item.patientName, item.patientId)}
+                      {formatPatientDisplay(item.patientName || item.patientSummary?.fullName, item.patientId)}
                     </div>
                     <div className={styles.queueMeta}>
-                      <span>Lý do: {item.reason || "Khám thông thường"}</span>
+                      <span>
+                        {item.doctorName || item.doctorSummary?.displayName || "Bác sĩ phụ trách"}
+                        {(item.specialtyName || item.specialtySummary?.name)
+                          ? ` · ${item.specialtyName || item.specialtySummary?.name}`
+                          : ""}
+                      </span>
+                      {item.reason ? <span>· Lý do: {item.reason}</span> : null}
                     </div>
                   </div>
 
-                  <div className={styles.queueActions}>
-                    <Link href={`/appointments?id=${encodeURIComponent(item.id)}`}>
+                  <div className={styles.queueActions} style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    {item.status === "CONFIRMED" ? (
                       <Button
-                        variant={item.status === "CONFIRMED" ? "primary" : "secondary"}
+                        variant="primary"
                         size="sm"
+                        disabled={actionBusyId === item.id}
+                        onClick={() => setConfirmAction({ appointment: item, type: "check-in" })}
                       >
-                        {item.status === "CONFIRMED" ? "Tiếp đón" : "Xử lý"}
+                        <UserCheck size={14} aria-hidden="true" />
+                        <span>{actionBusyId === item.id ? "Đang lưu…" : "Check-in tiếp đón"}</span>
+                      </Button>
+                    ) : (
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        disabled={actionBusyId === item.id}
+                        onClick={() => setConfirmAction({ appointment: item, type: "confirm" })}
+                      >
+                        <CheckCircle2 size={14} aria-hidden="true" />
+                        <span>{actionBusyId === item.id ? "Đang lưu…" : "Xác nhận lịch"}</span>
+                      </Button>
+                    )}
+                    <Link href={`/appointments?id=${encodeURIComponent(item.id)}`}>
+                      <Button variant="secondary" size="sm">
+                        Chi tiết
                       </Button>
                     </Link>
                   </div>
@@ -392,7 +529,7 @@ export function StaffDashboard() {
               })}
             </div>
             <p style={{ fontSize: "0.75rem", color: "var(--muted)", margin: 0, textAlign: "center" }}>
-              Số liệu cập nhật theo giờ Việt Nam (UTC+7)
+              Số liệu cập nhật theo ca trực trong ngày
             </p>
           </section>
 
@@ -415,6 +552,44 @@ export function StaffDashboard() {
           </section>
         </aside>
       </div>
+
+      <ConfirmModal
+        isOpen={Boolean(confirmAction)}
+        onCancel={() => setConfirmAction(null)}
+        onConfirm={() => void handleQuickStaffAction()}
+        title={
+          confirmAction?.type === "check-in"
+            ? "Xác nhận tiếp đón (Check-in)"
+            : "Xác nhận duyệt lịch hẹn"
+        }
+        description={
+          confirmAction
+            ? confirmAction.type === "check-in"
+              ? `Ghi nhận bệnh nhân ${formatPatientDisplay(
+                  confirmAction.appointment.patientName ||
+                    confirmAction.appointment.patientSummary?.fullName,
+                  confirmAction.appointment.patientId
+                )} (${formatVietnamTime(
+                  confirmAction.appointment.scheduledStartAt
+                )} – ${formatVietnamTime(
+                  confirmAction.appointment.scheduledEndAt
+                )}) đã có mặt tại phòng khám và chuyển vào hàng đợi chờ bác sĩ khám?`
+              : `Xác nhận duyệt lịch hẹn khám cho bệnh nhân ${formatPatientDisplay(
+                  confirmAction.appointment.patientName ||
+                    confirmAction.appointment.patientSummary?.fullName,
+                  confirmAction.appointment.patientId
+                )} (${formatVietnamTime(
+                  confirmAction.appointment.scheduledStartAt
+                )} – ${formatVietnamTime(confirmAction.appointment.scheduledEndAt)})?`
+            : ""
+        }
+        confirmLabel={
+          confirmAction?.type === "check-in" ? "Xác nhận Check-in" : "Xác nhận lịch hẹn"
+        }
+        cancelLabel="Quay lại"
+        variant="primary"
+        isLoading={Boolean(actionBusyId)}
+      />
     </div>
   );
 }

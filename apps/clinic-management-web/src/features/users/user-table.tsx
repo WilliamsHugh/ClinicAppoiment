@@ -109,23 +109,40 @@ export function UserTable({
           <tbody>
             {users.map((user) => {
               const isSelf = Boolean(currentUserId && user.id === currentUserId);
+              const initials =
+                (user.fullName || user.email || "ND")
+                  .trim()
+                  .split(/\s+/)
+                  .slice(-2)
+                  .map((w) => w[0]?.toUpperCase() ?? "")
+                  .join("") || "ND";
 
               return (
                 <tr key={user.id} className={styles.tr}>
                   <td className={styles.td}>
-                    <div className={styles.userName}>
-                      {user.fullName}
-                      {isSelf && (
-                        <span className={styles.selfTag} title="Tài khoản hiện tại của bạn">
-                          (Bạn)
-                        </span>
-                      )}
-                    </div>
-                    {user.createdAt && (
-                      <div className={styles.userJoinedDate}>
-                        Tạo ngày: {formatVietnamDateShort(user.createdAt)}
+                    <div className={styles.userIdentityCell}>
+                      <span
+                        className={`${styles.userAvatar} ${styles[`userAvatar_${user.role}`] || ""}`}
+                        aria-hidden="true"
+                      >
+                        {initials}
+                      </span>
+                      <div>
+                        <div className={styles.userName}>
+                          {user.fullName}
+                          {isSelf && (
+                            <span className={styles.selfTag} title="Tài khoản hiện tại của bạn">
+                              (Bạn)
+                            </span>
+                          )}
+                        </div>
+                        {user.createdAt && (
+                          <div className={styles.userJoinedDate}>
+                            Tạo ngày: {formatVietnamDateShort(user.createdAt)}
+                          </div>
+                        )}
                       </div>
-                    )}
+                    </div>
                   </td>
                   <td className={styles.td}>
                     <div className={styles.userEmail}>{user.email}</div>

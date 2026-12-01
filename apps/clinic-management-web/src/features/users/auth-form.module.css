@@ -13,8 +13,10 @@
   max-width: 440px;
   padding: 40px 48px;
   border: 1px solid var(--line);
+  border-top: 4px solid var(--brand);
   border-radius: var(--radius-lg);
   background: var(--surface);
+  box-shadow: var(--shadow-md);
 }
 
 .brandHeader {
@@ -47,12 +49,93 @@
 }
 
 .passwordField { position: relative; }
-.passwordField input { padding-right: 48px !important; }
-.passwordToggle { position: absolute; right: 0; top: 24px; min-width: 44px; min-height: 44px; padding: 8px; }
+.passwordField input { padding-right: 44px !important; }
+.passwordField input::-ms-reveal,
+.passwordField input::-ms-clear {
+  display: none;
+}
+.passwordToggle {
+  position: absolute;
+  right: 5px;
+  top: 28px;
+  width: 34px;
+  height: 34px;
+  min-width: 34px !important;
+  min-height: 34px !important;
+  padding: 0 !important;
+  border: none !important;
+  border-radius: 6px;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #64748b;
+}
+.passwordToggle:hover:not(:disabled) {
+  background: #f1f5f9 !important;
+  color: #0f172a !important;
+  border: none !important;
+}
 .rememberLabel { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 0.875rem; cursor: pointer; }
 .rememberLabel input { width: 20px; height: 20px; min-height: 0; margin: 0; accent-color: var(--brand); }
 .actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 12px; }
 .card button { min-height: 44px; }
+
+.enrollBox {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  text-align: center;
+}
+
+.qrFrame {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto;
+  padding: 10px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+}
+
+.secretBox {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #ffffff;
+  border: 1px dashed #cbd5e1;
+  font-size: 0.78rem;
+  color: #475569;
+}
+
+.secretCode {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.875rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #0f172a;
+  word-break: break-all;
+}
+
+.enrollSwitchBtn {
+  background: none;
+  border: none;
+  padding: 4px 8px;
+  min-height: 32px !important;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #2563eb;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.enrollSwitchBtn:hover:not(:disabled) {
+  color: #1d4ed8;
+}
 
 @media (max-width: 480px) {
   .card { padding: 32px 24px; }

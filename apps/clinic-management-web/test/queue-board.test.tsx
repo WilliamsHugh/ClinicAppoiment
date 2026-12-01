@@ -101,7 +101,7 @@ describe("Clinic Queue Board", () => {
     await click(button("Xác nhận", ticket("PENDING")));
     expect(writes(fetcher)).toHaveLength(0);
     expect(confirmation().textContent).toContain("Nguyễn Văn An");
-    expect(confirmation().textContent).toContain("08:00–08:30 (UTC+7)");
+    expect(confirmation().textContent).toContain("08:00–08:30");
     await click(button("Xác nhận lịch hẹn", confirmation()));
     expect(ticket("CONFIRMED")).toBeDefined();
     await click(button("Check-in", ticket("CONFIRMED")));

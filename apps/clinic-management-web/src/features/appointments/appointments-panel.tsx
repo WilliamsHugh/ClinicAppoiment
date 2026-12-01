@@ -154,19 +154,52 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
           status: selectedStatus === "ALL" ? undefined : selectedStatus,
           page,
           limit: 20,
+          include: "names",
         });
 
         if (request !== requestRef.current) return;
-        const items = res.data.items;
+        const rawItems = res.data.items;
+        const items =
+          role === "DOCTOR"
+            ? rawItems.filter((item) => item.status !== "PENDING")
+            : rawItems;
         setAppointments(items);
         setLoadedQuery(queryKey);
-        setTotalCount(res.data.total ?? items.length);
+        setTotalCount(
+          role === "DOCTOR" && (res.data.total ?? rawItems.length) <= rawItems.length
+            ? items.length
+            : (res.data.total ?? items.length)
+        );
         setIsStaleData(false);
 
-        // Resolve patient names asynchronously
+        const inlinePatientNames: Record<string, string> = {};
+        const inlineDoctorNames: Record<string, string> = {};
+        const inlineSpecialtyNames: Record<string, string> = {};
+
+        for (const item of items) {
+          const pName = item.patientName?.trim() || item.patientSummary?.fullName?.trim();
+          if (pName) inlinePatientNames[item.patientId] = pName;
+          const dName = item.doctorName?.trim() || item.doctorSummary?.displayName?.trim();
+          if (dName) inlineDoctorNames[item.doctorId] = dName;
+          const sName = item.specialtyName?.trim() || item.specialtySummary?.name?.trim();
+          const sId = item.specialtyId || item.specialtySummary?.id;
+          if (sName && sId) inlineSpecialtyNames[sId] = sName;
+        }
+
+        if (Object.keys(inlinePatientNames).length > 0) {
+          setPatientsMap((prev) => ({ ...prev, ...inlinePatientNames }));
+        }
+        if (Object.keys(inlineDoctorNames).length > 0) {
+          setDoctorsMap((prev) => ({ ...prev, ...inlineDoctorNames }));
+        }
+        if (Object.keys(inlineSpecialtyNames).length > 0) {
+          setSpecialtiesMap((prev) => ({ ...prev, ...inlineSpecialtyNames }));
+        }
+
+        // Resolve remaining patient names asynchronously when not included inline
         const unresolvedPatientIds = items
           .map((a) => a.patientId)
-          .filter((id) => !patientsMap[id]);
+          .filter((id) => !patientsMap[id] && !inlinePatientNames[id]);
 
         if (unresolvedPatientIds.length > 0) {
           const uniqueIds = Array.from(new Set(unresolvedPatientIds));
@@ -232,8 +265,18 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
     const q = searchQuery.trim().toLowerCase();
 
     return currentAppointments.filter((appt) => {
-      const patientName = patientsMap[appt.patientId]?.toLowerCase() || "";
-      const doctorName = doctorsMap[appt.doctorId]?.toLowerCase() || "";
+      const patientName = (
+        appt.patientName ||
+        appt.patientSummary?.fullName ||
+        patientsMap[appt.patientId] ||
+        ""
+      ).toLowerCase();
+      const doctorName = (
+        appt.doctorName ||
+        appt.doctorSummary?.displayName ||
+        doctorsMap[appt.doctorId] ||
+        ""
+      ).toLowerCase();
       const reason = appt.reason?.toLowerCase() || "";
       const shortId = appt.patientId.slice(-4).toLowerCase();
 
@@ -320,8 +363,14 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
     }
   };
 
+  const resolvePatientName = (appointment: Appointment) =>
+    appointment.patientName ||
+    appointment.patientSummary?.fullName ||
+    patientsMap[appointment.patientId] ||
+    "Bệnh nhân phòng khám";
+
   const handleConfirm = (appointment: Appointment) => {
-    const pName = patientsMap[appointment.patientId] || `Bệnh nhân #${appointment.patientId.slice(-4).toUpperCase()}`;
+    const pName = resolvePatientName(appointment);
     setConfirmDialog({
       isOpen: true,
       appointment,
@@ -335,7 +384,7 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
   };
 
   const handleCheckIn = (appointment: Appointment) => {
-    const pName = patientsMap[appointment.patientId] || `Bệnh nhân #${appointment.patientId.slice(-4).toUpperCase()}`;
+    const pName = resolvePatientName(appointment);
     setConfirmDialog({
       isOpen: true,
       appointment,
@@ -419,7 +468,7 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
   };
 
   const handleRequestCancel = (appointment: Appointment) => {
-    const pName = patientsMap[appointment.patientId] || `Bệnh nhân #${appointment.patientId.slice(-4).toUpperCase()}`;
+    const pName = resolvePatientName(appointment);
     setConfirmDialog({
       isOpen: true,
       appointment,
@@ -433,7 +482,7 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
   };
 
   const handleRequestNoShow = (appointment: Appointment) => {
-    const pName = patientsMap[appointment.patientId] || `Bệnh nhân #${appointment.patientId.slice(-4).toUpperCase()}`;
+    const pName = resolvePatientName(appointment);
     setConfirmDialog({
       isOpen: true,
       appointment,
@@ -454,7 +503,12 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
     const dateTime = new Intl.DateTimeFormat("vi-VN", {
       timeZone: "Asia/Ho_Chi_Minh", dateStyle: "short", timeStyle: "short", hourCycle: "h23",
     }).format(new Date(appointment.scheduledStartAt));
-    return `${doctorsMap[appointment.doctorId] ?? "Chưa có tên bác sĩ"} · ${dateTime} (UTC+7).`;
+    const doctorLabel =
+      appointment.doctorName ||
+      appointment.doctorSummary?.displayName ||
+      doctorsMap[appointment.doctorId] ||
+      "Chưa có tên bác sĩ";
+    return `${doctorLabel} · ${dateTime}.`;
   }
 
   const handleResetFilters = () => {
@@ -496,11 +550,13 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
       {/* Page Header */}
       <PageHeader
         pathname="/appointments"
+        role={role}
         actions={onOpenQueue ? <Button variant="secondary" type="button" onClick={onOpenQueue}>Bảng hàng đợi</Button> : undefined}
       />
 
       {/* Filter Bar */}
       <AppointmentFilterBar
+        role={role}
         date={selectedDate}
         onDateChange={(d) => {
           setSelectedDate(d);

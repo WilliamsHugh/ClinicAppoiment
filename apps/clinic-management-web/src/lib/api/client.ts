@@ -147,7 +147,8 @@ export class ApiClient {
         method,
         headers,
         body: options.body === undefined ? undefined : JSON.stringify(options.body),
-        signal: controller.signal
+        signal: controller.signal,
+        cache: "no-store"
       });
       const requestId = response.headers.get("X-Request-Id") ?? undefined;
       const text = await response.text();
@@ -166,6 +167,21 @@ export class ApiClient {
       if (!response.ok || envelope.success !== true) {
         const failure = envelope as ErrorEnvelope;
         if (response.status === 401) await this.options.session.handleUnauthorized?.();
+        if (
+          response.status === 403 &&
+          (failure.error?.code === "AUTH_SESSION_LOCKED" || failure.error?.message === "Session is locked")
+        ) {
+          if (typeof window !== "undefined") {
+            window.dispatchEvent(new CustomEvent("clinic:session-locked"));
+          }
+          throw new ApiClientError(
+            "Phiên làm việc đã tạm khóa do không hoạt động. Vui lòng nhập mã TOTP 6 số để mở khóa.",
+            response.status,
+            "AUTH_SESSION_LOCKED",
+            Array.isArray(failure.error?.details) ? failure.error.details : [],
+            failure.requestId ?? requestId
+          );
+        }
         throw new ApiClientError(
           failure.error?.message ?? `Yêu cầu thất bại (${response.status}).`,
           response.status,

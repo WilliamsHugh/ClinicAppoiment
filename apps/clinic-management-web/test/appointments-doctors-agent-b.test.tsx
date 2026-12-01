@@ -125,7 +125,7 @@ async function renderDoctor(role: ClinicRole, id = "user-1", override?: DoctorOv
 }
 
 describe("TV3 / M2-BOOKING-005 doctor task tabs", () => {
-  it.each(["STAFF", "DOCTOR", "ADMIN"] as const)("keeps specialty management scoped to ADMIN for %s", async (role) => {
+  it.each(["STAFF", "ADMIN"] as const)("keeps specialty management scoped to ADMIN for %s", async (role) => {
     const fetcher = await renderDoctor(role);
     await switchDoctorTab("Chuyên khoa");
     expect(host.textContent).toContain("Nội tổng quát");
@@ -133,25 +133,23 @@ describe("TV3 / M2-BOOKING-005 doctor task tabs", () => {
     expect(fetcher.mock.calls.filter(([, options]) => options?.method === "PATCH")).toHaveLength(0);
   });
 
-  it("selects a doctor's own profile by userId even when another doctor is listed first", async () => {
+  it("selects a doctor's own profile by userId and hides multi-doctor tabs for DOCTOR", async () => {
     const fetcher = await renderDoctor("DOCTOR", mockDoctor.userId);
-    expect(host.querySelector<HTMLSelectElement>("select")!.value).toBe(mockDoctor.id);
+    expect(host.querySelectorAll('[role="tab"]')).toHaveLength(0);
+    expect(host.querySelector('[aria-label="Chọn bác sĩ xem lịch"]')).toBeNull();
     expect(host.querySelector('[aria-label="Quản lý lịch làm việc"]')).not.toBeNull();
+    expect(host.textContent).toContain(mockDoctor.displayName);
     expect(fetcher.mock.calls.some(([url]) => new URL(String(url)).pathname.includes("other-doctor/"))).toBe(false);
     expect(fetcher.mock.calls.some(([url]) => new URL(String(url)).pathname === "/api/v1/doctors/me")).toBe(false);
   });
 
   it("does not choose an unrelated doctor or grant management when its own profile cannot be resolved", async () => {
     const fetcher = await renderDoctor("DOCTOR", "unresolved-user");
-    expect(host.querySelector<HTMLSelectElement>("select")!.value).toBe("");
-    expect(fetcher.mock.calls.some(([url]) => /\/schedules|\/time-offs/.test(String(url)))).toBe(false);
-    await switchDoctorTab("Danh sách bác sĩ");
-    const doctor = Array.from(host.querySelectorAll("button")).find((item) => item.textContent?.includes(mockDoctor.displayName))!;
-    await act(async () => doctor.click());
-    expect(host.querySelector('[aria-label="Lịch làm việc định kỳ"]')).not.toBeNull();
+    expect(host.querySelectorAll('[role="tab"]')).toHaveLength(0);
     expect(host.querySelector('[aria-label="Quản lý lịch làm việc"]')).toBeNull();
     expect(host.querySelector('[aria-label="Thời gian nghỉ"]')).toBeNull();
-    expect(fetcher.mock.calls.some(([url]) => String(url).includes("/time-offs"))).toBe(false);
+    expect(host.textContent).toContain("Chưa tìm thấy hồ sơ lịch làm việc gắn với tài khoản bác sĩ của bạn");
+    expect(fetcher.mock.calls.some(([url]) => /\/schedules|\/time-offs/.test(String(url)))).toBe(false);
   });
 
   it("keeps time off and slots available when recurring schedules fail", async () => {
@@ -162,7 +160,7 @@ describe("TV3 / M2-BOOKING-005 doctor task tabs", () => {
     });
     expect(host.textContent).toContain("Không thể tải ca làm việc");
     expect(host.textContent).toContain("Nghỉ tập huấn");
-    expect(host.querySelector('[aria-label="Khung giờ khả dụng (UTC+7)"]')).not.toBeNull();
+    expect(host.querySelector('[aria-label="Khung giờ khả dụng"]')).not.toBeNull();
     expect(host.textContent).not.toContain("Chưa có lịch làm việc định kỳ");
   });
 
@@ -180,7 +178,7 @@ describe("TV3 / M2-BOOKING-005 doctor task tabs", () => {
     await act(async () => next.click());
     expect(host.textContent).toContain("Nghỉ trang sau");
     expect(host.textContent).not.toContain("Nghỉ trang đầu");
-    expect(host.querySelector<HTMLSelectElement>("select")!.value).toBe(mockDoctor.id);
+    expect(host.textContent).toContain(mockDoctor.displayName);
     expect(fetcher.mock.calls.filter(([url]) => String(url).includes("/time-offs"))
       .map(([url]) => new URL(String(url)).searchParams.get("page"))).toEqual(["1", "2"]);
   });

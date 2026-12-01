@@ -69,7 +69,9 @@ function AuthenticatedQueue({ session, PatientLookup, hideHeader = false }: Queu
   }, [api, date, revision]);
 
   const refresh = () => setRevision((value) => value + 1);
-  const visible = loadedDate === date ? items : [];
+  const rawVisible = loadedDate === date ? items : [];
+  const visible = role === "DOCTOR" ? rawVisible.filter((item) => item.status !== "PENDING") : rawVisible;
+  const visibleColumns = role === "DOCTOR" ? columns.filter((col) => col.status !== "PENDING") : columns;
   const canAct = !loading && !error && !busyId && !!date && loadedDate === date;
   function updated(item: Appointment, label: string) {
     setItems((rows) => rows.map((row) => row.id === item.id ? { ...row, ...item } : row));
@@ -109,7 +111,7 @@ function AuthenticatedQueue({ session, PatientLookup, hideHeader = false }: Queu
   }
   return <div className={styles.board}>
     {!hideHeader && <header><h1>Hàng đợi khám</h1>
-      <p className={styles.muted}>{role === "DOCTOR" ? "Lịch khám được phân công cho bạn." : "Theo dõi lịch hẹn và đón tiếp bệnh nhân trong ngày."} Giờ Việt Nam (UTC+7).</p>
+      <p className={styles.muted}>{role === "DOCTOR" ? "Lịch khám được phân công cho bạn." : "Theo dõi lịch hẹn và đón tiếp bệnh nhân trong ngày."}</p>
     </header>}
     <section className={styles.toolbar} aria-label="Bộ lọc lịch hẹn">
       <label>Ngày khám<input type="date" required value={date} disabled={!!busyId}
@@ -133,7 +135,7 @@ function AuthenticatedQueue({ session, PatientLookup, hideHeader = false }: Queu
         <p>Chọn ngày khác hoặc tải lại để kiểm tra lịch mới.</p><button type="button" onClick={refresh}>Kiểm tra lại</button>
       </section>}
       <div className={styles.columns} aria-label="Bảng hàng đợi" aria-busy={loading ? "true" : undefined} style={{ opacity: loading ? 0.75 : 1, transition: "opacity 0.2s ease" }}>
-        {columns.map((column) => {
+        {visibleColumns.map((column) => {
           const rows = visible.filter((item) => item.status === column.status);
           return <section key={column.status} className={styles.column} aria-label={column.title}>
             <header className={styles.columnHeader}><h2>{column.title}</h2><span aria-label={`${rows.length} lịch hẹn`}>{rows.length}</span></header>
@@ -156,7 +158,7 @@ function AuthenticatedQueue({ session, PatientLookup, hideHeader = false }: Queu
       onConfirm={() => confirmation ? quickAction(confirmation.item, confirmation.action) : undefined}>
       {confirmation && <>
         <p><strong>{confirmation.item.patientName}</strong> · {confirmation.item.doctorName}</p>
-        <p>{date} · {clinicTime(confirmation.item.scheduledStartAt)}–{clinicTime(confirmation.item.scheduledEndAt)} (UTC+7)</p>
+        <p>{date} · {clinicTime(confirmation.item.scheduledStartAt)}–{clinicTime(confirmation.item.scheduledEndAt)}</p>
         <p>{confirmation.action === "check-in"
           ? "Ghi nhận bệnh nhân đã có mặt tại phòng khám và chuyển vào hàng đợi chờ khám?"
           : "Xác nhận lịch hẹn khám cho bệnh nhân này?"}</p>

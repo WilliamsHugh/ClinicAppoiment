@@ -1,4 +1,4 @@
-import React, { useId, useState } from "react";
+import React from "react";
 import type { ClinicRole } from "../../lib/session/session";
 import type { Appointment } from "./appointment-api";
 import { allowedActions } from "./queue-api";
@@ -26,9 +26,8 @@ export function AppointmentActionMenu({
   onViewRecord,
 }: AppointmentActionMenuProps) {
   const isDoctor = role === "DOCTOR";
+  const isStaffOrAdmin = role === "STAFF" || role === "ADMIN";
   const actions = role ? allowedActions(role, appointment.status) : [];
-  const [expanded, setExpanded] = useState(false);
-  const secondaryId = useId();
   const { status } = appointment;
 
   return (
@@ -53,25 +52,9 @@ export function AppointmentActionMenu({
           disabled={inFlight}
           onClick={() => onCheckIn(appointment)}
           className={`${styles.actionBtn} ${styles.actionBtnCheckIn}`}
-          title="Check-in cho bệnh nhân"
+          title="Check-in tiếp đón bệnh nhân"
         >
           {inFlight ? "Đang xử lý..." : "Check-in"}
-        </button>
-      )}
-
-      {actions.includes("cancel") && <button type="button" className={styles.moreActions}
-        aria-expanded={expanded} aria-controls={secondaryId} disabled={inFlight}
-        onClick={() => setExpanded((value) => !value)}>Thao tác khác</button>}
-      <div id={secondaryId} className={styles.secondaryActions} data-expanded={expanded}>
-      {actions.includes("cancel") && (
-        <button
-          type="button"
-          disabled={inFlight}
-          onClick={() => onRequestCancel(appointment)}
-          className={`${styles.actionBtn} ${styles.actionBtnCancel}`}
-          title="Hủy lịch hẹn này"
-        >
-          {inFlight ? "Đang xử lý..." : "Hủy"}
         </button>
       )}
 
@@ -87,7 +70,33 @@ export function AppointmentActionMenu({
           {inFlight ? "Đang xử lý..." : "Không đến"}
         </button>
       )}
-      </div>
+
+      {/* STAFF & ADMIN: Hủy khi status = PENDING hoặc CONFIRMED */}
+      {actions.includes("cancel") && (
+        <button
+          type="button"
+          disabled={inFlight}
+          onClick={() => onRequestCancel(appointment)}
+          className={`${styles.actionBtn} ${styles.actionBtnCancel}`}
+          title="Hủy lịch hẹn này"
+        >
+          {inFlight ? "Đang xử lý..." : "Hủy"}
+        </button>
+      )}
+
+      {/* STAFF & ADMIN: Hiển thị hướng dẫn trạng thái khi ca khám đã qua bước lễ tân */}
+      {isStaffOrAdmin && status === "CHECKED_IN" && (
+        <span className={styles.actionStatusHintInfo}>Đang chờ bác sĩ khám</span>
+      )}
+      {isStaffOrAdmin && status === "COMPLETED" && (
+        <span className={styles.actionStatusHintSuccess}>Ca khám đã hoàn tất</span>
+      )}
+      {isStaffOrAdmin && status === "CANCELLED" && (
+        <span className={styles.actionStatusHintMuted}>Đã hủy lịch hẹn</span>
+      )}
+      {isStaffOrAdmin && status === "NO_SHOW" && (
+        <span className={styles.actionStatusHintMuted}>Đã ghi nhận vắng mặt</span>
+      )}
 
       {/* DOCTOR: Xem hồ sơ hoặc khám bệnh khi status = CHECKED_IN hoặc COMPLETED */}
       {isDoctor && (status === "CHECKED_IN" || status === "COMPLETED") && (
@@ -100,6 +109,24 @@ export function AppointmentActionMenu({
         >
           {status === "CHECKED_IN" ? "Khám bệnh" : "Xem hồ sơ"}
         </button>
+      )}
+
+      {/* DOCTOR: Hiển thị trạng thái chờ lễ tân thay vì để trống cột Thao tác */}
+      {isDoctor && status === "CONFIRMED" && (
+        <span className={styles.actionStatusHint} title="Lễ tân cần Check-in khi bệnh nhân tới phòng khám">
+          Chờ lễ tân Check-in
+        </span>
+      )}
+      {isDoctor && status === "PENDING" && (
+        <span className={styles.actionStatusHint} title="Lịch hẹn mới đặt, đang chờ lễ tân xác nhận">
+          Chờ lễ tân duyệt lịch
+        </span>
+      )}
+      {isDoctor && status === "CANCELLED" && (
+        <span className={styles.actionStatusHintMuted}>Ca hẹn đã hủy</span>
+      )}
+      {isDoctor && status === "NO_SHOW" && (
+        <span className={styles.actionStatusHintMuted}>Bệnh nhân vắng mặt</span>
       )}
     </div>
   );

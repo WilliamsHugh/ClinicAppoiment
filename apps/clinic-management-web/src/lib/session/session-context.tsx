@@ -1,8 +1,8 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ApiClientError } from "../api/client";
-import { isClinicManagementRole, unauthenticatedSession, type Session, type SessionIdentity, type SessionStatus } from "./session";
+import { isClinicManagementRole, unauthenticatedSession, type MfaEnrollmentInfo, type Session, type SessionIdentity, type SessionStatus } from "./session";
 
 const SESSION_STORAGE_KEY = "clinic_web_session";
 const RECOVERY_MESSAGE = "Chưa thể làm mới phiên đăng nhập. Kiểm tra kết nối và thử lại. Thông tin phiên vẫn được giữ trên trình duyệt này.";
@@ -219,13 +219,69 @@ function RealSessionProvider({ children }: { children: ReactNode }) {
     const syncLogout = (event: StorageEvent) => {
       if (event.key === SESSION_STORAGE_KEY && !event.newValue) clearLocalSession();
     };
+    const onSessionLocked = () => {
+      if (current.current) setStatus("locked");
+    };
     window.addEventListener("online", recoverOnline);
     window.addEventListener("storage", syncLogout);
+    window.addEventListener("clinic:session-locked", onSessionLocked);
     return () => {
       window.removeEventListener("online", recoverOnline);
       window.removeEventListener("storage", syncLogout);
+      window.removeEventListener("clinic:session-locked", onSessionLocked);
     };
   }, [clearLocalSession, refreshSession]);
+
+  const startPendingMfaEnrollment = useCallback(
+    async (accessToken: string, sessionId?: string): Promise<MfaEnrollmentInfo> => {
+      const enrollRes = await fetch(`${baseUrl}/api/v1/auth/mfa/totp/enroll`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({}),
+      });
+      const enrollPayload = await enrollRes.json();
+      if (!enrollRes.ok || !enrollPayload.success || !enrollPayload.data?.factorId) {
+        throw new Error(
+          enrollPayload?.error?.message || "Không thể khởi tạo mã QR xác thực 2 bước (TOTP)."
+        );
+      }
+      const { factorId, secret, qrCode } = enrollPayload.data as {
+        factorId: string;
+        secret: string;
+        qrCode: string;
+      };
+
+      const chRes = await fetch(`${baseUrl}/api/v1/auth/mfa/challenges`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          factorId,
+          purpose: "ENROLL_TOTP",
+          ...(sessionId ? { sessionId } : {}),
+        }),
+      });
+      const chPayload = await chRes.json();
+      if (!chRes.ok || !chPayload.success || !chPayload.data?.challengeId) {
+        throw new Error(
+          chPayload?.error?.message || "Không thể tạo thử thách kích hoạt TOTP."
+        );
+      }
+
+      return {
+        factorId,
+        secret,
+        qrCode,
+        challengeId: chPayload.data.challengeId as string,
+      };
+    },
+    [baseUrl]
+  );
 
   const handleSignIn = async (email: string, password: string) => {
     clearLocalSession();
@@ -249,22 +305,29 @@ function RealSessionProvider({ children }: { children: ReactNode }) {
         pendingMfa.current = { next, sessionId };
         setStatus("unauthenticated");
         let challengeId: string | undefined;
+        let enrollment: MfaEnrollmentInfo | undefined;
         try {
           const chRes = await fetch(`${baseUrl}/api/v1/auth/mfa/challenges`, {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
               Authorization: `Bearer ${next.accessToken}`,
-              ...(sessionId ? { "x-session-id": sessionId } : {}),
             },
-            body: JSON.stringify({ purpose: "STAFF_ADMIN_LOGIN" }),
+            body: JSON.stringify({
+              purpose: "STAFF_ADMIN_LOGIN",
+              ...(sessionId ? { sessionId } : {}),
+            }),
           });
           const chPayload = await chRes.json();
           if (chRes.ok && chPayload.success && chPayload.data?.challengeId) {
             challengeId = chPayload.data.challengeId;
+          } else if (chRes.status === 404 || chRes.status === 403) {
+            // Account has no verified TOTP factor yet -> automatically start first-time QR enrollment
+            enrollment = await startPendingMfaEnrollment(next.accessToken, sessionId);
+            challengeId = enrollment.challengeId;
           }
         } catch { /* challenge creation fallback */ }
-        return { pendingMfa: true, challengeId, sessionId };
+        return { pendingMfa: true, challengeId, sessionId, enrollment };
       }
       if (sessionState === "LOCKED") {
         setStatus("locked");
@@ -292,7 +355,13 @@ function RealSessionProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const handleVerifyMfa = async (code: string, challengeId?: string) => {
+  const handleEnrollMfa = useCallback(async (): Promise<MfaEnrollmentInfo> => {
+    const pending = pendingMfa.current;
+    if (!pending) throw new Error("Không có phiên đăng nhập chờ thiết lập TOTP.");
+    return startPendingMfaEnrollment(pending.next.accessToken, pending.sessionId);
+  }, [startPendingMfaEnrollment]);
+
+  const handleVerifyMfa = async (code: string, challengeId?: string, enrolledFactorId?: string) => {
     const pending = pendingMfa.current;
     if (!pending) throw new Error("Không có phiên đăng nhập chờ xác thực TOTP.");
     setStatus("loading");
@@ -331,6 +400,47 @@ function RealSessionProvider({ children }: { children: ReactNode }) {
         throw new Error(verifyPayload?.error?.message || "Mã xác thực TOTP không chính xác hoặc đã hết hạn.");
       }
 
+      // If we just verified an ENROLL_TOTP challenge during login, the new factor is now 'verified'.
+      // Immediately create and verify a STAFF_ADMIN_LOGIN challenge for this newly verified factor to activate the session.
+      if (verifyPayload.data?.purpose === "ENROLL_TOTP" || enrolledFactorId) {
+        const loginChRes = await fetch(`${baseUrl}/api/v1/auth/mfa/challenges`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${pending.next.accessToken}`,
+          },
+          body: JSON.stringify({
+            purpose: "STAFF_ADMIN_LOGIN",
+            ...(enrolledFactorId ? { factorId: enrolledFactorId } : {}),
+          }),
+        });
+        const loginChPayload = await loginChRes.json();
+        if (!loginChRes.ok || !loginChPayload.success || !loginChPayload.data?.challengeId) {
+          throw new Error(
+            loginChPayload?.error?.message || "Đã kích hoạt TOTP nhưng chưa thể mở phiên đăng nhập."
+          );
+        }
+
+        const loginVerifyRes = await fetch(`${baseUrl}/api/v1/auth/mfa/verify`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${pending.next.accessToken}`,
+          },
+          body: JSON.stringify({
+            challengeId: loginChPayload.data.challengeId,
+            code,
+            sessionId: pending.sessionId,
+          }),
+        });
+        const loginVerifyPayload = await loginVerifyRes.json();
+        if (!loginVerifyRes.ok || !loginVerifyPayload.success) {
+          throw new Error(
+            loginVerifyPayload?.error?.message || "Không thể kích hoạt phiên đăng nhập sau khi thiết lập TOTP."
+          );
+        }
+      }
+
       const next = pending.next;
       try {
         const profileRes = await fetch(`${baseUrl}/api/v1/users/me`, {
@@ -361,10 +471,10 @@ function RealSessionProvider({ children }: { children: ReactNode }) {
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${data.accessToken}`,
-        ...(data.sessionId ? { "x-session-id": data.sessionId } : {}),
       },
       body: JSON.stringify({
         purpose: "UNLOCK_SESSION",
+        ...(data.sessionId ? { sessionId: data.sessionId } : {}),
       }),
     });
     const chPayload = await chRes.json();
@@ -400,6 +510,7 @@ function RealSessionProvider({ children }: { children: ReactNode }) {
     if (!data || status !== "authenticated") return;
     const now = Date.now();
     if (now - lastActivityTime.current < 60_000) return; // Throttled to 1/min
+    lastActivityTime.current = now;
 
     try {
       const res = await fetch(`${baseUrl}/api/v1/auth/session/activity`, {
@@ -407,7 +518,6 @@ function RealSessionProvider({ children }: { children: ReactNode }) {
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${data.accessToken}`,
-          ...(data.sessionId ? { "x-session-id": data.sessionId } : {}),
         },
         body: JSON.stringify({ ...(data.sessionId ? { sessionId: data.sessionId } : {}) }),
       });
@@ -421,9 +531,6 @@ function RealSessionProvider({ children }: { children: ReactNode }) {
       if (res.status === 401) {
         clearLocalSession();
         return;
-      }
-      if (res.ok) {
-        lastActivityTime.current = now;
       }
     } catch {
       // Activity ping failure is non-fatal
@@ -447,7 +554,29 @@ function RealSessionProvider({ children }: { children: ReactNode }) {
     };
   }, [status, handleRecordActivity]);
 
-  const handleSignOut = async () => {
+  const handleUpdateIdentity = useCallback(
+    (patch: Partial<Pick<SessionIdentity, "displayName" | "email" | "phone">>) => {
+      const latest = current.current;
+      if (!latest) return;
+      const nextDisplayName =
+        typeof patch.displayName === "string"
+          ? patch.displayName.trim() && patch.displayName.trim() !== latest.identity.role
+            ? patch.displayName.trim()
+            : undefined
+          : latest.identity.displayName;
+      saveSession({
+        ...latest,
+        identity: {
+          ...latest.identity,
+          ...patch,
+          displayName: nextDisplayName,
+        },
+      });
+    },
+    [saveSession]
+  );
+
+  const handleSignOut = useCallback(async () => {
     const data = current.current;
     clearLocalSession();
     if (data) {
@@ -456,21 +585,54 @@ function RealSessionProvider({ children }: { children: ReactNode }) {
       } catch { /* Local logout is intentional even when the server is unavailable. */ }
     }
     window.location.href = "/";
-  };
+  }, [baseUrl, clearLocalSession]);
 
-  const sessionValue: Session = {
-    status,
-    identity: storedSession?.identity ?? null,
-    sessionId: storedSession?.sessionId,
-    recovery: recoveryMessage ? { message: recoveryMessage, pending: refreshPending, retry: async () => { await refreshSession(); } } : undefined,
-    getAccessToken,
-    signIn: handleSignIn,
-    verifyMfa: handleVerifyMfa,
-    unlockSession: handleUnlockSession,
-    recordActivity: handleRecordActivity,
-    signOut: handleSignOut,
-    handleUnauthorized: async () => { clearLocalSession(); },
-  };
+  const handleUnauthorized = useCallback(async () => {
+    clearLocalSession();
+  }, [clearLocalSession]);
+
+  const recovery = useMemo(
+    () =>
+      recoveryMessage
+        ? {
+            message: recoveryMessage,
+            pending: refreshPending,
+            retry: async () => {
+              await refreshSession();
+            },
+          }
+        : undefined,
+    [recoveryMessage, refreshPending, refreshSession]
+  );
+
+  const sessionValue = useMemo<Session>(
+    () => ({
+      status,
+      identity: storedSession?.identity ?? null,
+      sessionId: storedSession?.sessionId,
+      recovery,
+      getAccessToken,
+      signIn: handleSignIn,
+      verifyMfa: handleVerifyMfa,
+      enrollMfa: handleEnrollMfa,
+      unlockSession: handleUnlockSession,
+      recordActivity: handleRecordActivity,
+      updateIdentity: handleUpdateIdentity,
+      signOut: handleSignOut,
+      handleUnauthorized,
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      status,
+      storedSession,
+      recovery,
+      getAccessToken,
+      handleRecordActivity,
+      handleUpdateIdentity,
+      handleSignOut,
+      handleUnauthorized,
+    ]
+  );
   return <SessionContext.Provider value={sessionValue}>{children}</SessionContext.Provider>;
 }
 

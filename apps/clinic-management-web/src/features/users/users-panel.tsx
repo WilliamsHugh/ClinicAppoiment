@@ -278,7 +278,12 @@ export function UsersPanel() {
 
       {error && (
         <Alert variant="danger" title="Lỗi tải dữ liệu">
-          {error}
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+            <span>{error}</span>
+            <Button type="button" variant="outline" size="sm" onClick={() => void fetchUsers(page)}>
+              Thử lại
+            </Button>
+          </div>
         </Alert>
       )}
 
@@ -308,10 +313,10 @@ export function UsersPanel() {
           }}
         >
           <option value="">Tất cả vai trò</option>
-          <option value="PATIENT">Bệnh nhân (PATIENT)</option>
-          <option value="DOCTOR">Bác sĩ (DOCTOR)</option>
-          <option value="STAFF">Nhân viên tiếp đón (STAFF)</option>
-          <option value="ADMIN">Quản trị viên (ADMIN)</option>
+          <option value="PATIENT">Bệnh nhân</option>
+          <option value="DOCTOR">Bác sĩ chuyên khoa</option>
+          <option value="STAFF">Nhân viên tiếp đón</option>
+          <option value="ADMIN">Quản trị viên</option>
         </select>
 
         <select
@@ -324,10 +329,31 @@ export function UsersPanel() {
           }}
         >
           <option value="">Tất cả trạng thái</option>
-          <option value="ACTIVE">Hoạt động (ACTIVE)</option>
-          <option value="INACTIVE">Chưa kích hoạt (INACTIVE)</option>
-          <option value="LOCKED">Bị khóa (LOCKED)</option>
+          <option value="ACTIVE">Đang hoạt động</option>
+          <option value="INACTIVE">Chưa kích hoạt</option>
+          <option value="LOCKED">Đang bị khóa</option>
         </select>
+
+        {(roleFilter || statusFilter || searchQuery.trim()) && (
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              setRoleFilter("");
+              setStatusFilter("");
+              setSearchQuery("");
+              setDebouncedQuery("");
+              setPage(1);
+            }}
+          >
+            Đặt lại bộ lọc
+          </Button>
+        )}
+
+        <span className={styles.totalPill}>
+          Tổng: <strong>{total}</strong> tài khoản
+        </span>
       </div>
 
       {/* Data Table */}

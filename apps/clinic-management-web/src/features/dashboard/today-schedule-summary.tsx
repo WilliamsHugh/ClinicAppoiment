@@ -2,6 +2,14 @@
 
 import React from "react";
 import Link from "next/link";
+import {
+  Activity,
+  CalendarCheck,
+  FileText,
+  RefreshCw,
+  Stethoscope,
+  Users,
+} from "lucide-react";
 import { Button } from "../../components/ui";
 import { PageHeader } from "../../components/page-header";
 import type { Session } from "../../lib/session/session";
@@ -31,16 +39,11 @@ export function formatVietnamTime(iso: string): string {
   }
 }
 
-export function formatPatientDisplay(patientName?: string | null, patientId?: string): string {
+export function formatPatientDisplay(patientName?: string | null, _patientId?: string): string {
   if (patientName && patientName.trim()) {
     return patientName.trim();
   }
-  if (patientId) {
-    const cleanId = patientId.replace(/-/g, "");
-    const last4 = cleanId.slice(-4).toUpperCase();
-    return `Bệnh nhân #${last4}`;
-  }
-  return "Bệnh nhân";
+  return "Bệnh nhân phòng khám";
 }
 
 export function TodayScheduleSummary({
@@ -51,40 +54,40 @@ export function TodayScheduleSummary({
 }: TodayScheduleSummaryProps) {
   const role = session.identity?.role || "STAFF";
 
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      <PageHeader pathname="/dashboard" />
-
-      {/* Quick Actions Bar */}
-      <nav aria-label="Thao tác nhanh" className={styles.quickActions}>
-        <Link href="/appointments">
-          <Button variant="primary">Hàng đợi khám</Button>
-        </Link>
-        {role === "DOCTOR" && (
-          <Link href="/medical-records">
-            <Button variant="secondary">Hồ sơ bệnh án</Button>
-          </Link>
-        )}
-        {(role === "STAFF" || role === "ADMIN") && (
-          <Link href="/doctors">
-            <Button variant="secondary">Lịch bác sĩ</Button>
-          </Link>
-        )}
-        {role === "ADMIN" && (
-          <>
-            <Link href="/users">
-              <Button variant="secondary">Quản trị người dùng</Button>
-            </Link>
-            <Link href="/health">
-              <Button variant="secondary">Sức khỏe hệ thống</Button>
-            </Link>
-          </>
-        )}
-        <Button variant="ghost" onClick={onRefresh} disabled={loading}>
-          {loading ? "Đang tải…" : "Làm mới dữ liệu"}
+  const quickActionControls = (
+    <nav aria-label="Thao tác nhanh" className={styles.quickActions}>
+      <Link href="/appointments">
+        <Button variant="primary" size="sm">
+          <CalendarCheck size={15} aria-hidden="true" />
+          <span>Hàng đợi khám</span>
         </Button>
-      </nav>
+      </Link>
+      {role === "DOCTOR" && (
+        <Link href="/medical-records">
+          <Button variant="secondary" size="sm">
+            <FileText size={15} aria-hidden="true" />
+            <span>Hồ sơ bệnh án</span>
+          </Button>
+        </Link>
+      )}
+      {role === "STAFF" && (
+        <Link href="/doctors">
+          <Button variant="secondary" size="sm">
+            <Stethoscope size={15} aria-hidden="true" />
+            <span>Lịch bác sĩ</span>
+          </Button>
+        </Link>
+      )}
+      <Button variant="secondary" size="sm" onClick={onRefresh} disabled={loading}>
+        <RefreshCw size={14} aria-hidden="true" className={loading ? styles.spinIcon : undefined} />
+        <span>{loading ? "Đang tải…" : "Làm mới dữ liệu"}</span>
+      </Button>
+    </nav>
+  );
 
+  return (
+    <div className={styles.summaryTopBlock}>
+      <PageHeader pathname="/dashboard" role={role} actions={quickActionControls} />
       {children}
     </div>
   );
