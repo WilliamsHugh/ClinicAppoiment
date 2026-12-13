@@ -68,6 +68,24 @@ async function authRequest(baseUrl: string, path: string, body: unknown, accessT
   }
 }
 
+async function createLoginChallenge(baseUrl: string, accessToken: string): Promise<string> {
+  const headers = { Authorization: `Bearer ${accessToken}` };
+  const factorsResponse = await fetch(`${baseUrl}/api/v1/auth/mfa/factors`, { headers, cache: "no-store" });
+  const factorsPayload = await factorsResponse.json();
+  const factor = factorsPayload?.data?.items?.find((item: { type?: string; status?: string; factorId?: string }) =>
+    item.type === "totp" && item.status === "verified" && typeof item.factorId === "string");
+  if (!factorsResponse.ok || !factor) throw new Error("Tài khoản chưa có TOTP đã xác minh. Liên hệ quản trị viên để thiết lập.");
+  const challengeResponse = await fetch(`${baseUrl}/api/v1/auth/mfa/challenges`, {
+    method: "POST", headers: { ...headers, "Content-Type": "application/json" },
+    body: JSON.stringify({ factorId: factor.factorId, purpose: "STAFF_ADMIN_LOGIN" }),
+  });
+  const challengePayload = await challengeResponse.json();
+  if (!challengeResponse.ok || !challengePayload?.success || !challengePayload?.data?.challengeId) {
+    throw new Error(challengePayload?.error?.message || "Không thể tạo yêu cầu xác thực TOTP.");
+  }
+  return challengePayload.data.challengeId;
+}
+
 const SessionContext = createContext<Session>(unauthenticatedSession);
 
 export function SessionProvider({ children, session: overrideSession }: { children: ReactNode; session?: Session }) {
@@ -235,23 +253,9 @@ function RealSessionProvider({ children }: { children: ReactNode }) {
       const sessionObj = isRecord(payload.data) && isRecord(payload.data.session) ? payload.data.session : null;
       if (sessionObj && sessionObj.status === "PENDING_MFA") {
         const sessionId = typeof sessionObj.sessionId === "string" ? sessionObj.sessionId : undefined;
+        const challengeId = await createLoginChallenge(baseUrl, next.accessToken);
         pendingMfa.current = { next, sessionId };
         setStatus("unauthenticated");
-        let challengeId: string | undefined;
-        try {
-          const chRes = await fetch(`${baseUrl}/api/v1/auth/mfa/challenges`, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${next.accessToken}`,
-            },
-            body: JSON.stringify({ purpose: "STAFF_ADMIN_LOGIN" }),
-          });
-          const chPayload = await chRes.json();
-          if (chRes.ok && chPayload.success && chPayload.data?.challengeId) {
-            challengeId = chPayload.data.challengeId;
-          }
-        } catch { /* challenge creation fallback */ }
         return { pendingMfa: true, challengeId, sessionId };
       }
 
@@ -283,19 +287,7 @@ function RealSessionProvider({ children }: { children: ReactNode }) {
     try {
       let cid = challengeId;
       if (!cid) {
-        const chRes = await fetch(`${baseUrl}/api/v1/auth/mfa/challenges`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${pending.next.accessToken}`,
-          },
-          body: JSON.stringify({ purpose: "STAFF_ADMIN_LOGIN" }),
-        });
-        const chPayload = await chRes.json();
-        if (!chRes.ok || !chPayload.success) {
-          throw new Error(chPayload?.error?.message || "Không thể tạo yêu cầu xác thực TOTP.");
-        }
-        cid = chPayload.data.challengeId;
+        cid = await createLoginChallenge(baseUrl, pending.next.accessToken);
       }
 
       const verifyRes = await fetch(`${baseUrl}/api/v1/auth/mfa/verify`, {
