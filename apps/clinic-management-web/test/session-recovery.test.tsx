@@ -110,6 +110,34 @@ describe("SessionProvider Recovery, Concurrency & Terminal Errors", () => {
     expect(host.querySelector("[data-testid='role']")?.textContent).toBe("DOCTOR");
   });
 
+  it.each([
+    { idleMs: 900_000, absoluteMs: 28_800_000 },
+    { idleMs: 900_000, absoluteMs: 60_000 }
+  ])("signs out a doctor at the earlier session deadline ($idleMs, $absoluteMs)", async ({ idleMs, absoluteMs }) => {
+    vi.useFakeTimers();
+    try {
+      const now = Date.now();
+      const fetcher = vi.spyOn(globalThis, "fetch");
+      localStorage.setItem("clinic_web_session", JSON.stringify({
+        ...mockStoredSession,
+        expiresAt: new Date(now + 3600_000).toISOString(),
+        idleExpiresAt: new Date(now + idleMs).toISOString(),
+        absoluteExpiresAt: new Date(now + absoluteMs).toISOString()
+      }));
+      await act(async () => root.render(<SessionProvider><TestConsumer /></SessionProvider>));
+      const deadline = Math.min(idleMs, absoluteMs);
+      act(() => vi.advanceTimersByTime(deadline - 1));
+      expect(host.querySelector("[data-testid='status']")?.textContent).toBe("authenticated");
+
+      act(() => vi.advanceTimersByTime(1));
+      expect(host.querySelector("[data-testid='status']")?.textContent).toBe("unauthenticated");
+      expect(localStorage.getItem("clinic_web_session")).toBeNull();
+      expect(fetcher).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("shows the password error without remounting the login form while the request is pending", async () => {
     let resolveLogin!: (response: Response) => void;
     const login = new Promise<Response>((resolve) => { resolveLogin = resolve; });
@@ -132,7 +160,7 @@ describe("SessionProvider Recovery, Concurrency & Terminal Errors", () => {
     expect(host.querySelector("button[type='submit']")?.hasAttribute("disabled")).toBe(false);
   });
 
-  it.each(["STAFF", "ADMIN"])("renders the QR and completes first-time %s login with a fresh TOTP", async (role) => {
+  it.each(["STAFF", "ADMIN", "DOCTOR"])("renders the QR and completes first-time %s login", async (role) => {
     let finishLogin!: () => void;
     const login = new Promise<void>((resolve) => { finishLogin = resolve; });
     const sessionId = "00000000-0000-4000-8000-000000000001";
@@ -171,7 +199,10 @@ describe("SessionProvider Recovery, Concurrency & Terminal Errors", () => {
           verifies.push(body);
           if (body.challengeId === enrollChallengeId) {
             enrolled = true;
-            return fixture({ purpose: "ENROLL_TOTP" });
+            return fixture({ purpose: "ENROLL_TOTP", ...(role === "DOCTOR" ? { session: {
+              sessionId, state: "ACTIVE", idleExpiresAt: new Date(Date.now() + 900_000).toISOString(),
+              absoluteExpiresAt: new Date(Date.now() + 28_800_000).toISOString(),
+            } } : {}) });
           }
           return fixture({ purpose: "STAFF_ADMIN_LOGIN", session: { sessionId, state: "ACTIVE" } });
         case "/api/v1/users/me":
@@ -197,6 +228,11 @@ describe("SessionProvider Recovery, Concurrency & Terminal Errors", () => {
     await act(async () => { fillAuthInput(host, "#auth-totp", "012345"); });
     await act(async () => { submitAuthForm(host); });
     expect(verifies).toEqual([{ challengeId: enrollChallengeId, code: "012345", sessionId }]);
+    if (role === "DOCTOR") {
+      expect(mockPush).toHaveBeenCalledWith("/dashboard");
+      expect(JSON.parse(localStorage.getItem("clinic_web_session")!)).toMatchObject({ sessionId, idleExpiresAt: expect.any(String) });
+      return;
+    }
     expect(host.textContent).toContain("Chờ mã 6 số mới");
     expect(host.querySelector('svg[aria-label="Mã QR thiết lập Authenticator"]')).toBeNull();
     expect(localStorage.getItem("clinic_web_session")).toBeNull();

@@ -18,7 +18,7 @@ import {
   Button,
   Alert,
 } from "../../components/ui";
-import { appointmentApi, type Appointment } from "./appointment-api";
+import { appointmentApi, type Appointment, type AppointmentQuery, type Page } from "./appointment-api";
 import { appointmentPeriod, type AppointmentPeriod } from "./appointment-period";
 import { AppointmentFilterBar } from "./appointment-filter-bar";
 import { AppointmentsTable } from "./appointments-table";
@@ -36,6 +36,14 @@ interface ConfirmDialogState {
   idempotencyKey?: string;
 }
 
+const noAppointments: Appointment[] = [];
+
+function listForView(query: string, data: Page<Appointment>, updatedAt: number, isDoctor: boolean) {
+  const items = isDoctor ? data.items.filter((item) => item.status !== "PENDING") : data.items;
+  const total = data.total ?? data.items.length;
+  return { query, items, total: isDoctor && total <= data.items.length ? items.length : total, updatedAt };
+}
+
 export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } = {}) {
   const router = useRouter();
   const session = useSession();
@@ -46,6 +54,15 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
   const todayStr = useMemo(() => getVietnamTodayISO(), []);
   const [period, setPeriod] = useState<AppointmentPeriod>("day");
   const [selectedDate, setSelectedDate] = useState<string>(todayStr);
+  const [dateFilterReady, setDateFilterReady] = useState(false);
+  useEffect(() => {
+    const date = new URLSearchParams(window.location.search).get("date");
+    if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      const parsed = new Date(`${date}T00:00:00Z`);
+      if (Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date) setSelectedDate(date);
+    }
+    setDateFilterReady(true);
+  }, []);
   const range = useMemo(() => appointmentPeriod(selectedDate, period), [selectedDate, period]);
   const { from, to } = range;
   const [selectedStatus, setSelectedStatus] = useState<AppointmentStatus | "ALL">("ALL");
@@ -53,17 +70,16 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
   const [page, setPage] = useState<number>(1);
 
   // Data states
-  const [appointments, setAppointments] = useState<Appointment[]>([]);
-  const [loadedQuery, setLoadedQuery] = useState("");
+  const [loadedList, setLoadedList] = useState<ReturnType<typeof listForView> | null>(null);
   const [settledQuery, setSettledQuery] = useState("");
-  const [lastUpdated, setLastUpdated] = useState(0);
   const requestRef = useRef(0);
   const queryKey = `${from}:${to}:${selectedStatus}:${page}`;
-  const currentAppointments = loadedQuery === queryKey ? appointments : [];
-  const [totalCount, setTotalCount] = useState<number>(0);
+  const listQuery = useMemo<AppointmentQuery>(() => ({
+    from, to, status: selectedStatus === "ALL" ? undefined : selectedStatus, page, limit: 20, include: "names",
+  }), [from, to, selectedStatus, page]);
   const [loading, setLoading] = useState<boolean>(true);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
-  const [isStaleData, setIsStaleData] = useState<boolean>(false);
+  const [staleQuery, setStaleQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [errorRequestId, setErrorRequestId] = useState<string | undefined>();
 
@@ -91,6 +107,13 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
 
   const client = useSessionApiClient(session);
   const api = useMemo(() => appointmentApi(client), [client]);
+  const snapshot = isAuthorized && dateFilterReady ? api.cachedList(listQuery) : undefined;
+  const currentList = loadedList?.query === queryKey ? loadedList : snapshot
+    ? listForView(queryKey, snapshot.result.data, snapshot.updatedAt, role === "DOCTOR")
+    : null;
+  const currentAppointments = currentList?.items ?? noAppointments;
+  const totalCount = currentList?.total ?? 0;
+  const lastUpdated = currentList?.updatedAt ?? 0;
 
   // Show auto-dismissing toast
   const showToast = useCallback((message: string, type: "success" | "warning" | "error" = "success") => {
@@ -142,39 +165,30 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
   // Load appointments
   const fetchAppointments = useCallback(
     async (isRefresh = false) => {
-      if (!isAuthorized) return;
+      if (!isAuthorized || !dateFilterReady) return;
       const request = ++requestRef.current;
-      const hasSnapshot = loadedQuery === queryKey;
-      setIsRefreshing(isRefresh && hasSnapshot);
-      setLoading(!isRefresh || !hasSnapshot);
+      const cached = api.cachedList(listQuery);
+      const hasSnapshot = loadedList?.query === queryKey || Boolean(cached);
+      const expired = !!cached && Date.now() - cached.updatedAt >= freshness.appointments;
+      const reuse = cached && !isRefresh && (!expired || document.hidden || navigator.onLine === false);
+      setIsRefreshing(!reuse && hasSnapshot);
+      setLoading(!hasSnapshot);
       setError(null);
       setErrorRequestId(undefined);
 
       try {
-        const res = await api.list({
-          from,
-          to,
-          status: selectedStatus === "ALL" ? undefined : selectedStatus,
-          page,
-          limit: 20,
-          include: "names",
-        });
-
+        const res = reuse ? cached.result : await api.list(listQuery, isRefresh);
         if (request !== requestRef.current) return;
-        const rawItems = res.data.items;
-        const items =
-          role === "DOCTOR"
-            ? rawItems.filter((item) => item.status !== "PENDING")
-            : rawItems;
-        setAppointments(items);
-        setLoadedQuery(queryKey);
-        setLastUpdated(Date.now());
-        setTotalCount(
-          role === "DOCTOR" && (res.data.total ?? rawItems.length) <= rawItems.length
-            ? items.length
-            : (res.data.total ?? items.length)
-        );
-        setIsStaleData(false);
+        if (!Array.isArray(res.data?.items)) {
+          throw new ApiClientError("Dữ liệu lịch hẹn chưa hợp lệ. Vui lòng tải lại.", 0, "INVALID_RESPONSE");
+        }
+        const latest = api.cachedList(listQuery);
+        const updatedAt = latest?.result === res ? latest.updatedAt : Date.now();
+        const list = listForView(queryKey, res.data, updatedAt, role === "DOCTOR");
+        setLoadedList(list);
+        setStaleQuery(reuse && expired ? queryKey : "");
+        if (reuse) return;
+        const { items } = list;
 
         const inlinePatientNames: Record<string, string> = {};
         const inlineDoctorNames: Record<string, string> = {};
@@ -234,13 +248,16 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
         }
       } catch (err: unknown) {
         if (request !== requestRef.current) return;
-        if (hasSnapshot) {
-          setIsStaleData(true);
+        const denied = err instanceof ApiClientError && (err.status === 401 || err.status === 403);
+        if (hasSnapshot && !denied) {
+          setStaleQuery(queryKey);
           showToast(
             "Không thể cập nhật danh sách lịch hẹn mới nhất. Đang hiển thị kết quả gần nhất.",
             "warning"
           );
         } else {
+          if (denied) setLoadedList(null);
+          setStaleQuery("");
           if (err instanceof ApiClientError) {
             setError(toUserFriendlyError(err));
             setErrorRequestId(err.requestId);
@@ -256,19 +273,20 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
         }
       }
     },
-    [api, isAuthorized, from, to, selectedStatus, page, role, patientsMap, loadedQuery, queryKey, showToast]
+    [api, isAuthorized, dateFilterReady, listQuery, role, patientsMap, loadedList, queryKey, showToast]
   );
 
   useEffect(() => {
+    if (!dateFilterReady) return;
     fetchAppointments(false);
     return () => { requestRef.current++; };
-  }, [api, isAuthorized, from, to, selectedStatus, page]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [api, isAuthorized, dateFilterReady, listQuery]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useVisibleRefresh({
-    enabled: isAuthorized && session.status === "authenticated" && !loading && !isRefreshing && !actionLoadingId && !confirmDialog.isOpen,
+    enabled: isAuthorized && dateFilterReady && session.status === "authenticated" && !loading && !isRefreshing && !actionLoadingId && !confirmDialog.isOpen,
     query: queryKey,
     maxAge: freshness.appointments,
-    lastSuccess: () => loadedQuery === queryKey ? lastUpdated : 0,
+    lastSuccess: () => lastUpdated,
     refresh: () => fetchAppointments(true),
   });
 
@@ -300,10 +318,17 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
         shortId.includes(q)
       );
     });
-  }, [appointments, loadedQuery, queryKey, searchQuery, patientsMap, doctorsMap]);
+  }, [currentAppointments, searchQuery, patientsMap, doctorsMap]);
 
   const createIdempotencyKey = (prefix: string) =>
     `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+
+  const updateAppointment = (appointment: Appointment) => {
+    setLoadedList((previous) => {
+      const list = previous ?? currentList;
+      return list && { ...list, items: list.items.map((item) => item.id === appointment.id ? { ...item, ...appointment } : item) };
+    });
+  };
 
   // Handlers for status transitions
   const handleExecuteConfirm = async () => {
@@ -321,9 +346,7 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
 
     try {
       const updated = await api.confirm(appointment.id, undefined, confirmDialog.idempotencyKey);
-      setAppointments((prev) =>
-        prev.map((a) => (a.id === appointment.id ? updated.data : a))
-      );
+      updateAppointment(updated.data);
       showToast("Đã xác nhận lịch hẹn thành công", "success");
       void fetchAppointments(true);
     } catch (err: unknown) {
@@ -357,9 +380,7 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
 
     try {
       const updated = await api.checkIn(appointment.id, undefined, confirmDialog.idempotencyKey);
-      setAppointments((prev) =>
-        prev.map((a) => (a.id === appointment.id ? updated.data : a))
-      );
+      updateAppointment(updated.data);
       showToast("Check-in cho bệnh nhân thành công", "success");
       void fetchAppointments(true);
     } catch (err: unknown) {
@@ -427,9 +448,7 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
 
     try {
       const updated = await api.cancel(appointment.id, "Hủy bởi nhân viên quản trị", confirmDialog.idempotencyKey);
-      setAppointments((prev) =>
-        prev.map((a) => (a.id === appointment.id ? updated.data : a))
-      );
+      updateAppointment(updated.data);
       showToast("Đã hủy lịch hẹn", "success");
       void fetchAppointments(true);
     } catch (err: unknown) {
@@ -463,9 +482,7 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
 
     try {
       const updated = await api.noShow(appointment.id, "Bệnh nhân không đến theo lịch hẹn", confirmDialog.idempotencyKey);
-      setAppointments((prev) =>
-        prev.map((a) => (a.id === appointment.id ? updated.data : a))
-      );
+      updateAppointment(updated.data);
       showToast("Đã ghi nhận bệnh nhân không đến", "success");
       void fetchAppointments(true);
     } catch (err: unknown) {
@@ -563,12 +580,12 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
     searchQuery.trim().length > 0 ||
     period !== "day" || selectedDate !== todayStr;
 
-  const loadingRows = loadedQuery !== queryKey && (loading || settledQuery !== queryKey);
-  const emptyContent = error && currentAppointments.length === 0 ? (
+  const loadingRows = !currentList && (loading || settledQuery !== queryKey);
+  const emptyContent = error && !currentList ? (
     <ErrorState
       message={error}
       requestId={errorRequestId}
-      onRetry={() => void fetchAppointments(false)}
+      onRetry={() => void fetchAppointments(true)}
     />
   ) : filteredAppointments.length === 0 ? (
     isFiltered ? (
@@ -586,7 +603,7 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
         message={`Không tìm thấy lịch hẹn nào trong ngày ${formatVietnamDateShort(from)}.`}
         action={{
           label: "Làm mới",
-          onClick: () => void fetchAppointments(false),
+          onClick: () => void fetchAppointments(true),
         }}
       />
     )
@@ -637,7 +654,7 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
             <span>Đang tải lại dữ liệu lịch hẹn...</span>
           </div>
         )}
-        {isStaleData && loadedQuery === queryKey && (
+        {staleQuery === queryKey && currentList && (
           <div style={{ marginBottom: 16 }}>
             <Alert variant="warning" title="Dữ liệu chưa thể cập nhật (Đang hiển thị kết quả gần nhất)">
               <div>
@@ -677,7 +694,7 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
 
       </div>
 
-      {loadedQuery === queryKey && totalCount > 20 && (
+      {currentList && totalCount > 20 && (
         <nav className={styles.paginationBar} aria-label="Phân trang lịch hẹn">
           <span>
             {filteredAppointments.length} kết quả trên trang {page} · {totalCount} lịch hẹn theo thời gian và trạng thái

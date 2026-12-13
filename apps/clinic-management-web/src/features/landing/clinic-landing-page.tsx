@@ -294,9 +294,9 @@ export function ClinicLandingPage() {
                 </span>
               </summary>
               <p>
-                Để bảo vệ dữ liệu lâm sàng và an toàn hệ thống, tài khoản Nhân viên và Quản trị
-                viên xác thực TOTP khi bắt đầu ca làm việc; tài khoản Bác sĩ xác thực TOTP khi mở
-                tiền sử bệnh án và khi chốt hồ sơ khám bệnh (FINAL).
+                Bác sĩ, Nhân viên và Quản trị viên dùng mã TOTP khi đăng nhập để bảo vệ thông
+                tin bệnh nhân. Bác sĩ đăng nhập lại sau 15 phút không thao tác hoặc khi phiên
+                làm việc đủ 8 giờ.
               </p>
             </details>
           </div>

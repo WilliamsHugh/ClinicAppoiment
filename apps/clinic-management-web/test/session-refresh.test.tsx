@@ -55,6 +55,32 @@ describe("Session cache policy", () => {
     expect(fetcher).toHaveBeenCalledTimes(4);
   });
 
+  it("reuses appointment summaries across clinical verification and invalidates them after a booking change", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockImplementation(async () => envelope({ items: [] }));
+    const client = makeClient(fetcher);
+    const path = "/api/v1/appointments";
+    const summary = { view: "summary", page: 1, from: "2026-11-01T17:00:00.000Z" };
+    const otherPage = { ...summary, page: 2 };
+    const detail = { ...summary, view: "detail" };
+
+    await client.get(path, { query: summary });
+    expect(client.cached(path, summary)).toBeDefined();
+    expect(client.cached(path, otherPage)).toBeUndefined();
+    await client.post("/api/v1/medical-records/access-grants", { body: {} });
+    await client.get(path, { query: summary });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+
+    await client.get(path, { query: detail });
+    await client.get(path, { query: detail });
+    expect(client.cached(path, detail)).toBeUndefined();
+    expect(fetcher).toHaveBeenCalledTimes(4);
+
+    await client.patch(`${path}/appointment/check-in`, { body: {} });
+    expect(client.cached(path, summary)).toBeUndefined();
+    await client.get(path, { query: summary });
+    expect(fetcher).toHaveBeenCalledTimes(6);
+  });
+
   it("invalidates affected queries after writes and prevents a late pre-write response from repopulating them", async () => {
     let resolveOld!: (result: Response) => void;
     const old = new Promise<Response>((resolve) => { resolveOld = resolve; });

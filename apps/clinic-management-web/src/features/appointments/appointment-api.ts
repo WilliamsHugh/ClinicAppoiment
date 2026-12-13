@@ -50,20 +50,18 @@ export interface PatientProfile {
   dateOfBirth?: string;
 }
 
+function listParams(query: AppointmentQuery) {
+  return { ...query, page: query.page ?? 1, limit: query.limit ?? 20, view: "summary" };
+}
+
 export const appointmentApi = (client: ApiClient) => ({
-  list: (query: AppointmentQuery = {}) =>
-    client.get<Page<Appointment>>("/api/v1/appointments", {
-      query: {
-        page: query.page ?? 1,
-        limit: query.limit ?? 20,
-        status: query.status,
-        from: query.from,
-        to: query.to,
-        patientId: query.patientId,
-        doctorId: query.doctorId,
-        include: query.include,
-      },
-    }),
+  list: (query: AppointmentQuery = {}, forceRefresh = false) =>
+    client.get<Page<Appointment>>("/api/v1/appointments", { query: listParams(query), forceRefresh }),
+
+  cachedList: (query: AppointmentQuery) => {
+    const cached = client.cached<Page<Appointment>>("/api/v1/appointments", listParams(query));
+    return cached && Array.isArray(cached.result.data?.items) ? cached : undefined;
+  },
 
   get: (id: string) => client.get<Appointment>(`/api/v1/appointments/${id}`),
 

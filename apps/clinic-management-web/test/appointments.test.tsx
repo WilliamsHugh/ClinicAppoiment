@@ -5,6 +5,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { appointmentPeriod } from "../src/features/appointments/appointment-period";
 import { AppointmentsPanel } from "../src/features/appointments/appointments-panel";
+import { BrowserDataProvider } from "../src/lib/data/browser-data";
+import { freshness } from "../src/lib/data/freshness";
 import type { ClinicRole, Session } from "../src/lib/session/session";
 
 Object.assign(globalThis, { React, IS_REACT_ACT_ENVIRONMENT: true });
@@ -357,6 +359,85 @@ describe("AppointmentsPanel (M3-WEB-010)", () => {
     );
   });
 
+  it("opens the linked appointment day without querying today first", async () => {
+    const originalUrl = window.location.href;
+    window.history.replaceState({}, "", "/appointments?date=2026-11-28");
+    try {
+      const fetcher = mockGateway();
+      await renderPanel("DOCTOR", fetcher);
+      const requests = fetcher.mock.calls.map(([input]) => new URL(String(input)))
+        .filter((url) => url.pathname === "/api/v1/appointments");
+
+      expect(host.querySelector<HTMLInputElement>("#appointment-date-filter")?.value).toBe("2026-11-28");
+      expect(requests).toHaveLength(1);
+      expect(Object.fromEntries(requests[0]!.searchParams)).toMatchObject({
+        from: "2026-11-27T17:00:00.000Z", to: "2026-11-28T17:00:00.000Z",
+      });
+    } finally {
+      window.history.replaceState({}, "", originalUrl);
+    }
+  });
+
+  it("reuses matching rows after navigation and refreshes stale results without replacing the table", async () => {
+    const startedAt = Date.parse("2026-11-02T08:00:00.000Z");
+    const time = vi.spyOn(Date, "now").mockReturnValue(startedAt);
+    const first = { ...checkedInAppt, patientName: "Bệnh nhân kiểm thử cache" };
+    const updated = { ...first, patientName: "Tên sau khi làm mới" };
+    const listPath = "/api/v1/appointments";
+    let release!: (response: Response) => void;
+    const second = new Promise<Response>((resolve) => { release = resolve; });
+    let reads = 0;
+    const fetcher = mockGateway((path) => {
+      if (path !== listPath) return undefined;
+      reads += 1;
+      if (reads === 1) return envelope(page([first]));
+      if (reads === 2) return second;
+      return envelope(page([updated]));
+    });
+    currentSession = {
+      status: "authenticated",
+      identity: { id: "doctor-cache", role: "DOCTOR" },
+      sessionId: "test-session-cache",
+      getAccessToken: async () => "test-token",
+      signIn: async () => {},
+      signOut: async () => {},
+    };
+    vi.stubGlobal("fetch", fetcher);
+    const navigate = (showAppointments: boolean) => act(async () =>
+      root.render(<BrowserDataProvider>{showAppointments ? <AppointmentsPanel /> : <p>Thông báo</p>}</BrowserDataProvider>));
+    const table = () => host.querySelector('[role="region"][aria-label="Danh sách lịch hẹn"]');
+
+    try {
+      await navigate(true);
+      expect(table()?.textContent).toContain(first.patientName);
+      expect(reads).toBe(1);
+
+      await navigate(false);
+      time.mockReturnValue(startedAt + freshness.appointments - 1);
+      await navigate(true);
+      expect(reads).toBe(1);
+      expect(table()?.textContent).toContain(first.patientName);
+      expect(table()?.getAttribute("aria-busy")).toBeNull();
+
+      await navigate(false);
+      time.mockReturnValue(startedAt + freshness.appointments);
+      await navigate(true);
+      expect(reads).toBe(2);
+      expect(table()?.textContent).toContain(first.patientName);
+      expect(table()?.getAttribute("aria-busy")).toBeNull();
+      expect(host.textContent).toContain("Đang tải lại dữ liệu lịch hẹn");
+
+      await act(async () => { release(failure(503, "Dịch vụ đang bận")); });
+      expect(host.textContent).toContain("Dữ liệu chưa thể cập nhật");
+      expect(table()?.textContent).toContain(first.patientName);
+      await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Làm mới danh sách"]')?.click());
+      expect(reads).toBe(3);
+      expect(table()?.textContent).toContain(updated.patientName);
+    } finally {
+      time.mockRestore();
+    }
+  });
+
   it("uses Vietnam calendar periods, resets pagination and moves to adjacent periods", async () => {
     const fetcher = mockGateway((path) => path === "/api/v1/appointments" ? envelope({
       items: [{ ...pendingAppt, status: "COMPLETED" }], page: 1, limit: 20, total: 40,
@@ -365,8 +446,9 @@ describe("AppointmentsPanel (M3-WEB-010)", () => {
 
     const dateInput = host.querySelector<HTMLInputElement>("#appointment-date-filter")!;
     const periodInput = host.querySelector<HTMLSelectElement>("#appointment-period-filter")!;
+    const listCalls = () => fetcher.mock.calls.filter(([url]) => new URL(String(url)).pathname === "/api/v1/appointments");
     const listQuery = () => {
-      const request = fetcher.mock.calls.filter(([url]) => new URL(String(url)).pathname === "/api/v1/appointments").at(-1)!;
+      const request = listCalls().at(-1)!;
       return Object.fromEntries(new URL(String(request[0])).searchParams);
     };
     const selectPeriod = async (period: string) => act(async () => {
@@ -404,9 +486,11 @@ describe("AppointmentsPanel (M3-WEB-010)", () => {
 
     await selectPeriod("year");
     expect(listQuery()).toMatchObject({ from: "2025-12-31T17:00:00.000Z", to: "2026-12-31T17:00:00.000Z" });
+    const requestsBeforeReset = listCalls().length;
     await clickButton("Xóa bộ lọc");
     expect(periodInput.value).toBe("day");
-    expect(listQuery()).not.toHaveProperty("status");
+    expect(host.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("Tất cả");
+    expect(listCalls()).toHaveLength(requestsBeforeReset);
   });
 
   it("keeps leap days and cross-year weeks in their Vietnam calendar periods", () => {

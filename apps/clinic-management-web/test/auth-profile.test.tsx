@@ -373,67 +373,11 @@ describe("Auth & Profile Pages (M3-WEB-030)", () => {
       expect((host.querySelector("#profile-email") as HTMLInputElement).value).toBe("doctor@clinic.local");
     });
 
-    it("lets a doctor enroll Authenticator and verify the enrollment from their profile", async () => {
-      const fallback = vi.mocked(fetch).getMockImplementation()!;
-      const factorId = "00000000-0000-4000-8000-000000000001";
-      const challengeId = "00000000-0000-4000-8000-000000000002";
-      const sessionId = "00000000-0000-4000-8000-000000000003";
-      const secret = "JBSWY3DPEHPK3PXP";
-      currentSession = { ...currentSession, sessionId };
-      const verifiedCodes: string[] = [];
-
-      vi.mocked(fetch).mockImplementation(async (input, options) => {
-        const { pathname } = new URL(String(input));
-        switch (pathname) {
-          case "/api/v1/auth/mfa/factors":
-            return envelope({ items: [] });
-          case "/api/v1/auth/mfa/totp/enroll":
-            expect(options?.method).toBe("POST");
-            return envelope({ factorId, secret, qrCode: `otpauth://totp/Clinic:fixture?secret=${secret}` }, 201);
-          case "/api/v1/auth/mfa/challenges":
-            expect(JSON.parse(String(options?.body))).toEqual({ factorId, purpose: "ENROLL_TOTP" });
-            return envelope({ challengeId }, 201);
-          case "/api/v1/auth/mfa/verify": {
-            const body = JSON.parse(String(options?.body));
-            expect(body).toEqual({ challengeId, sessionId, code: body.code });
-            verifiedCodes.push(body.code);
-            if (body.code === "012345") return envelope({ purpose: "ENROLL_TOTP" });
-            return Response.json({
-              success: false,
-              error: { code: "MFA_CODE_INVALID", message: "Mã xác thực TOTP không chính xác" },
-            }, { status: 403 });
-          }
-          default:
-            return fallback(input, options);
-        }
-      });
-
+    it("directs a doctor without an Authenticator factor to enroll at sign-in", async () => {
       await act(async () => root.render(<ProfileForm />));
       expect(host.textContent).toContain("Chưa thiết lập");
-      const setup = Array.from(host.querySelectorAll("button")).find(
-        (button) => button.textContent?.trim() === "Thiết lập mã QR Authenticator"
-      )!;
-      await act(async () => setup.click());
-      expect(host.querySelector('svg[aria-label="Mã QR Authenticator"]')).not.toBeNull();
-
-      const code = host.querySelector<HTMLInputElement>("#profile-totp-code")!;
-      const form = host.querySelector('form[aria-label="Kích hoạt Authenticator"]')!;
-      expect(document.activeElement).toBe(code);
-      await act(async () => {
-        changeInput(code, "999999");
-        form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
-      });
-      expect(host.textContent).toContain("Mã xác thực TOTP không chính xác");
-      expect(host.querySelector('svg[aria-label="Mã QR Authenticator"]')).not.toBeNull();
-
-      await act(async () => {
-        changeInput(code, "012345");
-        form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
-      });
-      expect(verifiedCodes).toEqual(["999999", "012345"]);
-      expect(host.textContent).toContain("Đã kích hoạt Authenticator cho tài khoản này.");
-      expect(host.querySelector('svg[aria-label="Mã QR Authenticator"]')).toBeNull();
-      expect(host.contains(setup)).toBe(false);
+      expect(host.textContent).toContain("Đăng nhập lại để thiết lập Authenticator");
+      expect(host.textContent).not.toContain("Thiết lập mã QR Authenticator");
     });
 
     it("shows the verified status without a second enrollment action for a doctor", async () => {

@@ -14,10 +14,22 @@ interface StoredSessionData {
   expiresAt: string;
   identity: SessionIdentity;
   sessionId?: string;
+  idleExpiresAt?: string;
+  absoluteExpiresAt?: string;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object";
+}
+
+function sessionDeadlines(value: unknown) {
+  if (!isRecord(value)) return {};
+  return {
+    ...(typeof value.idleExpiresAt === "string" && Number.isFinite(Date.parse(value.idleExpiresAt))
+      ? { idleExpiresAt: value.idleExpiresAt } : {}),
+    ...(typeof value.absoluteExpiresAt === "string" && Number.isFinite(Date.parse(value.absoluteExpiresAt))
+      ? { absoluteExpiresAt: value.absoluteExpiresAt } : {}),
+  };
 }
 
 function readStoredSession(value: unknown): StoredSessionData | null {
@@ -41,6 +53,7 @@ function readStoredSession(value: unknown): StoredSessionData | null {
     expiresAt: value.expiresAt,
     identity,
     sessionId: typeof value.sessionId === "string" ? value.sessionId : undefined,
+    ...sessionDeadlines(value),
   };
 }
 
@@ -57,6 +70,7 @@ function readAuthSession(value: unknown, previousIdentity?: SessionIdentity): St
     expiresAt: new Date(expiry).toISOString(),
     identity: { ...previousIdentity, id: value.user.id, role: value.user.role },
     sessionId,
+    ...sessionDeadlines(sessionObj),
   });
 }
 
@@ -217,10 +231,22 @@ function RealSessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const recoverOnline = () => { if (blocked.current) void refreshSession(); };
     const syncLogout = (event: StorageEvent) => {
-      if (event.key === SESSION_STORAGE_KEY && !event.newValue) clearLocalSession();
+      if (event.key !== SESSION_STORAGE_KEY) return;
+      if (!event.newValue) {
+        clearLocalSession();
+      } else if (current.current?.identity.role === "DOCTOR") {
+        try {
+          const next = readStoredSession(JSON.parse(event.newValue));
+          if (next?.sessionId && next.sessionId === current.current.sessionId && next.identity.id === current.current.identity.id) {
+            current.current = next;
+            setStoredSession(next);
+          }
+        } catch { /* Ignore malformed storage events. */ }
+      }
     };
     const onSessionLocked = () => {
-      if (current.current) setStatus("locked");
+      if (current.current?.identity.role === "DOCTOR") clearLocalSession();
+      else if (current.current) setStatus("locked");
     };
     window.addEventListener("online", recoverOnline);
     window.addEventListener("storage", syncLogout);
@@ -392,12 +418,18 @@ function RealSessionProvider({ children }: { children: ReactNode }) {
         throw new Error(verifyPayload?.error?.message || "Mã xác thực TOTP không chính xác hoặc đã hết hạn.");
       }
 
-      if (verifyPayload.data?.purpose === "ENROLL_TOTP") {
+      const authenticatedSession = verifyPayload.data?.session;
+      const doctor = pending.next.identity.role === "DOCTOR";
+      if (doctor && (authenticatedSession?.state !== "ACTIVE" || authenticatedSession.sessionId !== pending.sessionId)) {
+        throw new Error("Phiên bác sĩ chưa được xác minh. Vui lòng đăng nhập lại.");
+      }
+
+      if (!doctor && verifyPayload.data?.purpose === "ENROLL_TOTP") {
         setStatus("unauthenticated");
         return { requiresLoginCode: true } as const;
       }
 
-      const next = pending.next;
+      const next = { ...pending.next, ...sessionDeadlines(authenticatedSession) };
       try {
         const profileRes = await fetch(`${baseUrl}/api/v1/users/me`, {
           headers: { Authorization: `Bearer ${next.accessToken}` },
@@ -459,6 +491,23 @@ function RealSessionProvider({ children }: { children: ReactNode }) {
     setStatus("authenticated");
   };
 
+  const doctorIdleExpiresAt = storedSession?.identity.role === "DOCTOR" ? storedSession.idleExpiresAt : undefined;
+  const doctorAbsoluteExpiresAt = storedSession?.identity.role === "DOCTOR" ? storedSession.absoluteExpiresAt : undefined;
+  useEffect(() => {
+    const deadline = Math.min(
+      doctorIdleExpiresAt ? Date.parse(doctorIdleExpiresAt) : Infinity,
+      doctorAbsoluteExpiresAt ? Date.parse(doctorAbsoluteExpiresAt) : Infinity,
+    );
+    if (!Number.isFinite(deadline)) return;
+    const expire = () => { if (Date.now() >= deadline) clearLocalSession(); };
+    const timer = setTimeout(expire, Math.max(0, deadline - Date.now()));
+    window.addEventListener("focus", expire);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("focus", expire);
+    };
+  }, [doctorIdleExpiresAt, doctorAbsoluteExpiresAt, clearLocalSession]);
+
   const lastActivityTime = useRef(Date.now());
 
   const handleRecordActivity = useCallback(async () => {
@@ -469,18 +518,31 @@ function RealSessionProvider({ children }: { children: ReactNode }) {
     lastActivityTime.current = now;
 
     try {
+      const token = await getAccessToken();
+      if (!token || current.current?.sessionId !== data.sessionId) return;
       const res = await fetch(`${baseUrl}/api/v1/auth/session/activity`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${data.accessToken}`,
+          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({ ...(data.sessionId ? { sessionId: data.sessionId } : {}) }),
       });
+      const latest = current.current;
+      if (!latest || latest.sessionId !== data.sessionId) return;
+      if (res.ok && latest.identity.role === "DOCTOR") {
+        const payload = await res.json().catch(() => null);
+        const active = current.current;
+        if (payload?.success && active && active.sessionId === data.sessionId) {
+          saveSession({ ...active, ...sessionDeadlines(payload.data) });
+        }
+        return;
+      }
       if (res.status === 403) {
         const payload = await res.json().catch(() => null);
         if (payload?.error?.code === "AUTH_SESSION_LOCKED") {
-          setStatus("locked");
+          if (latest.identity.role === "DOCTOR") clearLocalSession();
+          else setStatus("locked");
           return;
         }
       }
@@ -491,20 +553,24 @@ function RealSessionProvider({ children }: { children: ReactNode }) {
     } catch {
       // Activity ping failure is non-fatal
     }
-  }, [baseUrl, status, clearLocalSession]);
+  }, [baseUrl, status, clearLocalSession, getAccessToken, saveSession]);
 
   useEffect(() => {
     if (status !== "authenticated") return;
-    const onUserInteraction = () => {
-      void handleRecordActivity();
+    const onUserInteraction = (event: Event) => {
+      if (event.isTrusted) void handleRecordActivity();
     };
 
     window.addEventListener("pointerdown", onUserInteraction, { passive: true });
     window.addEventListener("keydown", onUserInteraction, { passive: true });
+    window.addEventListener("input", onUserInteraction, { passive: true });
+    window.addEventListener("wheel", onUserInteraction, { passive: true });
 
     return () => {
       window.removeEventListener("pointerdown", onUserInteraction);
       window.removeEventListener("keydown", onUserInteraction);
+      window.removeEventListener("input", onUserInteraction);
+      window.removeEventListener("wheel", onUserInteraction);
     };
   }, [status, handleRecordActivity]);
 

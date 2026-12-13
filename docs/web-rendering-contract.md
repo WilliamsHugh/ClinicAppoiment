@@ -66,7 +66,7 @@ the transition by a changed page header.
 | Data | Freshness and triggers |
 |---|---|
 | Today's queue and assigned appointments | Revalidate every 30 seconds while the view is active. Refresh immediately after changes in the queue. Past and future dates revalidate on return after 60 seconds. |
-| Appointment list | Load on entry and query changes. Revalidate on return after 60 seconds and after a successful mutation. |
+| Appointment list | Reuse matching summary rows in session memory for 60 seconds, including when returning from another page or the queue. Load uncached queries, and keep matching rows visible when revalidating an older result. Refresh explicitly after a successful mutation or when the user selects Refresh. |
 | Available slots | Load on doctor or date changes. Recheck on return after 15 seconds. Booking writes still validate availability in the service. |
 | Doctor and specialty catalogs | Reuse matching results in browser memory for up to 5 minutes. Catalog writes invalidate affected queries. |
 | Working schedules and time off | Load on entry, provider or page changes, and after writes. Revalidate on return after 2 minutes. |
@@ -202,9 +202,9 @@ filters; appointment table; pagination; row action feedback and confirmation dia
   doctor-specific columns; STAFF/ADMIN see the broader operational columns.
 - **First load:** skeleton table body only, with matching column count and row density.
   Show a separate per-cell skeleton while patient/doctor/specialty names are unresolved.
-- **Filter/page load:** do not clear controls or move the table frame. Skeleton rows for
-  the new query; announce that results are updating. Do not leave old results under new
-  filter labels.
+- **Filter/page load:** keep controls and table frame visible. Reuse a matching
+  result from the session cache when available. Use skeleton rows for uncached
+  queries and keep every result tied to its matching filters.
 - **Empty first-run/day:** retain selected date and controls; explain that no records
   exist for the current scope and provide refresh or the relevant next action.
 - **Empty filtered:** identify the active filter(s), offer clearing/changing them, and
@@ -256,27 +256,31 @@ management controls where authorized; dialogs/forms for mutations.
 **Primary regions:** page heading; appointment selector/list; selected appointment
 context; record form; prescription editor; recent records; save/finalize feedback.
 
-- **Immediate:** heading, workspace panes, labels, field labels, prescription column
-  headings, and action locations. Do not render clinical values from placeholders.
+- **Immediate:** keep the encounter picker and recent records in the top row on desktop,
+  with the selected encounter and form spanning the width below. Stack the picker above
+  recent records on narrow screens. Keep field labels, prescription column headings,
+  and action locations visible as data loads. Do not render clinical values from placeholders.
 - **Appointment selector:** skeleton options/list rows on first load. An empty result
   must explain that no eligible appointment exists in the current role/scope; do not
   remove the form shell without explanation.
-- **Selected record/form:** display only summary metadata while awaiting TOTP, including
-  when opening from appointments or when the encounter has no draft yet. Load the
+- **Selected record/form:** request a clinical grant automatically when the doctor selects
+  an encounter, opens a recent record, or follows a direct link. Display only summary
+  metadata until the grant is issued and offer a retry if loading fails. Load the
   appointment detail, patient profile, and editor only under an active
   `CURRENT_ENCOUNTER` grant. Reuse that grant for history and draft saves.
   Completed records use an `AUTHORED_HISTORY` grant and open read-only.
-- **Recent records:** keep section heading and list/table frame; skeleton records
-  independently from the editor. Failure in recent records does not disable the editor
-  if the selected appointment is valid.
+- **Recent records:** show cards in a horizontally scrolling row with swipe, keyboard,
+  and previous/next controls. Skeleton cards load independently from the editor.
+  Failure in recent records does not disable the editor if the selected appointment is valid.
 - **Saving/finalizing:** retain all entered fields and prescription rows. Show progress
   on the relevant action; prevent duplicate submit. Do not skeleton or remount the form.
 - **Success/conflict/error:** update from the response; show validation beside the
   relevant field; preserve draft values after API/server errors; handle a state conflict
   as a distinct state and require an explicit user recovery action.
-- **Authorization:** the service verifies the grant against the session and selected
+- **Authorization:** the doctor verifies TOTP at sign-in. The service verifies the grant against the session and selected
   appointment. Clear clinical contents when the grant expires, the selection changes,
-  or the encounter is finalized. Finalization uses a separate TOTP challenge.
+  or the encounter is finalized. Confirm finalization and submit with a context bound to
+  the verified session and clinical content.
 
 ### 3.5 `/notifications` — notification center
 

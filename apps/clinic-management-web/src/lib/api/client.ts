@@ -101,9 +101,13 @@ function readKey(path: string, query?: Record<string, QueryValue>): string {
   return params.size ? `${pathname}?${params}` : pathname;
 }
 
-function cacheAge(path: string): number {
+function cacheAge(key: string): number {
+  const [path, query] = key.split("?", 2);
   if (path === "/api/v1/doctors" || path === "/api/v1/specialties") return freshness.catalog;
   if (path === "/api/v1/system/health") return freshness.health;
+  if (path === "/api/v1/appointments" && new URLSearchParams(query).get("view") === "summary") {
+    return freshness.appointments;
+  }
   return 0;
 }
 
@@ -113,6 +117,7 @@ function affectedReads(path: string): string[] {
     case "appointments":
       return ["/api/v1/appointments", "/api/v1/appointments/summary"];
     case "medical-records":
+      if (/^\/api\/v1\/medical-records\/(access-grants|finalization-contexts)(?:\?|$)/.test(path)) return [];
       return ["/api/v1/medical-records", "/api/v1/appointments", "/api/v1/appointments/summary"];
     case "notifications":
       return ["/api/v1/notifications", "/api/v1/notifications/unread-count"];
@@ -146,15 +151,15 @@ export class ApiClient {
     const reads = this.options.reads;
     if (reads && !options?.signal && !options?.headers && !options?.timeoutMs) {
       const key = readKey(path, options?.query);
-      return reads.read(key, cacheAge(path.split("?", 1)[0]), options?.forceRefresh === true, () =>
+      return reads.read(key, cacheAge(key), options?.forceRefresh === true, () =>
         this.request<T>("GET", path, options));
     }
     return this.request<T>("GET", path, options);
   }
 
-  cached<T>(path: string) {
+  cached<T>(path: string, query?: RequestOptions["query"]) {
     if (this.options.isCurrentSession?.() === false) return undefined;
-    return this.options.reads?.peek<T>(readKey(path));
+    return this.options.reads?.peek<T>(readKey(path, query));
   }
 
   post<T>(path: string, options?: RequestOptions) {
@@ -223,6 +228,9 @@ export class ApiClient {
 
       if (!response.ok || envelope.success !== true) {
         const failure = envelope as ErrorEnvelope;
+        if (method === "GET" && (response.status === 401 || response.status === 403)) {
+          this.options.reads?.invalidate([path.split("?", 1)[0]]);
+        }
         if (response.status === 401) await this.options.session.handleUnauthorized?.();
         if (
           response.status === 403 &&

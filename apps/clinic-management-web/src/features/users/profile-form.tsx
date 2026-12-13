@@ -362,12 +362,12 @@ export function ProfileForm() {
                 <p className={styles.sessionMeta}>
                   <span>
                     {isDoctor
-                      ? "Dùng mã Authenticator để xác minh khi mở hoặc hoàn tất hồ sơ bệnh án."
+                      ? "Dùng mã Authenticator khi đăng nhập phiên làm việc của bác sĩ."
                       : "Dùng để xác thực bảo mật 2 lớp khi đăng nhập tài khoản Lễ tân và Quản trị viên."}
                   </span>
                 </p>
               </div>
-              {(!isDoctor || hasVerifiedTotp === false) && (
+              {!isDoctor && (
                 <Button
                   type="button"
                   variant={hasVerifiedTotp ? "secondary" : "primary"}
@@ -389,6 +389,9 @@ export function ProfileForm() {
             ) : hasVerifiedTotp === null && (
               <p className={styles.description} role="status">Đang kiểm tra trạng thái Authenticator…</p>
             ))}
+            {isDoctor && hasVerifiedTotp === false && (
+              <p className={styles.description}>Đăng nhập lại để thiết lập Authenticator cho tài khoản này.</p>
+            )}
             {totpSuccess && <Alert variant="success">{totpSuccess}</Alert>}
             {totpError && <Alert variant="danger" title="Lỗi thiết lập TOTP">{totpError}</Alert>}
 
