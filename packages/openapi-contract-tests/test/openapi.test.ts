@@ -32,7 +32,7 @@ const documents: Array<{ name: string; document: ApiDocument; expectedOperations
     "POST /api/v1/auth/password/change", "GET /api/v1/users", "GET /api/v1/users/{id}",
     "PATCH /api/v1/users/{id}/status", "PATCH /api/v1/users/{id}/role", "GET /api/v1/users/me",
     "PATCH /api/v1/users/me", "GET /api/v1/patients", "GET /api/v1/patients/{id}",
-    "PATCH /api/v1/patients/{id}", "GET /internal/v1/auth/verify", "POST /internal/v1/auth/invalidate",
+    "PATCH /api/v1/patients/{id}", "GET /internal/v1/auth/verify", "GET /internal/v1/auth/clinical-session", "POST /internal/v1/auth/invalidate",
     "POST /internal/v1/auth/mfa/proofs/verify", "POST /internal/v1/mfa/verify-proof", "POST /internal/v1/patients/lookup",
     "GET /internal/v1/users/{userId}/doctor-eligibility", "GET /internal/v1/patients/by-user/{userId}", "GET /internal/v1/patients/{id}",
   ] },
