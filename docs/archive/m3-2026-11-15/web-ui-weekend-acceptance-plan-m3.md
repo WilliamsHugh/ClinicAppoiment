@@ -2,10 +2,10 @@
 
 # Kế hoạch hoàn thiện và nghiệm thu Clinic Management Web cuối tuần
 
-> **Ngày lập:** 12/11/2026 (UTC+7)  
-> **Thời hạn đề xuất:** 15/11/2026  
-> **Phạm vi:** Next.js Clinic Management Web cho `DOCTOR`, `STAFF`, `ADMIN`  
-> **Nền tảng:** M3 UI; tài liệu này là checklist nghiệm thu hiện trạng, không thay thế hợp đồng giao diện/API.  
+> **Ngày lập:** 12/11/2026 (UTC+7)\
+> **Thời hạn đề xuất:** 15/11/2026\
+> **Phạm vi:** Next.js Clinic Management Web cho `DOCTOR`, `STAFF`, `ADMIN`\
+> **Nền tảng:** M3 UI; tài liệu này là checklist nghiệm thu hiện trạng, không thay thế hợp đồng giao diện/API.\
 > **Tài liệu ưu tiên:** [UI Design Contract](../../ui-design-contract.md), [Web Rendering Contract](../../web-rendering-contract.md), [API Contract](../../api-contract.md), [.agents/rules.md](../../../.agents/rules.md).
 
 ## 1. Mục tiêu nghiệm thu
@@ -45,8 +45,8 @@ Thay đổi hiện tại bổ sung cách đọc `gateway` ở cấp cao nhất c
 
 ### 2.2. Phân công và task ID
 
-**Đầu mối điều phối:** Member 1 / TV1 — phạm vi nền tảng web, shell và tích hợp giao diện.  
-**Task M3 liên quan:** `M3-UI-LEAD-004`, `M3-UI-DASH-001`, `M3-UI-HEALTH-001`.  
+**Đầu mối điều phối:** Member 1 / TV1 — phạm vi nền tảng web, shell và tích hợp giao diện.\
+**Task M3 liên quan:** `M3-UI-LEAD-004`, `M3-UI-DASH-001`, `M3-UI-HEALTH-001`.\
 **M2 task ID:** N/A — đây là kế hoạch nghiệm thu M3 web, không tạo hoặc nhận một assignment M2 mới.
 
 Các vùng nghiệp vụ cần review theo ownership hiện có:

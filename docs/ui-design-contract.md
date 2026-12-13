@@ -1,8 +1,8 @@
 # Health&Human UI Design Contract v2.0
 
-> **Status:** APPROVED — supersedes v1.x  
-> **Authority:** This document is the single source of truth for all visual, layout, interaction, and UX decisions across the Health&Human platform. AI agents and developers must read this document before writing any UI code.  
-> **Last revised:** 2026-11-02  
+> **Status:** APPROVED — supersedes v1.x\
+> **Authority:** This document is the single source of truth for all visual, layout, interaction, and UX decisions across the Health&Human platform. AI agents and developers must read this document before writing any UI code.\
+> **Last revised:** 2026-11-02\
 > **Platforms:** Flutter Android Patient App · Next.js Clinic Management Web
 
 ---

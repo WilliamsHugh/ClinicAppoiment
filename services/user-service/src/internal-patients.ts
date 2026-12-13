@@ -61,4 +61,3 @@ export function createBatchPatientLookupHandler(
     return res.json({ success: true, data: { items } });
   };
 }
-

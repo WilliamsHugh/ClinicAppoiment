@@ -199,16 +199,16 @@ Phiên đăng nhập còn hạn không tự mở dữ liệu lâm sàng. Đăng 
 
 ### 7.2 TOTP 6 số bắt buộc
 
-Phương thức đã chốt là TOTP qua ứng dụng Authenticator. Bác sĩ nhập mã 6 số trong hộp thoại của ứng dụng; User Service xác minh bằng Supabase Auth. Client chỉ gọi API Gateway, không nhận cấu hình hoặc gọi Supabase trực tiếp.
+Ứng dụng Authenticator tạo mã TOTP 6 số từ secret đã đăng ký và thời gian hiện tại. User Service tự kiểm tra mã, chủ factor, challenge và phiên đã xác minh. Supabase Auth xử lý thông tin đăng nhập chính và token phiên. Bước xác minh TOTP của dự án không gọi Supabase Auth hoặc dịch vụ của ứng dụng Authenticator. Web gọi các API này qua Gateway.
 
 Thiết lập lần đầu:
 
-1. Bác sĩ có phiên hợp lệ vào luồng thiết lập TOTP; chưa được truy cập dữ liệu lâm sàng nếu chưa thiết lập xong.
-2. User Service enroll factor và trả dữ liệu QR/secret cho đúng chủ phiên trong luồng thiết lập.
-3. Bác sĩ quét QR bằng ứng dụng Authenticator, nhập mã để xác nhận factor hoạt động.
-4. Chỉ factor được backend xác nhận thành công mới được dùng mở quyền lâm sàng. Bắt đầu enroll hoặc chỉ hiển thị QR không được coi là hoàn tất MFA.
+1. Bác sĩ có phiên `ACTIVE` vào **Hồ sơ cá nhân → Bảo mật và phiên đăng nhập**. Web gọi `GET /api/v1/auth/mfa/factors` để hiển thị trạng thái và chỉ cho bắt đầu thiết lập khi chưa có factor `verified`. Nếu tải thất bại, hiển thị lỗi và cho thử lại.
+2. Web gọi `POST /api/v1/auth/mfa/totp/enroll`. User Service trả `factorId`, `secret` và `qrCode` chứa URI `otpauth://`. Web tạo ảnh QR ngay trong trình duyệt. Bác sĩ quét QR hoặc nhập secret thủ công trong Authenticator.
+3. Web gọi `POST /api/v1/auth/mfa/challenges` với `{factorId,purpose:"ENROLL_TOTP"}`, sau đó gọi `POST /api/v1/auth/mfa/verify` với `{challengeId,code}`. User Service lấy phiên đã xác minh từ Gateway và xác nhận factor khi mã hợp lệ.
+4. Xác minh enrollment giữ phiên `ACTIVE` và chỉ hoàn tất đăng ký factor. Bác sĩ dùng challenge mới cho `OPEN_CLINICAL_RECORDS` hoặc `FINALIZE_MEDICAL_RECORD` ở các bước nghiệp vụ tương ứng. Nếu màn khám phát hiện tài khoản chưa có factor đã xác minh, hướng dẫn bác sĩ sang Hồ sơ cá nhân để thiết lập.
 
-QR/secret chỉ phục vụ enrollment; không lưu vào log, analytics hoặc cache dùng chung. Khi xác minh làm thay đổi cặp token, client phải lưu cặp mới nhất nhất quán. Backend không tin cờ `mfaVerified` do client tự gửi hoặc chỉ dựa vào việc JWT đã từng đạt `aal2` để cấp quyền cho một thao tác mới.
+Web giữ URI và secret trong bộ nhớ của luồng thiết lập, xóa khi đóng luồng, đổi phiên hoặc xác minh thành công. Không gửi dữ liệu này tới dịch vụ tạo QR bên ngoài, log, analytics hoặc bộ nhớ bền vững của trình duyệt. Backend kiểm tra bằng chứng riêng cho từng thao tác lâm sàng.
 
 ### 7.3 Xác minh để mở ca khám và lịch sử bệnh án
 
@@ -222,7 +222,7 @@ Trong ca đang mở và quyền đọc còn hiệu lực, không yêu cầu TOTP
 
 Quyền đọc theo ca kết thúc khi ca hoàn tất, đổi bác sĩ phụ trách, tài khoản/phiên bị thu hồi hoặc quyền đọc hết hạn. Tái khám, ca mới hoặc bác sĩ mới cần thực hiện lại quy trình. Login/refresh không tự khôi phục quyền lâm sàng đã hết hạn.
 
-Trạng thái lịch hẹn cho phép bắt đầu mở quyền và thời gian khóa khi không thao tác là thông số còn chờ chốt ở mục 17; không mặc định rằng mọi lịch vừa tạo `PENDING` đều cho phép mở toàn bộ lịch sử.
+Theo phạm vi M2, quyền `CURRENT_ENCOUNTER` chỉ cấp khi ca ở trạng thái `CHECKED_IN` và có hạn 15 phút. Quy tắc tự khóa quyền lâm sàng khi không thao tác được theo dõi riêng ở mục 17.
 
 ### 7.4 Xác minh mới khi chốt bệnh án và đơn thuốc
 
@@ -241,7 +241,7 @@ Quyền chốt được kiểm tra tại thời điểm commit `FINAL`. Outbox r
 
 Bác sĩ cần có khả năng tra cứu lại bệnh án/đơn thuốc do chính mình phụ trách để theo dõi điều trị hoặc xử lý biến chứng. Tra cứu lại yêu cầu xác minh bổ sung, kiểm tra quyền và ghi audit; không tự mở toàn bộ các lần khám mới của bệnh nhân với bác sĩ khác.
 
-Lịch sử khám của bác sĩ mặc định hiển thị ít nhất 6 tháng gần nhất; có thể tra cứu hồ sơ cũ hơn nếu còn quyền. Đây là truy vấn tới hồ sơ gốc, không tạo bản sao bệnh án riêng cho tài khoản bác sĩ.
+Trong phạm vi M2, chỉ mục hồ sơ do bác sĩ phụ trách và quyền `AUTHORED_HISTORY` áp dụng cho hồ sơ được tạo trong 180 ngày gần nhất. Dữ liệu được đọc từ hồ sơ gốc.
 
 Khoảng quyền đọc dài hạn 1–2 năm đã được trao đổi nhưng chưa chốt con số cuối cùng. Thời hạn truy cập của bác sĩ, phạm vi khi bệnh nhân chuyển cơ sở và quy trình xin lại quyền cần thống nhất riêng. Thời hạn lưu trữ bệnh án trong database tuân theo chính sách lưu trữ y tế, không tự xóa sau 6 tháng hoặc 1–2 năm. Bệnh án `FINAL` tiếp tục được bảo toàn, không sửa trực tiếp qua quyền đọc lại.
 
@@ -256,13 +256,14 @@ Khoảng quyền đọc dài hạn 1–2 năm đã được trao đổi nhưng c
 
 Audit gồm ai mở hồ sơ nào, ca khám, thời điểm, mục đích xác minh và kết quả; không ghi mã TOTP, token/secret hoặc nội dung bệnh án vào log. Quyền đọc/chốt có trạng thái bền vững hoặc cơ chế kiểm chứng tương đương; mất cache RAM không được biến thành cấp quyền mặc định.
 
-### 7.7 Bổ sung HTTP dự thảo cho DOCTOR
+### 7.7 Hợp đồng HTTP cho DOCTOR
 
-Các tên route/payload dưới đây là đề xuất kỹ thuật để triển khai tính năng đã chốt; chưa tuyên bố đã có trong code. Các thao tác client đều đi qua Gateway. OpenAPI phải mô tả response/error schema đầy đủ trước khi triển khai frontend theo các route này.
+Các thao tác client đi qua Gateway. Dùng bảng này cùng mục 10.2 và 13 để triển khai và kiểm tra tích hợp. OpenAPI cần mô tả đầy đủ schema phản hồi và lỗi cho các API được bật.
 
 | Method | Route | Mục đích và dữ liệu chính |
 |---|---|---|
-| `POST` | `/api/v1/auth/mfa/totp/enroll` | Phiên hợp lệ; tạo factor enrollment và trả QR/secret cho chủ phiên |
+| `GET` | `/api/v1/auth/mfa/factors` | Chủ phiên; lấy danh sách factor và trạng thái `unverified` hoặc `verified` |
+| `POST` | `/api/v1/auth/mfa/totp/enroll` | Phiên `ACTIVE`, chưa có factor `verified`; tạo factor và trả URI `otpauth://` cùng secret cho chủ phiên |
 | `POST` | `/api/v1/auth/mfa/challenges` | Tạo challenge theo factor thuộc user; mục đích `ENROLL_TOTP`, `OPEN_CLINICAL_RECORDS` hoặc `FINALIZE_MEDICAL_RECORD`; context ca/bệnh nhân/bệnh án theo mục đích |
 | `POST` | `/api/v1/auth/mfa/verify` | Nhận challenge và mã TOTP dạng chuỗi 6 số để giữ số 0 đầu; trả kết quả enrollment hoặc bằng chứng xác minh giới hạn mục đích/phạm vi, cùng token mới nếu provider phát hành |
 | `POST` | `/api/v1/medical-records/access-grants` | Nhận bằng chứng mở hồ sơ và ca khám; Medical Record Service kiểm tra lại quan hệ rồi trả quyền đọc có hạn |
@@ -271,12 +272,14 @@ Các tên route/payload dưới đây là đề xuất kỹ thuật để triể
 
 Backend phải xác minh bằng chứng được phát hành hợp lệ, còn hạn và khớp context; client không thể tự khai báo `verified: true`. Hợp đồng đích dùng `X-Clinical-Grant` cho quyền đọc, `verificationProofId` trong body cho thao tác chốt (mục 9/13) và API kiểm chứng nội bộ ở mục 15.3; không tự tạo header danh tính để vượt kiểm tra quyền.
 
-| HTTP | Mã lỗi đề xuất | Hành vi client |
+| HTTP | Mã lỗi | Hành vi client |
 |---|---|---|
-| `403` | `MFA_ENROLLMENT_REQUIRED` | Dẫn vào thiết lập TOTP trước truy cập lâm sàng |
+| `404` / `403` | `MFA_FACTOR_NOT_FOUND` / `MFA_FACTOR_NOT_VERIFIED` | Đọc lại trạng thái factor. Nếu chưa có factor `verified`, hướng dẫn thiết lập TOTP ở Hồ sơ cá nhân |
+| `403` | `MFA_ENROLLMENT_NOT_ALLOWED` | Kiểm tra lại trạng thái phiên và factor. Nếu đã có factor `verified`, hiển thị trạng thái đã thiết lập |
 | `403` | `CLINICAL_VERIFICATION_REQUIRED` | Mở hộp thoại TOTP cho đúng mục đích/ca khám |
 | `403` | `MFA_CODE_INVALID` | Giữ dữ liệu và context, cho nhập lại trong giới hạn số lần thử |
 | `403` | `MFA_CHALLENGE_EXPIRED` | Tạo challenge mới và yêu cầu mã còn hiệu lực |
+| `409` | `MFA_CHALLENGE_USED` | Nếu đã xác minh, tải lại trạng thái. Nếu cần xác minh tiếp, tạo challenge mới và nhập mã từ chu kỳ mới |
 | `403` | `CLINICAL_ACCESS_DENIED` | Chặn vì không có quan hệ/phạm vi hợp lệ; không tự thử MFA để vượt phân quyền |
 | `409` | `FINALIZATION_CONTEXT_CHANGED` | Tải/đối chiếu bản nháp mới nhất, xem lại nội dung và xác minh mới |
 | `429` | `MFA_RATE_LIMITED` | Thông báo giới hạn và thời gian được thử lại |
@@ -289,6 +292,7 @@ Backend phải xác minh bằng chứng được phát hành hợp lệ, còn h�
 | DOCTOR dùng thường xuyên quá 15 ngày kể từ login | Tiếp tục giữ phiên nếu hợp lệ; vẫn xác minh riêng quyền lâm sàng |
 | Không hoạt động đủ 15 ngày dù còn refresh token | Backend từ chối refresh/khôi phục; yêu cầu login |
 | Khôi phục token có `aal2` cũ nhưng chưa mở ca mới | Chưa được đọc hồ sơ ca mới |
+| DOCTOR thiết lập TOTP lần đầu ở Hồ sơ cá nhân | QR được tạo tại trình duyệt. Verify thành công cập nhật factor thành `verified` và không cấp quyền lâm sàng |
 | Factor của tài khoản khác, mã sai/hết hạn hoặc bỏ qua bước verify | Không được cấp quyền; giới hạn thử và audit |
 | Mở ca của bệnh nhân A thành công, sửa ID sang B | Backend từ chối |
 | Đọc nhiều bệnh án `FINAL` trong cùng ca/quyền còn hiệu lực | Không yêu cầu TOTP cho từng hồ sơ |
@@ -571,9 +575,9 @@ Path viết ngắn trong bảng vẫn dùng prefix `/api/v1/`. Enroll không đ�
 
 | Method | Path | Request / response đích | Trạng thái |
 |---|---|---|---|
-| `POST` | `/api/v1/auth/mfa/totp/enroll` | Phiên hợp lệ trong scope cho phép; `{}` -> `201 {factorId,qrCode,secret}` chỉ ở enrollment | `MỚI` |
-| `GET` | `/api/v1/auth/mfa/factors` | Chủ phiên; `200 {items:[{factorId,type:"totp",status}]}`; không trả secret | `MỚI` |
-| `POST` | `/api/v1/auth/mfa/challenges` | `{factorId,purpose,context}` -> `201 {challengeId,purpose,expiresAt}` | `MỚI` |
+| `POST` | `/api/v1/auth/mfa/totp/enroll` | Phiên có quyền enroll và chưa có factor `verified`; `{}` -> `201 {factorId,qrCode,secret}`. `qrCode` là URI `otpauth://` | `MỚI` |
+| `GET` | `/api/v1/auth/mfa/factors` | Chủ phiên; `200 {items:[{factorId,type:"totp",status,createdAt}]}`; không trả secret hoặc URI | `MỚI` |
+| `POST` | `/api/v1/auth/mfa/challenges` | `{factorId,purpose,context?}` -> `201 {challengeId,purpose,expiresAt}`. Khi enroll, gửi `factorId` vừa nhận và bỏ `context` | `MỚI` |
 | `POST` | `/api/v1/auth/mfa/verify` | `{challengeId,code}` với code là chuỗi khớp `^[0-9]{6}$`; `200 MfaVerificationResult` | `MỚI` |
 
 Purpose allowlist: `ENROLL_TOTP`, `OPEN_CLINICAL_RECORDS`, `FINALIZE_MEDICAL_RECORD`, `STAFF_ADMIN_LOGIN`, `UNLOCK_SESSION`, `AUTHORIZE_SENSITIVE_OPERATION`. State/role phải được phép dùng purpose; client không thể đổi purpose của challenge sau phát hành. Context lâm sàng gồm ca/bệnh nhân và bệnh án/phiên bản/nội dung khi chốt; context nghiệp vụ nhạy cảm gồm operation, resource và nội dung thay đổi. Không gửi chẩn đoán/đơn thuốc thô vào User Service chỉ để xác minh; dùng digest được domain kiểm chứng.
@@ -625,13 +629,17 @@ DOCTOR lấy tên tối thiểu trong danh sách ca đã phân công để chọ
 | `POST` | `/api/v1/doctors` | ADMIN `{userId,specialtyId,displayName,bio?}`; `201 Doctor` | `CÓ` |
 | `GET` | `/api/v1/doctors/{doctorId}` | Mọi role ACTIVE; `200 Doctor` | `CÓ` |
 | `PATCH` | `/api/v1/doctors/{doctorId}` | ADMIN `{specialtyId?,displayName?,bio?,isActive?}`; `200 Doctor` | `CÓ` |
-| `GET` | `/api/v1/doctors/{doctorId}/schedules` | Mọi role ACTIVE; `page,limit`; `Page<DoctorSchedule>` | `CÓ` |
+| `GET` | `/api/v1/doctors/{doctorId}/schedules` | DOCTOR sở hữu lịch, STAFF, ADMIN; `page,limit`; `Page<DoctorSchedule>`. PATIENT và DOCTOR không sở hữu lịch nhận `403 ACCESS_DENIED` | `THAY_ĐỔI` |
 | `POST` | `/api/v1/doctors/{doctorId}/schedules` | Bác sĩ chính mình, STAFF/ADMIN; `{weekday,startTime,endTime,slotDurationMinutes}`; `201 DoctorSchedule` | `CÓ` |
 | `PATCH` | `/api/v1/schedules/{scheduleId}` | Bác sĩ sở hữu, STAFF/ADMIN; các field lịch tùy chọn, thêm `isActive?`; `200 DoctorSchedule` | `CÓ` |
-| `GET` | `/api/v1/doctors/{doctorId}/time-offs` | Bác sĩ chính mình, STAFF/ADMIN; `page,limit`; `Page<DoctorTimeOff>`; PATIENT bị từ chối | `CÓ` |
+| `GET` | `/api/v1/doctors/{doctorId}/time-offs` | DOCTOR sở hữu lịch, STAFF, ADMIN; `page,limit`; `Page<DoctorTimeOff>`. PATIENT và DOCTOR không sở hữu lịch nhận `403 ACCESS_DENIED` | `CÓ` |
 | `POST` | `/api/v1/doctors/{doctorId}/time-offs` | Cùng quyền trên; `{startAt,endAt,reason?}`; `201 DoctorTimeOff` | `CÓ` |
 | `PATCH` | `/api/v1/doctors/{doctorId}/time-offs/{timeOffId}` | Cùng quyền trên; `{startAt?,endAt?,reason?}`; `200 DoctorTimeOff`, ID con phải thuộc doctorId | `CÓ` |
 | `GET` | `/api/v1/doctors/{doctorId}/available-slots` | Mọi role ACTIVE; `date=YYYY-MM-DD` bắt buộc; `200 Slot[]` | `CÓ` |
+
+Web dành cho DOCTOR hiển thị **Lịch làm việc của tôi**. Lấy `doctorId` từ `GET /api/v1/doctors/me`, rồi tải lịch định kỳ và thời gian nghỉ của hồ sơ đó. Khi gặp `404 DOCTOR_NOT_FOUND`, giữ tiêu đề trang và hiển thị thông báo chưa có hồ sơ bác sĩ hoạt động. Màn này bỏ danh sách đồng nghiệp, bộ chọn bác sĩ và request tải danh sách `GET /api/v1/doctors`.
+
+STAFF và ADMIN dùng danh sách bác sĩ để điều phối. PATIENT dùng danh sách bác sĩ đang hoạt động và `available-slots` để đặt khám. `available-slots` trả các khung giờ có thể đặt theo ngày. Quyền sửa lịch và thời gian nghỉ của chính DOCTOR áp dụng theo bảng trên.
 
 Non-ADMIN chỉ thấy chuyên khoa/bác sĩ active, không thể dùng `isActive=false` để vượt giới hạn. Specialty name trim 2–120, description <=2000; doctor displayName 2–160, bio <=4000 hoặc null khi patch; schedule và time-off phải có end > start. Schedule không qua nửa đêm, không chồng schedule active của cùng bác sĩ. Mỗi user liên kết tối đa một doctor profile; account phải DOCTOR + ACTIVE và specialty hợp lệ.
 
@@ -730,7 +738,7 @@ Các số được đếm sau cùng filter/phạm vi, tổng counts bằng total
 |---|---|---|---|
 | `GET` | `/api/v1/medical-records` | PATIENT chỉ FINAL của mình; DOCTOR theo view/scope và grant bên dưới; `Page<MedicalRecord>` hoặc summary không nội dung lâm sàng | `THAY_ĐỔI` |
 | `POST` | `/api/v1/medical-records` | DOCTOR phụ trách ca hợp lệ; body record, `Idempotency-Key`, quyền lâm sàng; `201 MedicalRecord`, replay `200` | `THAY_ĐỔI` |
-| `GET` | `/api/v1/medical-records/{recordId}` | PATIENT sở hữu FINAL; DOCTOR có grant current-encounter hoặc authored-history phù hợp; `200 MedicalRecord` | `THAY_ĐỔI` |
+| `GET` | `/api/v1/medical-records/{recordId}` | PATIENT sở hữu FINAL hoặc DOCTOR có grant phù hợp nhận `200 MedicalRecord`. Trước xác minh, DOCTOR dùng `?view=summary` cho metadata của hồ sơ do mình phụ trách trong 180 ngày gần nhất. Phạm vi và cách gọi ở mục 13.2. | `THAY_ĐỔI` |
 | `PATCH` | `/api/v1/medical-records/{recordId}` | DOCTOR được phép sửa DRAFT; body field lâm sàng + `expectedVersion`; chốt cần proof mới; `200 MedicalRecord` | `THAY_ĐỔI` |
 | `POST` | `/api/v1/medical-records/access-grants` | DOCTOR; `{verificationProofId,accessMode,appointmentId,patientId,recordId?}` -> `201 ClinicalGrant` | `MỚI` |
 | `POST` | `/api/v1/medical-records/finalization-contexts` | DOCTOR có quyền ca; `{appointmentId,recordId?,expectedVersion,record}` -> `201 FinalizationContext` để ràng buộc xác minh với nội dung cần chốt | `MỚI` |
@@ -743,20 +751,20 @@ PATCH chỉ nhận các field nội dung trên, status DRAFT/FINAL, `expectedVer
 
 ### 13.2 Quyền đọc liên bác sĩ và lịch sử tác giả
 
-`ClinicalGrant` gồm `grantId`, `sessionId`, `doctorId`, `patientId`, `appointmentId`, `recordId|null`, `accessMode`, `issuedAt`, `expiresAt`. Grant trả ở body, gửi tiếp bằng `X-Clinical-Grant`; ràng buộc với actor/session, không phải mã có thể chia sẻ cho bác sĩ khác.
+`ClinicalGrant` gồm `grantId` (backend hiện cũng trả alias `id`), `sessionId`, `doctorId`, `patientId`, `appointmentId`, `recordId|null`, `accessMode`, `issuedAt`, `expiresAt`. Client nhận grant trong body và gửi tiếp qua `X-Clinical-Grant`. Grant gắn với bác sĩ, phiên, bệnh nhân và ca. `AUTHORED_HISTORY` bắt buộc `recordId` và áp dụng trong cửa sổ 180 ngày của M2. `CURRENT_ENCOUNTER` yêu cầu ca `CHECKED_IN` khi cấp và khi dùng grant. Chính sách truy cập dài hạn 1–2 năm còn mở ở mục 7.5.
 
 | `accessMode` | Điều kiện / phạm vi |
 |---|---|
 | `CURRENT_ENCOUNTER` | Bác sĩ được phân công ca còn đủ điều kiện + xác minh TOTP mới; đọc lịch sử FINAL của bệnh nhân kể cả của bác sĩ khác và DRAFT của ca mình đang phụ trách |
 | `AUTHORED_HISTORY` | Xác minh mới, account/doctor còn đủ quyền, record thực sự do mình phụ trách và nằm trong cửa sổ quyền đã cấu hình; chỉ đọc hồ sơ đó, không mở toàn bộ các ca mới của bệnh nhân |
 
-Chế độ authored-history không đòi ca cũ còn CHECKED_IN để xử lý nhu cầu theo dõi sau điều trị; vẫn cần điều kiện quyền dài hạn ở mục 17. Chưa chốt thời hạn hoặc trạng thái bắt đầu mở quyền thì phần phụ thuộc chưa được nghiệm thu, không tự mở quyền vô hạn.
+Khi cấp `AUTHORED_HISTORY`, backend đối chiếu hồ sơ và quan hệ phân công của ca cũ. Bác sĩ có thể dùng chế độ này sau khi ca đã hoàn tất, trong cửa sổ được phép.
 
 List nhận `page,limit,patientId?,doctorId?,appointmentId?,status?,from?,to?,sort?,scope?,view?`. `from/to` ở đây lọc `createdAt`, `sort=createdAt:desc` mặc định hoặc asc, tie-break bằng ID. `scope=authored` (mặc định DOCTOR) hoặc `patient-history`; `view=summary|detail`, mặc định summary cho DOCTOR và detail cho PATIENT.
 
-Summary DOCTOR chỉ là chỉ mục lịch sử do mình phụ trách: ID bệnh án/ca/patient, ngày tạo, status và nhãn bệnh nhân tối thiểu; không symptoms/diagnosis/notes/treatmentPlan/prescription. UI mặc định lịch sử 6 tháng nhưng có thể phân trang/lọc cũ hơn theo quyền. Không dùng summary để lộ toàn bộ lịch sử bệnh nhân của bác sĩ khác trước xác minh.
+Danh sách `scope=authored&view=summary` là chỉ mục hồ sơ do DOCTOR phụ trách trong 180 ngày gần nhất. Trước xác minh, để lấy metadata một hồ sơ trong cùng phạm vi, gọi `GET /api/v1/medical-records/{recordId}?view=summary` và bỏ header `X-Clinical-Grant`. Response metadata của API theo ID có `id`, `appointmentId`, `patientId`, `doctorId`, `status`, `version`, `appointmentCompletion`, `createdAt` và `updatedAt`. Cả hai dạng summary bỏ triệu chứng, chẩn đoán, ghi chú, điều trị và đơn thuốc. Ngoài phạm vi metadata, route theo ID áp dụng quyền đọc chi tiết và có thể trả bản đầy đủ nếu client gửi grant phù hợp.
 
-`scope=patient-history&view=detail` yêu cầu patientId + grant CURRENT_ENCOUNTER khớp ca và patient. Truy vấn không ép `doctorId = actor.doctorId` cho các bệnh án FINAL cũ; đó là sửa hành vi gây thiếu tiền sử đã nêu trong audit. `view=detail` cho authored-history cũng cần grant hợp lệ. PATIENT không được dùng filter để đọc DRAFT hoặc hồ sơ người khác. Nội dung DRAFT của bác sĩ khác không thuộc quyền đọc lịch sử.
+`scope=patient-history` yêu cầu `patientId` và grant `CURRENT_ENCOUNTER` khớp ca và bệnh nhân, kể cả khi yêu cầu `view=summary`. Truy vấn không ép `doctorId = actor.doctorId` cho các bệnh án FINAL cũ. Để đọc đầy đủ hồ sơ đã lập, gọi route theo `recordId` với grant phù hợp. PATIENT không được dùng filter để đọc DRAFT hoặc hồ sơ người khác. Nội dung DRAFT của bác sĩ khác không thuộc quyền đọc lịch sử.
 
 ### 13.3 Context, proof và hoàn tất ca
 
@@ -923,8 +931,8 @@ Mã lỗi auth/phiên/MFA/grant ở mục 5, 7, 8 được giữ nguyên. Các m
 | Nội dung | Điều đã rõ | Phần còn mở |
 |---|---|---|
 | STAFF/ADMIN | MFA đầu phiên, tối đa 8 giờ, khóa 15 phút, MFA mới mở khóa/thao tác nhạy cảm | Thời hạn challenge/proof, ngưỡng thử sai và quy trình recovery factor |
-| DOCTOR mở ca | TOTP theo ca và phạm vi bệnh nhân, đọc FINAL liên bác sĩ | Bắt đầu từ CHECKED_IN hay cửa sổ CONFIRMED gần giờ khám; thời hạn grant và tự khóa quyền lâm sàng |
-| Bác sĩ đọc lại | Được tra cứu hồ sơ mình phụ trách, lịch sử mặc định ít nhất 6 tháng | Chốt cửa sổ 1 hay 2 năm, tác động chuyển cơ sở, xin cấp lại quyền và lưu trữ y tế áp dụng |
+| DOCTOR mở ca | M2 cấp grant 15 phút cho ca CHECKED_IN sau TOTP, được đọc FINAL của đúng bệnh nhân | Có áp thêm hạn không thao tác trong ca hay không |
+| Bác sĩ đọc lại | M2 cho tra cứu hồ sơ mình phụ trách trong 180 ngày | Chốt chính sách dài hạn 1–2 năm, tác động chuyển cơ sở, xin cấp lại quyền và lưu trữ y tế áp dụng |
 | Recovery/password | User Service sở hữu flow, context giới hạn mục đích, không bypass MFA | Ngưỡng mật khẩu mới, thời hạn recovery và xác minh danh tính khi mất factor |
 | NO_SHOW | Có transition, chưa gửi event notification tương ứng trong snapshot | Có yêu cầu thông báo cho bệnh nhân hay chủ đích bỏ qua; nếu có phải thêm enum/event producer/consumer cùng PR |
 | Rollout | Phân biệt CÓ/MỚI/THAY_ĐỔI; không bỏ guard cho client cũ | Nếu phải phục vụ song song client khác contract, chốt version/negotiation trước release |
@@ -952,7 +960,6 @@ Booking tại quầy đã có POST appointments cho STAFF/ADMIN; không cần t�
 
 - [Supabase Auth sessions](https://supabase.com/docs/guides/auth/sessions): vòng đời access/refresh token và giới hạn phiên tích hợp.
 - [Supabase signout](https://supabase.com/docs/guides/auth/signout): JWT có thể còn hiệu lực tới `exp` sau logout; ứng dụng phải thực thi thu hồi phiên theo policy riêng.
-- [Supabase TOTP MFA](https://supabase.com/docs/guides/auth/auth-mfa/totp): enrollment, challenge/verify và ứng dụng Authenticator; API TOTP có trên gói miễn phí.
 - [OWASP Transaction Authorization](https://cheatsheetseries.owasp.org/cheatsheets/Transaction_Authorization_Cheat_Sheet.html): bằng chứng xác nhận có hạn, gắn nội dung và chống replay.
 - [Luật Khám bệnh, chữa bệnh 15/2023/QH15](https://xaydungchinhsach.chinhphu.vn/toan-van-luat-15-2023-qh15-kham-benh-chua-benh-119231127164453959.htm) và [Thông tư 33/2025/TT-BYT](https://vanban.chinhphu.vn/?classid=1&docid=214427&pageid=27160&typegroupid=6): căn cứ để cơ sở xác định chính sách lưu trữ bệnh án; thời hạn truy cập của bác sĩ không phải lệnh xóa hồ sơ.
 

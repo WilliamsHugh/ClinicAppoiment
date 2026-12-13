@@ -2,6 +2,8 @@
 
 ## Trạng thái và công việc hiện hành
 
+- [Quản lý Git và quy trình tích hợp](git-workflow.md).
+
 - [Báo cáo giai đoạn và điều kiện deploy — 23/11/2026](project-stage-and-deployment-readiness-2026-11-23.md): trạng thái thực tế, phát hiện mã nguồn, ưu tiên sửa và các cổng nghiệm thu.
 - [Task live E2E M2-006](m2-integration-006-live-e2e-task.md): công việc nghiệm thu chưa hoàn tất; baseline cũ cần cập nhật khi chạy.
 - [Báo cáo live E2E M2-006](m2-integration-006-live-e2e-report.md): có hiệu chỉnh kết quả lịch sử; trạng thái LIVE ACCEPTANCE PENDING.

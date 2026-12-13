@@ -4,11 +4,11 @@
 
 > **Cập nhật tích hợp Nhịp 4 ngày 17/11/2026 — TV1 / M2-INTEGRATION-005:** Toàn bộ các commit từ TV2 (`b6e5797`), TV3 (`d3a88b6`), và TV4 (`40e527e`) đã được tích hợp tuần tự sạch sẽ trên branch `test/m2-integration-005-api-v2-clinic-workflow` (HEAD `be891a5`). Toàn bộ 8 workspaces đã vượt qua build (Web 12/12 static pages + tsc 7 packages), lint (0 lỗi), 466 unit tests PASS, 104 contract tests PASS, và 27/27 PostgreSQL live integration tests PASS (13 Appointment, 2 Doctor, 7 Medical Record, 5 Notification) trên cụm container disposable `clinic-test-pg` (port 5433). Xem chi tiết tại [`m2-integration-005-handoff.md`](m2-integration-005-handoff.md).
 
-**Ngày lập:** 15/11/2026 — **Cập nhật nghiệm thu Nhịp 4:** 17/11/2026  
-**Mục tiêu:** tăng tốc triển khai backend từ contract API v2 và tích hợp toàn diện trên `test/m2-integration-005-api-v2-clinic-workflow`.  
-**Trạng thái hiện tại:** Đã hoàn thành Nhịp 4 tích hợp chéo; sẵn sàng cho Live E2E Smoke Test (Phase 5).  
-**Checkout tích hợp backend:** `/home/Williams/Projects/ClinicAppoiment-worktrees/backend-openapi` (nhánh `test/m2-integration-005-api-v2-clinic-workflow`, HEAD `be891a5`)  
-**Checkout tích hợp frontend:** `/home/Williams/Projects/ClinicAppoiment` (nhánh `feat/m3-ui-acceptance-integrated`, HEAD `bbd251a`)  
+**Ngày lập:** 15/11/2026 — **Cập nhật nghiệm thu Nhịp 4:** 17/11/2026\
+**Mục tiêu:** tăng tốc triển khai backend từ contract API v2 và tích hợp toàn diện trên `test/m2-integration-005-api-v2-clinic-workflow`.\
+**Trạng thái hiện tại:** Đã hoàn thành Nhịp 4 tích hợp chéo; sẵn sàng cho Live E2E Smoke Test (Phase 5).\
+**Checkout tích hợp backend:** `/home/Williams/Projects/ClinicAppoiment-worktrees/backend-openapi` (nhánh `test/m2-integration-005-api-v2-clinic-workflow`, HEAD `be891a5`)\
+**Checkout tích hợp frontend:** `/home/Williams/Projects/ClinicAppoiment` (nhánh `feat/m3-ui-acceptance-integrated`, HEAD `bbd251a`)\
 **Base quan sát ban đầu:** `dad4f96aa8d2524c6ce31bee12e6421a5ba44946` — `merge: standardize backend service logging`.
 
 ---
@@ -46,8 +46,8 @@ Tài liệu này định nghĩa phân công và thứ tự triển khai contract
 ## 4. Chi tiết phân công và kết quả thực hiện
 
 ### TV1 / Member 1 — `M2-INTEGRATION-004`: contract v2, Gateway, integration harness
-**Branch:** `test/m2-integration-004-api-v2-rollout` -> Đã tích hợp (Commit `513b699`, `aa4583e`)  
-**Owned paths:** `gateway/api-gateway/**`, `packages/openapi-contract-tests/**`  
+**Branch:** `test/m2-integration-004-api-v2-rollout` -> Đã tích hợp (Commit `513b699`, `aa4583e`)\
+**Owned paths:** `gateway/api-gateway/**`, `packages/openapi-contract-tests/**`\
 **Checklist:**
 - [x] Lập compatibility matrix v1→v2: Đã ban hành [`docs/compatibility-matrix-v2.md`](compatibility-matrix-v2.md) với 45 public operations và 16 internal operations. Giữ prefix `/api/v1`.
 - [x] Gateway prefix-route an toàn: Bóc tách triệt để các headers giả mạo (`x-user-id`, `x-role`, `x-session-id`, `x-internal-token`); chặn toàn bộ `/internal/*` trả `404 ROUTE_NOT_FOUND`.
@@ -60,8 +60,8 @@ Tài liệu này định nghĩa phân công và thứ tự triển khai contract
 ---
 
 ### TV2 / Member 2 — `M2-USER-004`: session, MFA, auth và patient scope
-**Branch:** `feat/m2-user-004-session-mfa-api-v2` -> Đã tích hợp (Commit `e22d7b7`, `aa4583e`, `b4c99e3`)  
-**Owned paths:** `services/user-service/**`, User migrations/schema  
+**Branch:** `feat/m2-user-004-session-mfa-api-v2` -> Đã tích hợp (Commit `e22d7b7`, `aa4583e`, `b4c99e3`)\
+**Owned paths:** `services/user-service/**`, User migrations/schema\
 **Checklist:**
 - [x] **1. Session persistence and transitions:** Bảng `user_service.sessions`, quản lý idle/absolute expiry, lock/revoke state, rotation refresh token an toàn.
 - [x] **2. PATIENT/DOCTOR lifecycle:** PATIENT idle 30 ngày; DOCTOR idle 15 ngày; access token 3600s; chỉ foreground activity mới gia hạn idle.
@@ -75,8 +75,8 @@ Tài liệu này định nghĩa phân công và thứ tự triển khai contract
 ---
 
 ### TV3 / Member 3 — `M2-BOOKING-006`: Doctor + Appointment contract v2
-**Branch:** `feat/m2-booking-006-appointment-doctor-api-v2` -> Đã tích hợp (Commit `8e27278`, `b4c99e3`)  
-**Owned paths:** `services/doctor-service/**`, `services/appointment-service/**`  
+**Branch:** `feat/m2-booking-006-appointment-doctor-api-v2` -> Đã tích hợp (Commit `8e27278`, `b4c99e3`)\
+**Owned paths:** `services/doctor-service/**`, `services/appointment-service/**`\
 **Checklist:**
 - [x] **Doctor me:** `GET /api/v1/doctors/me` tự động map từ user identity đã xác thực; trả 404 rõ ràng khi thiếu hồ sơ.
 - [x] **Schedules & Time-offs:** Phân trang chuẩn; kiểm tra xung đột lịch với occupancy hiện có (trả 409 khi có lịch hẹn bị ảnh hưởng).
@@ -90,8 +90,8 @@ Tài liệu này định nghĩa phân công và thứ tự triển khai contract
 ---
 
 ### TV4 / Member 4 — `M2-RECORD-004` + `M2-NOTIFY-003`: clinical grants, finalization, notification
-**Branch:** `feat/m2-record-004-clinical-grants-finalization` -> Đã tích hợp (Commit `d026acc`, `b4c99e3`)  
-**Owned paths:** `services/medical-record-service/**`, `services/notification-service/**`  
+**Branch:** `feat/m2-record-004-clinical-grants-finalization` -> Đã tích hợp (Commit `d026acc`, `b4c99e3`)\
+**Owned paths:** `services/medical-record-service/**`, `services/notification-service/**`\
 **Checklist:**
 - [x] **Clinical Grant Guard:** Chặn đọc lâm sàng trước khi có grant: PATIENT chỉ xem FINAL của mình; DOCTOR cần `ClinicalGrant` (`X-Clinical-Grant`) cho encounter hiện tại; STAFF/ADMIN bị từ chối 403.
 - [x] **Cấp Clinical Grant:** `POST /api/v1/medical-records/access-grants` kiểm tra TOTP proof + phân công bác sĩ + trạng thái lịch hẹn `CHECKED_IN`; grant có TTL 15 phút.
@@ -104,7 +104,7 @@ Tài liệu này định nghĩa phân công và thứ tự triển khai contract
 ---
 
 ### TV1 + Provider Owners — `M2-INTEGRATION-005`: Tích hợp qua Gateway, nghiệm thu DB thật
-**Branch:** `test/m2-integration-005-api-v2-clinic-workflow` (HEAD: `04d0666`)  
+**Branch:** `test/m2-integration-005-api-v2-clinic-workflow` (HEAD: `04d0666`)\
 **Checklist:**
 - [x] **Migrations trên PostgreSQL test disposable:** Khởi chạy container `clinic-test-pg` trên port `5433`, nạp đầy đủ migration cho 5 databases riêng biệt.
 - [x] **Kiểm thử tích hợp DB thật (24/24 PASS):** Bỏ skip và thực thi thành công toàn bộ 24 integration tests yêu cầu PostgreSQL live (12 Appointment, 2 Doctor, 5 Medical Record, 5 Notification).

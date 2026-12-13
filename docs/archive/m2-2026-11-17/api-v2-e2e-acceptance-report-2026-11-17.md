@@ -1,9 +1,9 @@
 # Báo Cáo Nghiệm Thu Toàn Trình API v2 và E2E (E2E Acceptance Report)
 
-**Ngày lập:** 17/11/2026  
-**Nhiệm vụ:** `M2-INTEGRATION-005` (Tích hợp toàn diện API v2 & Quy trình Lâm sàng End-to-End) & `M2-PLATFORM-003` (Platform & Test Harness)  
-**Người thực hiện / Role:** TV1 (Member 1: Gateway, Platform Harness & Cross-system Integration)  
-**Căn cứ:** `docs/api-v2-e2e-implementation-plan.md`, `docs/api-contract-v2.md`, `packages/openapi-contract-tests/LIVE-SMOKE-GUIDE.md`, `.agents/rules.md`.  
+**Ngày lập:** 17/11/2026\
+**Nhiệm vụ:** `M2-INTEGRATION-005` (Tích hợp toàn diện API v2 & Quy trình Lâm sàng End-to-End) & `M2-PLATFORM-003` (Platform & Test Harness)\
+**Người thực hiện / Role:** TV1 (Member 1: Gateway, Platform Harness & Cross-system Integration)\
+**Căn cứ:** `docs/api-v2-e2e-implementation-plan.md`, `docs/api-contract-v2.md`, `packages/openapi-contract-tests/LIVE-SMOKE-GUIDE.md`, `.agents/rules.md`.\
 **Trạng thái nghiệm thu:** **ACCEPTED (LOCAL INTEGRATION & LIVE E2E)**
 
 ---

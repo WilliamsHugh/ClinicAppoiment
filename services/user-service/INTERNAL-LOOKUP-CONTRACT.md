@@ -179,4 +179,3 @@ Response:
 Caller: Appointment, Medical Record (`USER_APPOINTMENT_INTERNAL_API_TOKEN`, `USER_RECORD_INTERNAL_API_TOKEN`).
 Body: `{ "patientIds": ["uuid-1", "uuid-2"], "actorContext": {} }` (max 100 IDs).
 Response: `{ "items": [{ "id": "patient-id", "userId": "user-id", "fullName": "Full Name" }] }`.
-
