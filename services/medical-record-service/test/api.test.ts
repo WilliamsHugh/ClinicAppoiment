@@ -15,6 +15,8 @@ const draftGrant = {
   appointmentId: ids.appointment, patientId: ids.patient, doctorId: ids.doctor,
   recordId: null, accessMode: "CURRENT_ENCOUNTER"
 };
+const doctorIdleDeadline = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+const doctorAbsoluteDeadline = new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString();
 const mocks = vi.hoisted(() => ({
   findById: vi.fn(), findAll: vi.fn(), create: vi.fn(), update: vi.fn(), findByAppointmentId: vi.fn(),
   claimOutbox: vi.fn(), markOutboxSent: vi.fn(), deferOutbox: vi.fn(), outboxStatusCounts: vi.fn(),
@@ -56,7 +58,7 @@ vi.stubEnv("DOCTOR_INTERNAL_API_TOKEN", doctorToken);
 vi.stubEnv("USER_RECORD_INTERNAL_API_TOKEN", userRecordToken);
 const { app, sendOutbox, computeContentDigest } = await import("../src/index.js");
 
-function lookup(doctorId = ids.doctor, bookingValid = true, proofValid = true, bookingStatus = "CHECKED_IN") {
+function lookup(doctorId = ids.doctor, bookingValid = true, proofValid = true, bookingStatus = "CHECKED_IN", sessionStatus = "ACTIVE") {
   const fetcher = vi.fn(async (input: string, _init?: RequestInit) => {
     let data: unknown;
     if (input.includes("verify-for-medical-record") || input.includes("check-eligibility")) {
@@ -67,6 +69,10 @@ function lookup(doctorId = ids.doctor, bookingValid = true, proofValid = true, b
       data = { id: ids.patient, userId: "patient-user" };
     } else if (input.includes("auth/mfa/proofs/verify")) {
       data = { valid: proofValid, proofId: "proof-123", purpose: "OPEN_CLINICAL_RECORDS" };
+    } else if (input.includes("auth/clinical-session")) {
+      data = { userId: "doctor-user", sessionId: "session-1", role: "DOCTOR", accountStatus: "ACTIVE",
+        status: sessionStatus, mfaVerifiedAt: sessionStatus === "ACTIVE" ? new Date().toISOString() : null,
+        idleExpiresAt: doctorIdleDeadline, absoluteExpiresAt: doctorAbsoluteDeadline };
     }
     return new Response(JSON.stringify({ success: true, data }), { status: 200, headers: { "Content-Type": "application/json" } });
   });
@@ -350,6 +356,39 @@ describe("Medical Record internal lookup", () => {
 });
 
 describe("Clinical Grants and Finalization", () => {
+  it("uses the verified bearer session to issue an encounter grant without an operation proof", async () => {
+    const fetcher = lookup();
+    mocks.createGrant.mockResolvedValue({ id: "grant-1", sessionId: "session-1", doctorId: ids.doctor,
+      patientId: ids.patient, appointmentId: ids.appointment, accessMode: "CURRENT_ENCOUNTER" });
+    const response = await request(app).post("/api/v1/medical-records/access-grants")
+      .set({ "X-User-Id": "doctor-user", "X-Role": "DOCTOR", "X-Session-Id": "session-1", Authorization: "Bearer fixture" })
+      .send({ accessMode: "CURRENT_ENCOUNTER", appointmentId: ids.appointment, patientId: ids.patient });
+
+    expect(response.status).toBe(201);
+    expect(response.body.data.grantId).toBe("grant-1");
+    expect(mocks.createGrant).toHaveBeenCalledWith(expect.objectContaining({
+      sessionId: "session-1", appointmentId: ids.appointment, expiresAt: new Date(doctorAbsoluteDeadline)
+    }), undefined);
+    expect(fetcher).toHaveBeenCalledWith(expect.stringContaining("/auth/clinical-session"), expect.objectContaining({
+      headers: expect.objectContaining({ Authorization: "Bearer fixture", "X-Internal-Token": userRecordToken })
+    }));
+    expect(fetcher.mock.calls.some(([url]) => url.includes("/mfa/proofs/verify"))).toBe(false);
+  });
+
+  it.each([
+    { status: "PENDING_MFA", sessionId: "session-1" },
+    { status: "EXPIRED", sessionId: "session-1" },
+    { status: "ACTIVE", sessionId: "other-session" }
+  ])("denies an encounter grant with session state $status and caller session $sessionId", async ({ status, sessionId }) => {
+    lookup(ids.doctor, true, true, "CHECKED_IN", status);
+    const response = await request(app).post("/api/v1/medical-records/access-grants")
+      .set({ "X-User-Id": "doctor-user", "X-Role": "DOCTOR", "X-Session-Id": sessionId, Authorization: "Bearer fixture" })
+      .send({ accessMode: "CURRENT_ENCOUNTER", appointmentId: ids.appointment, patientId: ids.patient });
+
+    expect(response.status).toBe(403);
+    expect(mocks.createGrant).not.toHaveBeenCalled();
+  });
+
   it("issues a 15-minute clinical access grant when TOTP proof and appointment are verified", async () => {
     const fetcher = lookup();
     mocks.createGrant.mockResolvedValue({
@@ -502,8 +541,9 @@ describe("Clinical Grants and Finalization", () => {
     }));
   });
 
-  it("finalizes record from DRAFT to FINAL with proof consumption and outbox emission", async () => {
-    lookup();
+  it.each(["operation proof", "verified session"])("finalizes a draft using %s and the bound context", async (authorization) => {
+    const fetcher = lookup();
+    const useProof = authorization === "operation proof";
     const digest = computeContentDigest({
       diagnosis: "Flu",
       prescription: [{ medicineName: "Tamiflu", dosage: "75mg", frequency: "1x", duration: "5d" }]
@@ -542,9 +582,10 @@ describe("Clinical Grants and Finalization", () => {
 
     const response = await request(app).post(`/api/v1/medical-records/${ids.record}/finalize`).set("Idempotency-Key", "medical-record-test-06")
       .set("X-User-Id", "doctor-user").set("X-Role", "DOCTOR").set("X-Session-Id", "session-1")
+      .set("Authorization", "Bearer fixture")
       .send({
         contextId: "context-valid",
-        verificationProofId: "proof-final-123",
+        ...(useProof ? { verificationProofId: "proof-final-123" } : {}),
         expectedVersion: 2
       });
 
@@ -552,6 +593,11 @@ describe("Clinical Grants and Finalization", () => {
     expect(response.body.data.status).toBe("FINAL");
     expect(response.body.data.version).toBe(3);
     expect(response.body.data.appointmentCompletion).toBe("PENDING");
+    expect(mocks.finalizeRecord).toHaveBeenCalledWith(expect.objectContaining({
+      contextId: "context-valid",
+      proofId: useProof ? "proof-final-123" : "context-valid"
+    }));
+    expect(fetcher.mock.calls.some(([url]) => url.includes("/mfa/proofs/verify"))).toBe(useProof);
   });
 
   it("rejects finalization if prescription/content changed after context was issued", async () => {

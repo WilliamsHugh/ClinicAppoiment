@@ -119,6 +119,7 @@ export const openapi = {
     "/api/v1/medical-records/access-grants": {
       post: {
         summary: "Issue a time-bounded clinical access grant for a doctor encounter",
+        description: "A grant issued from an MFA-verified doctor session expires at that session's absolute deadline. Requests also require an active session.",
         security: [{ bearerAuth: [] }],
         requestBody: {
           required: true,
@@ -126,9 +127,9 @@ export const openapi = {
             "application/json": {
               schema: {
                 type: "object",
-                required: ["verificationProofId", "accessMode", "appointmentId", "patientId"],
+                required: ["accessMode", "appointmentId", "patientId"],
                 properties: {
-                  verificationProofId: { type: "string", minLength: 1 },
+                  verificationProofId: { type: "string", minLength: 1, description: "Legacy operation proof for older clients" },
                   accessMode: { type: "string", enum: ["CURRENT_ENCOUNTER", "AUTHORED_HISTORY"] },
                   appointmentId: { type: "string", format: "uuid" },
                   patientId: { type: "string", format: "uuid" },
@@ -250,7 +251,7 @@ export const openapi = {
       },
       post: {
         summary: "Create a draft or final record for an eligible appointment",
-        description: "DRAFT requires X-Clinical-Grant for the current checked-in encounter and session. FINAL requires a separate finalization proof.",
+        description: "DRAFT requires X-Clinical-Grant for the current checked-in encounter and session. FINAL requires a finalization context and an MFA-verified doctor session.",
         security: [{ bearerAuth: [] }],
         parameters: [idempotencyKeyHeader, clinicalGrantHeader],
         requestBody: {
@@ -295,7 +296,7 @@ export const openapi = {
       },
       patch: {
         summary: "Update clinical fields or finalize a draft record",
-        description: "Draft updates require X-Clinical-Grant for the current checked-in encounter and session, including when status is omitted. FINAL requires a separate finalization proof.",
+        description: "Draft updates require X-Clinical-Grant for the current checked-in encounter and session, including when status is omitted. FINAL requires a finalization context and an MFA-verified doctor session.",
         security: [{ bearerAuth: [] }],
         parameters: [id, idempotencyKeyHeader, clinicalGrantHeader],
         requestBody: {
@@ -327,7 +328,7 @@ export const openapi = {
     },
     "/api/v1/medical-records/{id}/finalize": {
       post: {
-        summary: "Finalize a draft record using TOTP verification proof",
+        summary: "Finalize a draft record within an MFA-verified doctor session",
         security: [{ bearerAuth: [] }],
         parameters: [id, idempotencyKeyHeader],
         requestBody: {
@@ -336,10 +337,10 @@ export const openapi = {
             "application/json": {
               schema: {
                 type: "object",
-                required: ["contextId", "verificationProofId", "expectedVersion"],
+                required: ["contextId", "expectedVersion"],
                 properties: {
                   contextId: { type: "string", format: "uuid" },
-                  verificationProofId: { type: "string", minLength: 1 },
+                  verificationProofId: { type: "string", minLength: 1, description: "Legacy operation proof for older clients" },
                   expectedVersion: { type: "integer", minimum: 1 },
                   record: {
                     type: "object",

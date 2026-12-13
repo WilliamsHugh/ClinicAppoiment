@@ -483,7 +483,7 @@ export class MedicalRecordRepository {
     recordId?: string | null;
     accessMode: "CURRENT_ENCOUNTER" | "AUTHORED_HISTORY";
     expiresAt: Date;
-  }, proofId: string): Promise<ClinicalGrant> {
+  }, proofId?: string): Promise<ClinicalGrant> {
     const client = await this.pool.connect();
     try {
       await client.query("BEGIN");
@@ -496,12 +496,14 @@ export class MedicalRecordRepository {
          issued_at AS "issuedAt", expires_at AS "expiresAt", revoked_at AS "revokedAt"`,
       [grant.sessionId, grant.doctorId, grant.patientId, grant.appointmentId, grant.recordId ?? null, grant.accessMode, grant.expiresAt]
       );
-      const consumed = await client.query(
-        `INSERT INTO medical_record_service.consumed_grant_proofs (proof_id, grant_id)
-         VALUES ($1, $2) ON CONFLICT (proof_id) DO NOTHING RETURNING proof_id`,
-        [proofId, result.rows[0].id]
-      );
-      if (!consumed.rows[0]) throw new Error("PROOF_ALREADY_CONSUMED");
+      if (proofId) {
+        const consumed = await client.query(
+          `INSERT INTO medical_record_service.consumed_grant_proofs (proof_id, grant_id)
+           VALUES ($1, $2) ON CONFLICT (proof_id) DO NOTHING RETURNING proof_id`,
+          [proofId, result.rows[0].id]
+        );
+        if (!consumed.rows[0]) throw new Error("PROOF_ALREADY_CONSUMED");
+      }
       await client.query("COMMIT");
       return result.rows[0];
     } catch (error) {

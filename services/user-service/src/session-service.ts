@@ -5,7 +5,7 @@ import type { InvalidationPayload, InvalidationReason } from "./types/invalidati
 import type { InternalSessionVerifyResponse } from "./types/internal-session-verify.js";
 
 export const PATIENT_IDLE_TIMEOUT_SECONDS = 30 * 24 * 60 * 60; // 2,592,000s = 30 days
-export const DOCTOR_IDLE_TIMEOUT_SECONDS = 15 * 24 * 60 * 60; // 1,296,000s = 15 days
+export const DOCTOR_IDLE_TIMEOUT_SECONDS = 15 * 60;
 export const STAFF_ADMIN_ABSOLUTE_TIMEOUT_SECONDS = 8 * 60 * 60; // 28,800s = 8 hours
 export const STAFF_ADMIN_IDLE_LOCK_SECONDS = 15 * 60; // 900s = 15 minutes
 
@@ -16,10 +16,11 @@ export function hashToken(token: string): string {
 export function evaluateSessionStatus(session: SessionRecord, now = new Date()): SessionState {
   if (session.status === "REVOKED") return "REVOKED";
   if (session.status === "EXPIRED") return "EXPIRED";
+  if (session.role === "DOCTOR" && (!session.absoluteExpiresAt ||
+    (session.status === "ACTIVE" && (!session.idleExpiresAt || session.mfaState !== "VERIFIED")))) return "EXPIRED";
 
   const nowMs = now.getTime();
 
-  // Check absolute timeout (STAFF/ADMIN)
   if (session.absoluteExpiresAt) {
     const absMs = new Date(session.absoluteExpiresAt).getTime();
     if (nowMs >= absMs) {
@@ -64,6 +65,8 @@ export function formatSessionMetadata(session: SessionRecord, now = new Date()) 
       lastActiveAt: session.lastActiveAt,
       idleExpiresAt: session.idleExpiresAt,
       idleTimeoutSeconds: DOCTOR_IDLE_TIMEOUT_SECONDS,
+      absoluteExpiresAt: session.absoluteExpiresAt,
+      absoluteTimeoutSeconds: STAFF_ADMIN_ABSOLUTE_TIMEOUT_SECONDS,
     };
   }
   // STAFF or ADMIN
@@ -112,26 +115,6 @@ export class SessionService {
       });
     }
 
-    if (role === "DOCTOR") {
-      const idleExpiresAt = new Date(now.getTime() + DOCTOR_IDLE_TIMEOUT_SECONDS * 1000);
-      return this.repository.createSession({
-        userId,
-        role,
-        status: "ACTIVE",
-        startedAt: now,
-        lastActiveAt: now,
-        idleExpiresAt,
-        absoluteExpiresAt: null,
-        lockAt: null,
-        mfaState: "NONE",
-        sessionVersion: 1,
-        refreshTokenHash,
-        providerSessionId,
-        deviceInfo: deviceInfo ?? null,
-      });
-    }
-
-    // STAFF or ADMIN: starts in PENDING_MFA, 8 hours absolute timeout
     const absoluteExpiresAt = new Date(now.getTime() + STAFF_ADMIN_ABSOLUTE_TIMEOUT_SECONDS * 1000);
     return this.repository.createSession({
       userId,
@@ -233,12 +216,13 @@ export class SessionService {
     const evaluated = evaluateSessionStatus(session, now);
     if (evaluated !== "PENDING_MFA") return null;
 
-    const lockAt = new Date(now.getTime() + STAFF_ADMIN_IDLE_LOCK_SECONDS * 1000);
+    const doctor = session.role === "DOCTOR";
     return this.repository.updateSession(session.id, {
       status: "ACTIVE",
       mfaState: "VERIFIED",
       lastActiveAt: now.toISOString(),
-      lockAt: lockAt.toISOString(),
+      idleExpiresAt: doctor ? new Date(now.getTime() + DOCTOR_IDLE_TIMEOUT_SECONDS * 1000).toISOString() : null,
+      lockAt: doctor ? null : new Date(now.getTime() + STAFF_ADMIN_IDLE_LOCK_SECONDS * 1000).toISOString(),
       sessionVersion: session.sessionVersion + 1,
     }, session.status);
   }

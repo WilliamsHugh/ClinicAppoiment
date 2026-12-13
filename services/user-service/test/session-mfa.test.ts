@@ -13,6 +13,7 @@ import {
   type AuthProvider,
 } from "../src/auth.js";
 import { SessionService, hashToken } from "../src/session-service.js";
+import { createInternalVerifyHandler as createClinicalVerifyHandler } from "../src/modules/auth/internal-verify.js";
 import { MfaService } from "../src/mfa-service.js";
 import { generateTotpCode, generateTotpSecret, getTotpCounter, verifyTotpCode } from "../src/totp.js";
 import type { SessionRecord, UserProfile, UserRepository } from "../src/repository.js";
@@ -164,14 +165,26 @@ describe("Session Lifecycle & Policies", () => {
     expect(formatted.idleTimeoutSeconds).toBe(PATIENT_IDLE_TIMEOUT_SECONDS);
   });
 
-  it("creates a DOCTOR session with 15-day idle expiry", async () => {
+  it("requires MFA for a DOCTOR and extends the 15-minute idle deadline only on activity", async () => {
     const now = new Date("2026-11-15T12:00:00Z");
     const session = await sessionService.createSessionForUser("user-doc-1", "DOCTOR", "token-doc", "Web Browser", now);
+    expect(session).toMatchObject({
+      role: "DOCTOR", status: "PENDING_MFA", mfaState: "PENDING", idleExpiresAt: null,
+      absoluteExpiresAt: "2026-11-15T20:00:00.000Z",
+    });
 
-    expect(session.role).toBe("DOCTOR");
-    expect(session.status).toBe("ACTIVE");
-    const expectedIdle = new Date(now.getTime() + DOCTOR_IDLE_TIMEOUT_SECONDS * 1000).toISOString();
-    expect(session.idleExpiresAt).toBe(expectedIdle);
+    const verified = await sessionService.activateMfaLogin(session.id, now);
+    expect(verified).toMatchObject({
+      status: "ACTIVE", mfaState: "VERIFIED", idleExpiresAt: "2026-11-15T12:15:00.000Z", lockAt: null,
+    });
+    const read = await sessionService.getSession(session.id, new Date("2026-11-15T12:07:00Z"));
+    expect(read?.idleExpiresAt).toBe(verified?.idleExpiresAt);
+    const touched = await sessionService.recordActivity(session.id, new Date("2026-11-15T12:14:00Z"));
+    expect(touched?.idleExpiresAt).toBe("2026-11-15T12:29:00.000Z");
+    expect(touched?.absoluteExpiresAt).toBe(session.absoluteExpiresAt);
+    const expired = await sessionService.getSession(session.id, new Date("2026-11-15T12:29:00Z"));
+    expect(expired?.status).toBe("EXPIRED");
+    expect(await sessionService.unlockSession(session.id, new Date("2026-11-15T12:30:00Z"))).toBeNull();
   });
 
   it("creates a STAFF/ADMIN session in PENDING_MFA with 8-hour absolute timeout", async () => {
@@ -549,10 +562,10 @@ describe("HTTP Endpoints (Auth, Sessions, MFA & Internal Verifications)", () => 
     status: "ACTIVE",
     startedAt: "2026-11-15T10:00:00.000Z",
     lastActiveAt: "2026-11-15T10:00:00.000Z",
-    idleExpiresAt: "2026-11-30T10:00:00.000Z",
-    absoluteExpiresAt: null,
+    idleExpiresAt: new Date(Date.now() + 900_000).toISOString(),
+    absoluteExpiresAt: new Date(Date.now() + 28_800_000).toISOString(),
     lockAt: null,
-    mfaState: "NONE",
+    mfaState: "VERIFIED",
     sessionVersion: 1,
     refreshTokenHash: hashToken("test-refresh-token"),
     deviceInfo: "Test Agent",
@@ -588,6 +601,7 @@ describe("HTTP Endpoints (Auth, Sessions, MFA & Internal Verifications)", () => 
   app.use(express.json());
   app.use("/api/v1/auth", createAuthRouter(mockProvider, mockRepo, sessionService, mfaService));
   app.get("/internal/v1/auth/verify", createInternalVerifyHandler(mockProvider, mockRepo, sessionService));
+  app.get("/internal/v1/auth/clinical-session", createClinicalVerifyHandler(mockProvider, mockRepo, sessionService, true));
 
   app.post("/internal/v1/auth/invalidate", async (req, res) => {
     const payload = req.body;
@@ -625,6 +639,22 @@ describe("HTTP Endpoints (Auth, Sessions, MFA & Internal Verifications)", () => 
     expect(res.body.data.sessionId).toBe(testSession.id);
     expect(res.body.data.state).toBe("ACTIVE");
     expect(res.body.data.idleTimeoutSeconds).toBe(DOCTOR_IDLE_TIMEOUT_SECONDS);
+  });
+
+  it("verifies clinical sessions only after doctor MFA and before expiry", async () => {
+    const verify = () => request(app).get("/internal/v1/auth/clinical-session").set("Authorization", `Bearer ${token}`);
+    const active = await verify();
+    expect(active.status).toBe(200);
+    expect(active.body.data).toMatchObject({ sessionId: testSession.id, mfaVerifiedAt: expect.any(String) });
+
+    vi.mocked(mockRepo.findSessionByProviderId).mockResolvedValueOnce({
+      ...testSession, status: "PENDING_MFA", mfaState: "PENDING"
+    });
+    expect((await verify()).status).toBe(403);
+    vi.mocked(mockRepo.findSessionByProviderId).mockResolvedValueOnce({
+      ...testSession, idleExpiresAt: new Date(Date.now() - 1000).toISOString()
+    });
+    expect((await verify()).status).toBe(403);
   });
 
   it("DELETE /api/v1/auth/sessions/:sessionId revokes session", async () => {

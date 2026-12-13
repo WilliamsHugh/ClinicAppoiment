@@ -33,8 +33,9 @@ function allowedPurposes(session: SessionRecord): readonly MfaPurpose[] {
     if (session.status === "LOCKED") return ["UNLOCK_SESSION"];
     if (session.status === "ACTIVE") return ["AUTHORIZE_SENSITIVE_OPERATION"];
   }
-  if (session.role === "DOCTOR" && session.status === "ACTIVE") {
-    return ["ENROLL_TOTP", "OPEN_CLINICAL_RECORDS", "FINALIZE_MEDICAL_RECORD", "AUTHORIZE_SENSITIVE_OPERATION"];
+  if (session.role === "DOCTOR") {
+    if (session.status === "PENDING_MFA") return ["ENROLL_TOTP", "STAFF_ADMIN_LOGIN"];
+    if (session.status === "ACTIVE") return ["OPEN_CLINICAL_RECORDS", "FINALIZE_MEDICAL_RECORD", "AUTHORIZE_SENSITIVE_OPERATION"];
   }
   return [];
 }
@@ -161,7 +162,8 @@ export function createMfaRouter(resolveActor: ResolveActor,
 
     let sessionMeta: Record<string, unknown> | null = null;
     if (sessions && sessionId) {
-      if (result.purpose === "STAFF_ADMIN_LOGIN") {
+      if (result.purpose === "STAFF_ADMIN_LOGIN" ||
+        (result.purpose === "ENROLL_TOTP" && session.role === "DOCTOR" && session.status === "PENDING_MFA")) {
         const updated = await sessions.activateMfaLogin(sessionId);
         if (updated) sessionMeta = formatSessionMetadata(updated);
       } else if (result.purpose === "UNLOCK_SESSION") {

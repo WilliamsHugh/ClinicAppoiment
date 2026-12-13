@@ -65,12 +65,18 @@ export const swaggerDocument = {
   paths: {
     "/health": { get: { summary: "Kiểm tra tình trạng service" } },
     "/api/v1/auth/register": { post: { summary: "Đăng ký tài khoản bệnh nhân (PATIENT)" } },
-    "/api/v1/auth/login": { post: { summary: "Đăng nhập hệ thống" } },
+    "/api/v1/auth/login": { post: {
+      summary: "Đăng nhập hệ thống",
+      description: "Phiên bác sĩ ở trạng thái PENDING_MFA cho đến khi xác minh TOTP và có hạn tuyệt đối 8 giờ.",
+    } },
     "/api/v1/auth/refresh": { post: { summary: "Làm mới access token bằng refresh token" } },
     "/api/v1/auth/logout": { post: { summary: "Đăng xuất và hủy phiên" } },
     "/api/v1/auth/me": { get: { summary: "Lấy thông tin tài khoản hiện tại" } },
     "/api/v1/auth/session": { get: { summary: "Lấy metadata phiên hiện tại" } },
-    "/api/v1/auth/session/activity": { post: { summary: "Cập nhật hoạt động phiên" } },
+    "/api/v1/auth/session/activity": { post: {
+      summary: "Ghi nhận thao tác của người dùng",
+      description: "Với phiên bác sĩ đang hoạt động, cập nhật hạn không thao tác thành 15 phút kể từ lúc ghi nhận.",
+    } },
     "/api/v1/auth/sessions": { get: { summary: "Danh sách phiên hoạt động của tài khoản" } },
     "/api/v1/auth/sessions/{sessionId}": { delete: { summary: "Thu hồi một phiên cụ thể", parameters: [uuidParameter("sessionId")] } },
     "/api/v1/auth/mfa/factors": { get: { summary: "Danh sách factor MFA của người dùng" } },
@@ -108,6 +114,14 @@ export const swaggerDocument = {
       responses: { "200": internalSuccess("VerifiedIdentity"),
         "401": internalErrorResponses["401"], "404": internalErrorResponses["404"],
         "503": internalErrorResponses["503"] },
+    } },
+    "/internal/v1/auth/clinical-session": { get: {
+      summary: "Kiểm tra phiên bác sĩ đã xác minh MFA cho Medical Record Service", security: internalTokenSecurity,
+      parameters: [{ name: "Authorization", in: "header", required: true,
+        schema: { type: "string", example: "Bearer <access token>" } }],
+      responses: { "200": internalSuccess("VerifiedIdentity"),
+        "401": internalErrorResponses["401"], "403": errorResponse("An MFA-verified doctor session is required"),
+        "404": internalErrorResponses["404"], "503": internalErrorResponses["503"] },
     } },
     "/internal/v1/auth/invalidate": { post: {
       summary: "Tín hiệu thu hồi cache/session cho API Gateway và nội bộ", security: internalTokenSecurity,

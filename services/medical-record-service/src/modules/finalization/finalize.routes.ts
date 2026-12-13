@@ -8,9 +8,9 @@ import { computeContentDigest } from "../records/content-digest.js";
 
 export function createFinalizeRouter(
   repository: Pick<MedicalRecordRepository, "finalizeRecord" | "findById" | "findFinalizationContext" | "findReplay">,
-  clients: Pick<ClinicalClients, "patientById" | "doctorByUser" | "verifyMfaProof">
+  clients: Pick<ClinicalClients, "patientById" | "doctorByUser" | "verifyMfaProof" | "verifyClinicalSession">
 ) {
-  const { patientById, doctorByUser, verifyMfaProof } = clients;
+  const { patientById, doctorByUser, verifyMfaProof, verifyClinicalSession } = clients;
   const router = Router();
 
   router.post("/api/v1/medical-records/:id/finalize", async (req, res, next) => {
@@ -30,11 +30,17 @@ export function createFinalizeRouter(
       const doctor = await doctorByUser(who.userId);
       if (!doctor || !doctor.isActive) return fail(res, 403, "ACCESS_DENIED", "Active doctor profile required");
 
+      const sessionId = req.header("x-session-id");
+      if (!parsed.data.verificationProofId &&
+        (!sessionId || !await verifyClinicalSession(req.header("authorization"), who.userId, sessionId, req.header("x-request-id")))) {
+        return fail(res, 403, "CLINICAL_VERIFICATION_REQUIRED", "An MFA-verified doctor session is required to finalize");
+      }
       const fingerprint = {
         recordId: req.params.id,
         expectedVersion: parsed.data.expectedVersion,
         contextId: parsed.data.contextId,
         verificationProofId: parsed.data.verificationProofId,
+        ...(!parsed.data.verificationProofId ? { sessionId } : {}),
         record: parsed.data.record
       };
 
@@ -66,7 +72,7 @@ export function createFinalizeRouter(
         return fail(res, 409, "FINALIZATION_CONTEXT_CHANGED", "Finalization context record mismatch");
       }
       if (context.doctorId !== doctor.id) return fail(res, 403, "ACCESS_DENIED", "Context doctor mismatch");
-      if (!req.header("x-session-id") || context.sessionId !== req.header("x-session-id") ||
+      if (!sessionId || context.sessionId !== sessionId ||
         context.appointmentId !== existing.appointmentId || context.patientId !== existing.patientId) {
         return fail(res, 409, "FINALIZATION_CONTEXT_CHANGED", "Finalization context no longer matches this encounter");
       }
@@ -80,21 +86,21 @@ export function createFinalizeRouter(
         return fail(res, 409, "FINALIZATION_CONTEXT_CHANGED", "Clinical content or prescription changed after context was issued");
       }
 
-      // Verify proof with User Service
-      const sessionId = req.header("x-session-id")!;
-      const proof = await verifyMfaProof({
-        proofId: parsed.data.verificationProofId,
-        purpose: "FINALIZE_MEDICAL_RECORD",
-        actorUserId: who.userId,
-        sessionId,
-        context: {
-          contextId: context.id,
-          recordId: existing.id,
-          contentDigest: context.contentDigest
+      if (parsed.data.verificationProofId) {
+        const proof = await verifyMfaProof({
+          proofId: parsed.data.verificationProofId,
+          purpose: "FINALIZE_MEDICAL_RECORD",
+          actorUserId: who.userId,
+          sessionId,
+          context: {
+            contextId: context.id,
+            recordId: existing.id,
+            contentDigest: context.contentDigest
+          }
+        });
+        if (!proof.valid) {
+          return fail(res, 403, "CLINICAL_VERIFICATION_REQUIRED", "Valid FINALIZE proof required");
         }
-      });
-      if (!proof.valid) {
-        return fail(res, 403, "CLINICAL_VERIFICATION_REQUIRED", "Valid FINALIZE proof required");
       }
 
       const patient = await patientById(existing.patientId);
@@ -103,7 +109,7 @@ export function createFinalizeRouter(
       const finalResult = await repository.finalizeRecord({
         recordId: existing.id,
         expectedVersion: parsed.data.expectedVersion,
-        proofId: parsed.data.verificationProofId,
+        proofId: parsed.data.verificationProofId ?? context.id,
         contextId: context.id,
         actorId: who.userId,
         recipientUserId: patient.userId,

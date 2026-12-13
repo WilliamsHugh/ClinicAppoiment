@@ -8,6 +8,7 @@ export function createInternalVerifyHandler(
   provider: AuthProvider | null,
   repository: Pick<UserRepository, "findUserByAuthId" | "findSessionByProviderId">,
   sessions: Pick<SessionService, "buildVerifyResponse"> | null,
+  clinicalOnly = false,
 ): express.RequestHandler {
   return async (req, res) => {
     if (!provider) return fail(res, 503, "AUTH_NOT_CONFIGURED", "Authentication is not configured");
@@ -26,7 +27,12 @@ export function createInternalVerifyHandler(
       if (!session || !sessions || session.role !== profile.role) {
         return fail(res, 401, "AUTH_TOKEN_INVALID", "Token is not bound to an application session");
       }
-      return res.json(ok(sessions.buildVerifyResponse(profile, session)));
+      const verified = sessions.buildVerifyResponse(profile, session);
+      if (clinicalOnly && (verified.role !== "DOCTOR" || verified.status !== "ACTIVE" ||
+        verified.accountStatus !== "ACTIVE" || !verified.mfaVerifiedAt)) {
+        return fail(res, 403, "CLINICAL_VERIFICATION_REQUIRED", "An MFA-verified doctor session is required");
+      }
+      return res.json(ok(verified));
     } catch {
       return fail(res, 503, "AUTH_SERVICE_UNAVAILABLE", "Authentication service is unavailable");
     }

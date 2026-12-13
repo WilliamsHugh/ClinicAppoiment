@@ -9,9 +9,9 @@ import { findDraftGrant, isCurrentEncounter } from "../access-grants/current-enc
 
 export function createRecordUpdateRouter(
   repository: Pick<MedicalRecordRepository, "finalizeRecord" | "findById" | "findFinalizationContext" | "findGrantById" | "findReplay" | "update">,
-  clients: Pick<ClinicalClients, "patientById" | "appointmentEligibility" | "allowedDoctor" | "verifyMfaProof">
+  clients: Pick<ClinicalClients, "patientById" | "appointmentEligibility" | "allowedDoctor" | "verifyMfaProof" | "verifyClinicalSession">
 ) {
-  const { patientById, allowedDoctor, verifyMfaProof } = clients;
+  const { patientById, allowedDoctor, verifyMfaProof, verifyClinicalSession } = clients;
   const router = Router();
 
   router.patch("/api/v1/medical-records/:id", async (req, res, next) => {
@@ -34,15 +34,21 @@ export function createRecordUpdateRouter(
 
       // If finalizing via PATCH
       if (parsed.data.status === "FINAL") {
-        if (!parsed.data.verificationProofId || !parsed.data.contextId || parsed.data.expectedVersion === undefined) {
-          return fail(res, 400, "VALIDATION_ERROR", "Finalizing via PATCH requires verificationProofId, contextId, and expectedVersion");
+        if (!parsed.data.contextId || parsed.data.expectedVersion === undefined) {
+          return fail(res, 400, "VALIDATION_ERROR", "Finalizing via PATCH requires contextId and expectedVersion");
         }
 
+        const sessionId = req.header("x-session-id");
+        if (!parsed.data.verificationProofId &&
+          (!sessionId || !await verifyClinicalSession(req.header("authorization"), who.userId, sessionId, req.header("x-request-id")))) {
+          return fail(res, 403, "CLINICAL_VERIFICATION_REQUIRED", "An MFA-verified doctor session is required to finalize");
+        }
         const finalizeFingerprint = {
           recordId: req.params.id,
           expectedVersion: parsed.data.expectedVersion,
           contextId: parsed.data.contextId,
           verificationProofId: parsed.data.verificationProofId,
+          ...(!parsed.data.verificationProofId ? { sessionId } : {}),
           record: {
             symptoms: parsed.data.symptoms,
             diagnosis: parsed.data.diagnosis,
@@ -68,7 +74,6 @@ export function createRecordUpdateRouter(
 
         const context = await repository.findFinalizationContext(parsed.data.contextId);
         if (!context) return fail(res, 409, "FINALIZATION_CONTEXT_CHANGED", "Finalization context not found or expired");
-        const sessionId = req.header("x-session-id");
         if (!sessionId || context.sessionId !== sessionId || context.appointmentId !== existing.appointmentId ||
           context.patientId !== existing.patientId || context.doctorId !== existing.doctorId ||
           context.expectedVersion !== parsed.data.expectedVersion) {
@@ -88,14 +93,16 @@ export function createRecordUpdateRouter(
         if (digest !== context.contentDigest) {
           return fail(res, 409, "FINALIZATION_CONTEXT_CHANGED", "Clinical content or prescription changed after context was issued");
         }
-        const proof = await verifyMfaProof({
-          proofId: parsed.data.verificationProofId,
-          purpose: "FINALIZE_MEDICAL_RECORD",
-          actorUserId: who.userId,
-          sessionId,
-          context: { contextId: context.id, recordId: existing.id, contentDigest: digest }
-        });
-        if (!proof.valid) return fail(res, 403, "CLINICAL_VERIFICATION_REQUIRED", "Valid proof required");
+        if (parsed.data.verificationProofId) {
+          const proof = await verifyMfaProof({
+            proofId: parsed.data.verificationProofId,
+            purpose: "FINALIZE_MEDICAL_RECORD",
+            actorUserId: who.userId,
+            sessionId,
+            context: { contextId: context.id, recordId: existing.id, contentDigest: digest }
+          });
+          if (!proof.valid) return fail(res, 403, "CLINICAL_VERIFICATION_REQUIRED", "Valid proof required");
+        }
 
         const patient = await patientById(existing.patientId);
         if (!patient) return fail(res, 422, "PATIENT_NOT_FOUND", "Patient profile does not exist");
@@ -103,7 +110,7 @@ export function createRecordUpdateRouter(
         const finalResult = await repository.finalizeRecord({
           recordId: existing.id,
           expectedVersion: parsed.data.expectedVersion,
-          proofId: parsed.data.verificationProofId,
+          proofId: parsed.data.verificationProofId ?? context.id,
           contextId: context.id,
           actorId: who.userId,
           recipientUserId: patient.userId,

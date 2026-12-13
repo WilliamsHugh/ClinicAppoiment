@@ -9,9 +9,9 @@ import { findDraftGrant } from "../access-grants/current-encounter.js";
 
 export function createRecordCreateRouter(
   repository: Pick<MedicalRecordRepository, "create" | "findFinalizationContext" | "findGrantById" | "findReplay">,
-  clients: Pick<ClinicalClients, "patientById" | "appointmentEligibility" | "allowedDoctor" | "verifyMfaProof">
+  clients: Pick<ClinicalClients, "patientById" | "appointmentEligibility" | "allowedDoctor" | "verifyMfaProof" | "verifyClinicalSession">
 ) {
-  const { patientById, appointmentEligibility, allowedDoctor, verifyMfaProof } = clients;
+  const { patientById, appointmentEligibility, allowedDoctor, verifyMfaProof, verifyClinicalSession } = clients;
   const router = Router();
 
   router.post("/api/v1/medical-records", async (req, res, next) => {
@@ -27,6 +27,9 @@ export function createRecordCreateRouter(
       return fail(res, 400, "VALIDATION_ERROR", "Idempotency-Key must be 16 to 255 characters");
     }
 
+    const isDraft = parsed.data.status === "DRAFT";
+    const sessionId = req.header("x-session-id");
+    const sessionAuthorized = !isDraft && !parsed.data.verificationProofId;
     const fingerprint = {
       appointmentId: parsed.data.appointmentId,
       patientId: parsed.data.patientId,
@@ -36,11 +39,11 @@ export function createRecordCreateRouter(
       notes: parsed.data.notes,
       treatmentPlan: parsed.data.treatmentPlan,
       prescription: parsed.data.prescription,
-      status: parsed.data.status
+      status: parsed.data.status,
+      ...(sessionAuthorized ? { sessionId, contextId: parsed.data.contextId } : {})
     };
 
     try {
-      const isDraft = parsed.data.status === "DRAFT";
       if (isDraft && !await findDraftGrant(req, parsed.data, repository)) {
         return fail(res, 403, "CLINICAL_VERIFICATION_REQUIRED", "An active encounter grant is required to create a draft");
       }
@@ -52,6 +55,11 @@ export function createRecordCreateRouter(
       if (booking.patientId !== parsed.data.patientId || booking.doctorId !== parsed.data.doctorId || !(await allowedDoctor(who.userId, booking.doctorId))) {
         return fail(res, 403, "ACCESS_DENIED", "Doctor or patient does not match appointment");
       }
+      if (sessionAuthorized) {
+        if (!sessionId || !await verifyClinicalSession(req.header("authorization"), who.userId, sessionId, req.header("x-request-id"))) {
+          return fail(res, 403, "CLINICAL_VERIFICATION_REQUIRED", "An MFA-verified doctor session is required to finalize");
+        }
+      }
       const replay = await repository.findReplay(who.userId, "CREATE", idempotencyKey, fingerprint);
       if (replay) return res.status(200).json({ success: true, data: replay });
 
@@ -59,13 +67,11 @@ export function createRecordCreateRouter(
       if (!patient) return fail(res, 422, "PATIENT_NOT_FOUND", "Patient profile does not exist");
 
       if (parsed.data.status === "FINAL") {
-        // POST directly as FINAL requires proof & context
-        if (!parsed.data.verificationProofId || !parsed.data.contextId) {
-          return fail(res, 400, "VALIDATION_ERROR", "Creating FINAL record directly requires verificationProofId and contextId");
+        if (!parsed.data.contextId) {
+          return fail(res, 400, "VALIDATION_ERROR", "Creating a FINAL record requires a finalization context");
         }
         const context = await repository.findFinalizationContext(parsed.data.contextId);
         if (!context) return fail(res, 409, "FINALIZATION_CONTEXT_CHANGED", "Finalization context not found or expired");
-        const sessionId = req.header("x-session-id");
         if (!sessionId || context.sessionId !== sessionId || context.appointmentId !== parsed.data.appointmentId ||
           context.patientId !== parsed.data.patientId || context.doctorId !== parsed.data.doctorId ||
           context.recordId !== null || context.expectedVersion !== 0) {
@@ -75,14 +81,16 @@ export function createRecordCreateRouter(
         if (contentDigest !== context.contentDigest) {
           return fail(res, 409, "FINALIZATION_CONTEXT_CHANGED", "Content digest mismatch");
         }
-        const proof = await verifyMfaProof({
-          proofId: parsed.data.verificationProofId,
-          purpose: "FINALIZE_MEDICAL_RECORD",
-          actorUserId: who.userId,
-          sessionId,
-          context: { contextId: context.id, contentDigest }
-        });
-        if (!proof.valid) return fail(res, 403, "CLINICAL_VERIFICATION_REQUIRED", "Valid proof required");
+        if (parsed.data.verificationProofId) {
+          const proof = await verifyMfaProof({
+            proofId: parsed.data.verificationProofId,
+            purpose: "FINALIZE_MEDICAL_RECORD",
+            actorUserId: who.userId,
+            sessionId,
+            context: { contextId: context.id, contentDigest }
+          });
+          if (!proof.valid) return fail(res, 403, "CLINICAL_VERIFICATION_REQUIRED", "Valid proof required");
+        }
       }
 
       const recordData = {
@@ -92,7 +100,7 @@ export function createRecordCreateRouter(
         appointmentCompletion: (parsed.data.status === "FINAL" ? "PENDING" : "NOT_REQUESTED") as "PENDING" | "NOT_REQUESTED"
       };
       const finalization = parsed.data.status === "FINAL" ? {
-        proofId: parsed.data.verificationProofId!, contextId: parsed.data.contextId!
+        proofId: parsed.data.verificationProofId ?? parsed.data.contextId!, contextId: parsed.data.contextId!
       } : undefined;
       const record = idempotencyKey
         ? await repository.create(recordData, patient.userId, idempotencyKey, fingerprint, finalization)

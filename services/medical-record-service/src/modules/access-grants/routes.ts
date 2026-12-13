@@ -7,9 +7,9 @@ import { grantSchema } from "./schemas.js";
 
 export function createAccessGrantRouter(
   repository: Pick<MedicalRecordRepository, "createGrant" | "findById">,
-  clients: Pick<ClinicalClients, "doctorByUser" | "appointmentEligibility" | "verifyMfaProof">
+  clients: Pick<ClinicalClients, "doctorByUser" | "appointmentEligibility" | "verifyMfaProof" | "verifyClinicalSession">
 ) {
-  const { doctorByUser, appointmentEligibility, verifyMfaProof } = clients;
+  const { doctorByUser, appointmentEligibility, verifyMfaProof, verifyClinicalSession } = clients;
   const router = Router();
 
   router.post("/api/v1/medical-records/access-grants", async (req, res, next) => {
@@ -43,26 +43,33 @@ export function createAccessGrantRouter(
         return fail(res, 422, "APPOINTMENT_NOT_ELIGIBLE", `Appointment status ${booking.status} is not eligible for encounter grant`);
       }
 
-      // Verify MFA TOTP proof with User Service
       const sessionId = req.header("x-session-id");
       if (!sessionId) return fail(res, 401, "AUTH_SESSION_INVALID", "Verified session required for clinical grant");
-      const proof = await verifyMfaProof({
-        proofId: parsed.data.verificationProofId,
-        purpose: "OPEN_CLINICAL_RECORDS",
-        actorUserId: who.userId,
-        sessionId,
-        context: {
-          appointmentId: parsed.data.appointmentId,
-          patientId: parsed.data.patientId,
-          accessMode: parsed.data.accessMode,
-          ...(parsed.data.recordId ? { recordId: parsed.data.recordId } : {})
+      const proofId = parsed.data.verificationProofId;
+      let expiresAt: Date;
+      if (proofId) {
+        const proof = await verifyMfaProof({
+          proofId,
+          purpose: "OPEN_CLINICAL_RECORDS",
+          actorUserId: who.userId,
+          sessionId,
+          context: {
+            appointmentId: parsed.data.appointmentId,
+            patientId: parsed.data.patientId,
+            accessMode: parsed.data.accessMode,
+            ...(parsed.data.recordId ? { recordId: parsed.data.recordId } : {})
+          }
+        });
+        if (!proof.valid) return fail(res, 403, "CLINICAL_VERIFICATION_REQUIRED", "Valid OPEN_CLINICAL_RECORDS proof required");
+        expiresAt = new Date(Date.now() + 15 * 60 * 1000);
+      } else {
+        const session = await verifyClinicalSession(req.header("authorization"), who.userId, sessionId, req.header("x-request-id"));
+        if (!session) {
+          return fail(res, 403, "CLINICAL_VERIFICATION_REQUIRED", "An MFA-verified doctor session is required for clinical access");
         }
-      });
-      if (!proof.valid) {
-        return fail(res, 403, "CLINICAL_VERIFICATION_REQUIRED", "Valid TOTP MFA proof required for clinical grant");
+        expiresAt = session.expiresAt;
       }
 
-      // Issue grant (15m TTL)
       const grant = await repository.createGrant({
         sessionId,
         doctorId: doctor.id,
@@ -70,8 +77,8 @@ export function createAccessGrantRouter(
         appointmentId: parsed.data.appointmentId,
         recordId: parsed.data.recordId ?? null,
         accessMode: parsed.data.accessMode,
-        expiresAt: new Date(Date.now() + 15 * 60 * 1000)
-      }, parsed.data.verificationProofId);
+        expiresAt
+      }, proofId);
 
       return res.status(201).json({ success: true, data: { ...grant, grantId: grant.id } });
     } catch (error) {

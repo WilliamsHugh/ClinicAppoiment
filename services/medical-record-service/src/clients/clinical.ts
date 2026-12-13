@@ -120,7 +120,33 @@ export function createClinicalClients(
       throw new Error(`User Service unavailable: ${error instanceof Error ? error.message : "unknown"}`);
     }
   }
-  return { patientByUser, patientById, doctorByUser, appointmentEligibility, allowedDoctor, verifyMfaProof };
+
+  async function verifyClinicalSession(authorization: string | undefined, userId: string, sessionId: string, requestId?: string) {
+    if (!authorization || !/^Bearer \S+$/i.test(authorization)) return null;
+    const response = await fetch(`${userUrl}/internal/v1/auth/clinical-session`, {
+      headers: {
+        Authorization: authorization,
+        "X-Internal-Token": requiredInternalToken("USER_RECORD_INTERNAL_API_TOKEN"),
+        ...(requestId ? { "X-Request-Id": requestId } : {})
+      },
+      redirect: "error", signal: AbortSignal.timeout(11_000)
+    });
+    if (response.status === 401 || response.status === 403 || response.status === 404) return null;
+    if (!response.ok) throw new Error(`User Service session verification failed: ${response.status}`);
+    const body = await response.json() as { success?: boolean; data?: {
+      userId?: string; sessionId?: string; role?: string; status?: string; accountStatus?: string; mfaVerifiedAt?: string | null;
+      idleExpiresAt?: string; absoluteExpiresAt?: string;
+    } };
+    const session = body.data;
+    if (body.success !== true || session?.userId !== userId || session.sessionId !== sessionId ||
+      session.role !== "DOCTOR" || session.status !== "ACTIVE" || session.accountStatus !== "ACTIVE" ||
+      !session.mfaVerifiedAt || !session.idleExpiresAt || !session.absoluteExpiresAt) return null;
+    const expiresAt = new Date(session.absoluteExpiresAt);
+    if (!(Math.min(expiresAt.getTime(), Date.parse(session.idleExpiresAt)) > Date.now())) return null;
+    return { expiresAt };
+  }
+
+  return { patientByUser, patientById, doctorByUser, appointmentEligibility, allowedDoctor, verifyMfaProof, verifyClinicalSession };
 }
 
 export type ClinicalClients = ReturnType<typeof createClinicalClients>;

@@ -16,7 +16,7 @@ export const finalizationContextSchema = z.object({
 
 export const finalizeSchema = z.object({
   contextId: z.string().min(1),
-  verificationProofId: z.string().min(1),
+  verificationProofId: z.string().min(1).optional(),
   expectedVersion: z.number().int().min(1),
   record: z.object({
     symptoms: z.string().optional(),

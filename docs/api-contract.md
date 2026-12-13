@@ -336,11 +336,15 @@ Appointment Service đối chiếu PATIENT qua User Service và DOCTOR qua Docto
 | Method | Path | Quyền | Query/body |
 |---|---|---|---|
 | `GET` | `/api/v1/medical-records` | Patient chỉ bản thân; doctor theo lịch được phân công | `page`, `limit`, `patientId`, `doctorId`, `appointmentId` |
-| `POST` | `/api/v1/medical-records` | Doctor được phân công cho appointment. Tạo `DRAFT` yêu cầu grant `CURRENT_ENCOUNTER` của phiên và ca đã `CHECKED_IN`. Tạo `FINAL` yêu cầu bằng chứng chốt riêng. | Medical record body bên dưới |
+| `POST` | `/api/v1/medical-records` | Doctor được phân công cho appointment. Tạo `DRAFT` yêu cầu grant `CURRENT_ENCOUNTER` của phiên và ca đã `CHECKED_IN`. Tạo `FINAL` yêu cầu context chốt và phiên bác sĩ đã xác minh MFA. | Medical record body bên dưới |
 | `GET` | `/api/v1/medical-records/{recordId}` | Patient sở hữu; doctor phụ trách | Không có |
-| `PATCH` | `/api/v1/medical-records/{recordId}` | Doctor phụ trách. Sửa nháp, kể cả khi bỏ trường `status`, yêu cầu grant `CURRENT_ENCOUNTER`. Chốt `FINAL` yêu cầu bằng chứng chốt riêng. | Chỉ các trường lâm sàng được phép sửa; ghi audit |
+| `PATCH` | `/api/v1/medical-records/{recordId}` | Doctor phụ trách. Sửa nháp, kể cả khi bỏ trường `status`, yêu cầu grant `CURRENT_ENCOUNTER`. Chốt `FINAL` yêu cầu context chốt và phiên bác sĩ đã xác minh MFA. | Chỉ các trường lâm sàng được phép sửa; ghi audit |
 
 Client gửi grant trong header `X-Clinical-Grant` và giữ `Idempotency-Key` khi thử lại thao tác lưu nháp. Medical Record Service kiểm tra grant và ca trước khi trả kết quả lưu nháp, kể cả khi replay.
+
+Bác sĩ nhập TOTP khi đăng nhập. Phiên bắt đầu ở `PENDING_MFA`, có hạn tuyệt đối 8 giờ, và hết hạn sau 15 phút không có tín hiệu hoạt động. Web ghi nhận thao tác bấm, gõ hoặc cuộn qua `POST /api/v1/auth/session/activity`, tối đa một lần mỗi phút. Truy vấn đọc nền và refresh token giữ nguyên hạn phiên.
+
+`POST /api/v1/medical-records/access-grants` cấp quyền đọc theo phiên, bác sĩ, bệnh nhân và ca khám. Client có thể bỏ `verificationProofId`. Medical Record Service kiểm tra bearer token và phiên đã xác minh MFA qua User Service, rồi đặt hạn grant bằng hạn tuyệt đối của phiên. Gateway yêu cầu phiên còn hoạt động trên từng request. Khi chốt bệnh án, client gửi `contextId` với bearer token của phiên đã xác minh. Context ràng buộc hồ sơ, phiên bản và nội dung chốt. Trường `verificationProofId` vẫn được xác minh nếu client cũ gửi.
 
 Lịch sử khám của một bệnh nhân dùng `GET /api/v1/medical-records?patientId={patientId}&page=1&limit=20`. Với PATIENT, service phải tự áp dụng patient ID từ profile actor; nếu query chỉ định ID khác, trả `403` hoặc `404` theo policy thống nhất, không trả dữ liệu người khác.
 
@@ -385,6 +389,7 @@ Các route này không được mount vào Gateway public router. Trong MVP gọ
 | Caller -> Owner | Method/path | Credential (`X-Internal-Token`) | Request/response |
 |---|---|---|---|
 | Gateway -> User | `GET /internal/v1/auth/verify` | `USER_GATEWAY_INTERNAL_API_TOKEN` | Bearer access token; `{ id, authUserId, role, status }` |
+| Medical Record -> User | `GET /internal/v1/auth/clinical-session` | `USER_RECORD_INTERNAL_API_TOKEN` | Bearer access token; trả trạng thái phiên và dấu xác minh MFA để đối chiếu vai trò và session ID |
 | Doctor -> User | `GET /internal/v1/users/{userId}/doctor-eligibility` | `USER_DOCTOR_INTERNAL_API_TOKEN` | `{ id, role, status }` |
 | Appointment -> User | `GET /internal/v1/patients/{patientId}` and `/by-user/{userId}` | `USER_APPOINTMENT_INTERNAL_API_TOKEN` | `{ id, userId }` |
 | Medical Record -> User | Same patient routes | `USER_RECORD_INTERNAL_API_TOKEN` | `{ id, userId }` |

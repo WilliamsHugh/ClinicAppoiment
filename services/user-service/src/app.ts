@@ -49,6 +49,8 @@ export function createApp({ repository, sessionService, mfaService, authProvider
   app.use("/api/v1/auth", createMfaRouter(resolveActor, sessionService, mfaService));
   app.get("/internal/v1/auth/verify", requireInternalCaller(["gateway"], internalCredentials),
     createInternalVerifyHandler(authProvider, repository, sessionService));
+  app.get("/internal/v1/auth/clinical-session", requireInternalCaller(["record"], internalCredentials),
+    createInternalVerifyHandler(authProvider, repository, sessionService, true));
   app.use(createInternalUsersRouter(repository, internalCredentials));
   app.use(createInternalSessionsRouter(sessionService, internalCredentials));
   app.use(createInternalMfaRouter(mfaService, internalCredentials));
