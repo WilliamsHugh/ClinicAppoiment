@@ -60,7 +60,9 @@ export function DoctorPanel() {
 
   const role = session.identity?.role;
   const admin = role === "ADMIN";
-  const canManage = !!selected && (admin || role === "STAFF" || (role === "DOCTOR" && selected.userId === session.identity?.id));
+  const managesAllDoctors = admin || role === "STAFF";
+  const ownDoctorUserId = role === "DOCTOR" ? session.identity?.id : undefined;
+  const canManage = !!selected && (managesAllDoctors || selected.userId === ownDoctorUserId);
 
   useEffect(() => {
     if (session.status !== "authenticated") return;
@@ -95,17 +97,20 @@ export function DoctorPanel() {
     setError("");
     void (async () => {
       try {
-        const [doctorResult, scheduleResult] = await Promise.all([api.doctor(selectedId), api.schedules(selectedId)]);
+        const doctorResult = await api.doctor(selectedId);
+        if (!alive) return;
+        const canManageSelected = managesAllDoctors || doctorResult.data.userId === ownDoctorUserId;
+        const scheduleResult = canManageSelected ? await api.schedules(selectedId) : undefined;
         if (!alive) return;
         setSelected(doctorResult.data);
-        setSchedules(scheduleResult.data.items);
+        setSchedules(scheduleResult?.data.items ?? []);
         if (doctorResult.data.isActive) {
           try {
             const slotResult = await api.slots(selectedId, date);
             if (alive) setSlots(slotResult.data);
           } catch (caught) { if (alive) setError(message(caught)); }
         } else if (alive) setSlots([]);
-        if (role === "ADMIN" || role === "STAFF" || (role === "DOCTOR" && doctorResult.data.userId === session.identity?.id)) {
+        if (canManageSelected) {
           try {
             const timeOffResult = await api.timeOffs(selectedId);
             if (alive) { setTimeOffs(timeOffResult.data.items); setTimeOffError(""); }
@@ -115,7 +120,7 @@ export function DoctorPanel() {
       finally { if (alive) setDetailLoading(false); }
     })();
     return () => { alive = false; };
-  }, [api, selectedId, date, revision, role, session.status]);
+  }, [api, selectedId, date, revision, managesAllDoctors, ownDoctorUserId, session.status]);
 
   async function mutate(action: () => Promise<unknown>, success: string, onSuccess?: () => void) {
     if (busyRef.current) return;

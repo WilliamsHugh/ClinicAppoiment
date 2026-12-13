@@ -50,6 +50,13 @@ Gateway yêu cầu User Service xác minh token, đồng thời áp dụng CORS,
 kiểm tra trạng thái upstream. Service kiểm tra role,
 quyền sở hữu tài nguyên, validation, state transition và chỉ truy cập database mình sở hữu.
 
+Để tránh gọi User Service lặp lại cho cùng access token, Gateway có thể giữ identity đã xác minh
+trong cache RAM có giới hạn. Chỉ identity `ACTIVE` được cache; TTL mặc định 5 phút, không vượt
+thời điểm `exp` trong JWT, và cache bị xóa sau logout thành công. Cache miss hoặc hết hạn vẫn phải
+được User Service xác minh; khi User Service không sẵn sàng, Gateway fail closed. Role/trạng thái
+tài khoản đổi ngoài luồng Gateway có thể mất tối đa TTL để có hiệu lực trên Gateway. Cache không
+chứa access token thô, không thay thế User Service và không cấp cho Gateway quyền truy cập database.
+
 Thành viên được tự thêm endpoint dưới prefix service đã sở hữu mà **không sửa Gateway**. Trong cùng
 pull request, thành viên phải thêm route/validation/authorization trong service, cập nhật OpenAPI của
 service, cập nhật endpoint tương ứng trong tài liệu này và thêm test. Chỉ sửa Gateway khi thêm/đổi
@@ -88,6 +95,10 @@ Authorization: Bearer <access_token>
 ```
 
 `Authorization` bắt buộc với mọi route nghiệp vụ; các ngoại lệ auth public được liệt kê trong chính sách định tuyến ở trên. Gateway tạo hoặc chuyển tiếp `X-Request-Id`; service ghi ID này vào log và response. Client không được dùng các header nội bộ `X-User-Id`, `X-Role` để tự xác định danh tính.
+
+Quy tắc định dạng log chung cho Gateway và năm service được quy định tại
+[`docs/logging-contract.md`](logging-contract.md). Mỗi request được ghi một dòng khi
+hoàn tất; log không chứa query string, body, thông tin định danh bệnh nhân hoặc credential.
 
 Tạo lịch hẹn phải có:
 
@@ -185,6 +196,7 @@ Role: `PATIENT`, `DOCTOR`, `STAFF`, `ADMIN`.
 | Use case | PATIENT | DOCTOR | STAFF | ADMIN |
 |---|---:|---:|---:|---:|
 | Xem chuyên khoa/bác sĩ/slot | Có | Có | Có | Có |
+| Xem lịch làm việc định kỳ và thời gian nghỉ | Không | Lịch của mình | Có | Có |
 | Xem/sửa hồ sơ cá nhân | Hồ sơ mình | Hồ sơ mình | Hồ sơ mình | Tài khoản theo quyền quản trị |
 | Tạo lịch cho bệnh nhân | Cho mình | Không | Có | Có |
 | Xem lịch hẹn | Lịch của mình | Lịch được phân công | Theo phạm vi phòng khám | Tất cả |
@@ -243,16 +255,19 @@ Khi actor là `DOCTOR`, User Service đối chiếu `appointmentId` với Doctor
 | `POST` | `/api/v1/specialties` | `ADMIN` | `{ "name": string, "description"?: string }` |
 | `PATCH` | `/api/v1/specialties/{specialtyId}` | `ADMIN` | `{ "name"?: string, "description"?: string, "isActive"?: boolean }` |
 | `GET` | `/api/v1/doctors` | Bất kỳ role đã đăng nhập | `page`, `limit`, `specialtyId`, `q`; `isActive` chỉ có hiệu lực với `ADMIN`, role khác chỉ thấy bác sĩ active |
+| `GET` | `/api/v1/doctors/me` | `DOCTOR` | Trả hồ sơ bác sĩ đang hoạt động của tài khoản đã xác minh; `404 DOCTOR_NOT_FOUND` nếu chưa có hồ sơ đang hoạt động |
 | `POST` | `/api/v1/doctors` | `ADMIN` | `{ "userId": string, "specialtyId": string, "displayName": string, "bio"?: string }` |
 | `GET` | `/api/v1/doctors/{doctorId}` | Bất kỳ role đã đăng nhập | Không có |
 | `PATCH` | `/api/v1/doctors/{doctorId}` | `ADMIN` | Doctor fields có thể cập nhật |
-| `GET` | `/api/v1/doctors/{doctorId}/schedules` | Bất kỳ role đã đăng nhập | `page`, `limit`; trả `{ items, page, limit, total }` |
+| `GET` | `/api/v1/doctors/{doctorId}/schedules` | Bác sĩ sở hữu lịch, `STAFF`, `ADMIN` | `page`, `limit`; trả `{ items, page, limit, total }`; `PATIENT` và `DOCTOR` xem lịch người khác nhận `403 ACCESS_DENIED` |
 | `POST` | `/api/v1/doctors/{doctorId}/schedules` | Bác sĩ chính mình, `STAFF`, `ADMIN` | `{ "weekday": 0..6, "startTime": "HH:mm", "endTime": "HH:mm", "slotDurationMinutes": integer }` |
 | `PATCH` | `/api/v1/schedules/{scheduleId}` | Bác sĩ sở hữu lịch, `STAFF`, `ADMIN` | Các trường lịch có thể cập nhật |
 | `GET` | `/api/v1/doctors/{doctorId}/available-slots?date=YYYY-MM-DD` | Bất kỳ role đã đăng nhập | `date` bắt buộc; trả `[{ "startAt": ISODateTime, "endAt": ISODateTime }]` |
-| `GET` | `/api/v1/doctors/{doctorId}/time-offs` | Bác sĩ chính mình, `STAFF`, `ADMIN` | `page`, `limit`; `PATIENT` không được truy cập |
+| `GET` | `/api/v1/doctors/{doctorId}/time-offs` | Bác sĩ sở hữu lịch, `STAFF`, `ADMIN` | `page`, `limit`; `PATIENT` và bác sĩ ngoài phạm vi sở hữu nhận `403 ACCESS_DENIED` |
 | `POST` | `/api/v1/doctors/{doctorId}/time-offs` | Bác sĩ chính mình, `STAFF`, `ADMIN` | `{ "startAt": ISODateTime, "endAt": ISODateTime, "reason"?: string }` |
 | `PATCH` | `/api/v1/doctors/{doctorId}/time-offs/{timeOffId}` | Bác sĩ sở hữu, `STAFF`, `ADMIN` | Các trường thời gian nghỉ có thể cập nhật; `timeOffId` phải thuộc `doctorId`, nếu không trả `404 TIME_OFF_NOT_FOUND` |
+
+Trang **Lịch làm việc của tôi** trên web lấy `doctorId` từ `GET /api/v1/doctors/me` và tải lịch định kỳ cùng thời gian nghỉ của chính bác sĩ đó. Màn này bỏ danh sách đồng nghiệp và bộ chọn bác sĩ. Luồng đặt khám tiếp tục dùng `available-slots` để chọn khung giờ.
 
 `weekday`: Chủ Nhật `0`, Thứ Hai `1`, ..., Thứ Bảy `6`. `startTime`/`endTime` là giờ địa phương của phòng khám theo `Asia/Ho_Chi_Minh` (UTC+7); response slot luôn là UTC. `date` trong truy vấn slot là ngày ở Việt Nam. Khoảng thời gian dùng quy ước `[startAt, endAt)`. Doctor phải tồn tại và `isActive=true`; slot phải nằm trọn trong schedule và ngoài time-off. Schedule không qua nửa đêm và các schedule đang hoạt động của cùng bác sĩ không chồng nhau.
 
@@ -321,9 +336,15 @@ Appointment Service đối chiếu PATIENT qua User Service và DOCTOR qua Docto
 | Method | Path | Quyền | Query/body |
 |---|---|---|---|
 | `GET` | `/api/v1/medical-records` | Patient chỉ bản thân; doctor theo lịch được phân công | `page`, `limit`, `patientId`, `doctorId`, `appointmentId` |
-| `POST` | `/api/v1/medical-records` | Doctor được phân công cho appointment | Medical record body bên dưới |
+| `POST` | `/api/v1/medical-records` | Doctor được phân công cho appointment. Tạo `DRAFT` yêu cầu grant `CURRENT_ENCOUNTER` của phiên và ca đã `CHECKED_IN`. Tạo `FINAL` yêu cầu context chốt và phiên bác sĩ đã xác minh MFA. | Medical record body bên dưới |
 | `GET` | `/api/v1/medical-records/{recordId}` | Patient sở hữu; doctor phụ trách | Không có |
-| `PATCH` | `/api/v1/medical-records/{recordId}` | Doctor tạo/phụ trách record theo policy | Chỉ các trường lâm sàng được phép sửa; ghi audit |
+| `PATCH` | `/api/v1/medical-records/{recordId}` | Doctor phụ trách. Sửa nháp, kể cả khi bỏ trường `status`, yêu cầu grant `CURRENT_ENCOUNTER`. Chốt `FINAL` yêu cầu context chốt và phiên bác sĩ đã xác minh MFA. | Chỉ các trường lâm sàng được phép sửa; ghi audit |
+
+Client gửi grant trong header `X-Clinical-Grant` và giữ `Idempotency-Key` khi thử lại thao tác lưu nháp. Medical Record Service kiểm tra grant và ca trước khi trả kết quả lưu nháp, kể cả khi replay.
+
+Bác sĩ nhập TOTP khi đăng nhập. Phiên bắt đầu ở `PENDING_MFA`, có hạn tuyệt đối 8 giờ, và hết hạn sau 15 phút không có tín hiệu hoạt động. Web ghi nhận thao tác bấm, gõ hoặc cuộn qua `POST /api/v1/auth/session/activity`, tối đa một lần mỗi phút. Truy vấn đọc nền và refresh token giữ nguyên hạn phiên.
+
+`POST /api/v1/medical-records/access-grants` cấp quyền đọc theo phiên, bác sĩ, bệnh nhân và ca khám. Client có thể bỏ `verificationProofId`. Medical Record Service kiểm tra bearer token và phiên đã xác minh MFA qua User Service, rồi đặt hạn grant bằng hạn tuyệt đối của phiên. Gateway yêu cầu phiên còn hoạt động trên từng request. Khi chốt bệnh án, client gửi `contextId` với bearer token của phiên đã xác minh. Context ràng buộc hồ sơ, phiên bản và nội dung chốt. Trường `verificationProofId` vẫn được xác minh nếu client cũ gửi.
 
 Lịch sử khám của một bệnh nhân dùng `GET /api/v1/medical-records?patientId={patientId}&page=1&limit=20`. Với PATIENT, service phải tự áp dụng patient ID từ profile actor; nếu query chỉ định ID khác, trả `403` hoặc `404` theo policy thống nhất, không trả dữ liệu người khác.
 
@@ -368,6 +389,7 @@ Các route này không được mount vào Gateway public router. Trong MVP gọ
 | Caller -> Owner | Method/path | Credential (`X-Internal-Token`) | Request/response |
 |---|---|---|---|
 | Gateway -> User | `GET /internal/v1/auth/verify` | `USER_GATEWAY_INTERNAL_API_TOKEN` | Bearer access token; `{ id, authUserId, role, status }` |
+| Medical Record -> User | `GET /internal/v1/auth/clinical-session` | `USER_RECORD_INTERNAL_API_TOKEN` | Bearer access token; trả trạng thái phiên và dấu xác minh MFA để đối chiếu vai trò và session ID |
 | Doctor -> User | `GET /internal/v1/users/{userId}/doctor-eligibility` | `USER_DOCTOR_INTERNAL_API_TOKEN` | `{ id, role, status }` |
 | Appointment -> User | `GET /internal/v1/patients/{patientId}` and `/by-user/{userId}` | `USER_APPOINTMENT_INTERNAL_API_TOKEN` | `{ id, userId }` |
 | Medical Record -> User | Same patient routes | `USER_RECORD_INTERNAL_API_TOKEN` | `{ id, userId }` |
@@ -492,6 +514,22 @@ Các mục dưới đây là gap giữa scaffold hiện tại và contract; khô
 5. **Cả nhóm:** chạy contract/integration test, build và Docker Compose; rà soát không có truy vấn xuyên schema.
 
 ## 12. Contract Test Checklist
+
+OpenAPI contract test commands:
+
+```sh
+npm test --workspace=@clinic/openapi-contract-tests
+npm run test:live --workspace=@clinic/openapi-contract-tests
+```
+
+The first command validates all six checked-in OpenAPI documents, route coverage,
+path parameters and authentication declarations. The live check makes read-only
+requests to each service's `/openapi.json` and `/docs/`; all six services must be
+running from the worktree being verified, so a stale process is reported as a contract
+failure. Swagger UI is available at both `/docs/` and `/api-docs/`. Override the local base URLs with `OPENAPI_GATEWAY_URL`,
+`OPENAPI_USER_SERVICE_URL`, `OPENAPI_DOCTOR_SERVICE_URL`,
+`OPENAPI_APPOINTMENT_SERVICE_URL`, `OPENAPI_MEDICAL_RECORD_SERVICE_URL` and
+`OPENAPI_NOTIFICATION_SERVICE_URL` when needed.
 
 - [ ] Mọi public endpoint có OpenAPI operation, request schema, response schema và error response.
 - [ ] Thiếu/sai token trả đúng `401`; sai role trả `403`.

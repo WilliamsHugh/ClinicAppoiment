@@ -61,11 +61,11 @@ describe("appointment resource authorization", () => {
     expect(list.body.data.items.map((item: { id: string }) => item.id)).toEqual([own.id]);
     expect((await request(app).get(`/api/v1/appointments/${own.id}`).set(actor)).status).toBe(200);
     expect((await request(app).get(`/api/v1/appointments/${other.id}`).set(actor)).status).toBe(403);
-    const reschedule = await request(app).patch(`/api/v1/appointments/${own.id}/reschedule`).set(actor)
+    const reschedule = await request(app).patch(`/api/v1/appointments/${own.id}/reschedule`).set("Idempotency-Key", "appointment-authz-test-01").set(actor)
       .send({ scheduledStartAt: "2030-01-07T02:00:00.000Z", scheduledEndAt: "2030-01-07T02:30:00.000Z" });
     expect(reschedule.status).toBe(200);
-    expect((await request(app).patch(`/api/v1/appointments/${other.id}/cancel`).set(actor).send({})).status).toBe(403);
-    expect((await request(app).patch(`/api/v1/appointments/${own.id}/cancel`).set(actor).send({})).status).toBe(200);
+    expect((await request(app).patch(`/api/v1/appointments/${other.id}/cancel`).set("Idempotency-Key", "appointment-authz-test-02").set(actor).send({})).status).toBe(403);
+    expect((await request(app).patch(`/api/v1/appointments/${own.id}/cancel`).set("Idempotency-Key", "appointment-authz-test-03").set(actor).send({})).status).toBe(200);
   });
 
   it("scopes doctor list/detail and reserves completion for Medical Record", async () => {
@@ -91,12 +91,12 @@ describe("appointment resource authorization", () => {
     const pending = fixture(patientA, doctorA);
     const staff = headers(userStaff, "STAFF");
     const admin = headers(userAdmin, "ADMIN");
-    expect((await request(app).patch(`/api/v1/appointments/${pending.id}/confirm`).set(staff).send({})).status).toBe(200);
-    expect((await request(app).patch(`/api/v1/appointments/${pending.id}/check-in`).set(admin).send({})).status).toBe(200);
+    expect((await request(app).patch(`/api/v1/appointments/${pending.id}/confirm`).set("Idempotency-Key", "appointment-authz-test-04").set(staff).send({})).status).toBe(200);
+    expect((await request(app).patch(`/api/v1/appointments/${pending.id}/check-in`).set("Idempotency-Key", "appointment-authz-test-05").set(admin).send({})).status).toBe(200);
     expect((await request(app).patch(`/api/v1/appointments/${pending.id}/complete`).set(staff).send({})).status).toBe(403);
-    expect((await request(app).patch(`/api/v1/appointments/${pending.id}/cancel`).set(staff).send({})).status).toBe(409);
+    expect((await request(app).patch(`/api/v1/appointments/${pending.id}/cancel`).set("Idempotency-Key", "appointment-authz-test-06").set(staff).send({})).status).toBe(409);
     const noShow = fixture(patientB, doctorB, "CONFIRMED");
-    expect((await request(app).patch(`/api/v1/appointments/${noShow.id}/no-show`).set(staff).send({})).status).toBe(200);
+    expect((await request(app).patch(`/api/v1/appointments/${noShow.id}/no-show`).set("Idempotency-Key", "appointment-authz-test-07").set(staff).send({})).status).toBe(200);
   });
 });
 
@@ -124,11 +124,11 @@ describe("appointment state and input policy", () => {
     const actor = headers(userStaff, "STAFF");
     const future = { scheduledStartAt: "2030-01-07T03:00:00.000Z",
       scheduledEndAt: "2030-01-07T03:30:00.000Z" };
-    expect((await request(app).patch(`/api/v1/appointments/${ended.id}/reschedule`).set(actor).send(future)).status).toBe(409);
-    expect((await request(app).patch(`/api/v1/appointments/${active.id}/reschedule`).set(actor)
+    expect((await request(app).patch(`/api/v1/appointments/${ended.id}/reschedule`).set("Idempotency-Key", "appointment-authz-test-08").set(actor).send(future)).status).toBe(409);
+    expect((await request(app).patch(`/api/v1/appointments/${active.id}/reschedule`).set("Idempotency-Key", "appointment-authz-test-09").set(actor)
       .send({ scheduledStartAt: "2020-01-01T01:00:00.000Z", scheduledEndAt: "2020-01-01T01:30:00.000Z" })).status).toBe(422);
     expect((await request(app).get("/api/v1/appointments/not-a-uuid").set(actor)).status).toBe(400);
-    expect((await request(app).patch(`/api/v1/appointments/${active.id}/confirm`).set(actor)
+    expect((await request(app).patch(`/api/v1/appointments/${active.id}/confirm`).set("Idempotency-Key", "appointment-authz-test-10").set(actor)
       .send({ status: "COMPLETED" })).status).toBe(400);
   });
 
@@ -136,7 +136,7 @@ describe("appointment state and input policy", () => {
     const item = fixture(patientA, doctorA);
     const actor = headers(userStaff, "STAFF");
     const responses = await Promise.all([1, 2].map(() =>
-      request(app).patch(`/api/v1/appointments/${item.id}/confirm`).set(actor).send({})));
+      request(app).patch(`/api/v1/appointments/${item.id}/confirm`).set("Idempotency-Key", `concurrent-confirm-${crypto.randomUUID()}`).set(actor).send({})));
     expect(responses.map((response) => response.status).sort()).toEqual([200, 409]);
     expect(repository.findById(item.id)?.status).toBe("CONFIRMED");
   });

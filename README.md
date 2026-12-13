@@ -16,17 +16,15 @@ Hệ thống đặt lịch khám theo kiến trúc hướng dịch vụ cho đ�
 ## Cài Đặt
 
 ```bash
-npm install
-cp .env.example .env
-docker compose -f infrastructure/compose/docker-compose.yml up -d
+npm ci
+cp .env.example .env.backend
 ```
 
 Mỗi service nghiệp vụ sở hữu một PostgreSQL database riêng. Điền các biến
 `USER_DATABASE_URL`, `DOCTOR_DATABASE_URL`, `APPOINTMENT_DATABASE_URL`,
-`MEDICAL_RECORD_DATABASE_URL` và `NOTIFICATION_DATABASE_URL` trong `.env` theo
-project Supabase tương ứng. Chạy file `infrastructure/supabase/<service>/schema.sql`
-trên đúng database của service đó. Không chạy migration của service này trên database
-của service khác.
+`MEDICAL_RECORD_DATABASE_URL` và `NOTIFICATION_DATABASE_URL` trong `.env.backend` theo
+project Supabase tương ứng. Mỗi image nghiệp vụ chứa migration runner và SQL của service đó.
+Cấu hình `.env.backend` và CA trước khi build, migrate và khởi động backend.
 
 Với kết nối TLS có xác minh CA, tải Supabase root CA certificate một lần từ
 **Database Settings -> SSL Configuration** và lưu thành `.local-certs/supabase-ca.crt`.
@@ -39,11 +37,36 @@ Tạo các internal token ngẫu nhiên riêng theo từng tên biến trong `.e
 giá trị ở các caller/provider được liệt kê ở đó. Không dùng chung một token cho các credential
 khác tên, không đưa token vào frontend hoặc Git.
 
+### Build và chạy Docker backend
+
+Chạy từ thư mục gốc. Image dùng cùng Node.js Dockerfile cho cả sáu backend. Mỗi service chạy bằng user `node` và giữ cấu trúc workspace cần cho migration.
+
+```bash
+docker compose --env-file .env.backend -f infrastructure/compose/docker-compose.yml build api-gateway user-service doctor-service appointment-service medical-record-service notification-service
+
+for service in user-service doctor-service appointment-service medical-record-service notification-service; do
+  docker compose --env-file .env.backend -f infrastructure/compose/docker-compose.yml run --rm --no-deps "$service" node dist/migrate.js || exit 1
+done
+
+docker compose --env-file .env.backend -f infrastructure/compose/docker-compose.yml up -d api-gateway
+docker compose --env-file .env.backend -f infrastructure/compose/docker-compose.yml ps
+curl --fail http://localhost:8080/health
+```
+
+Gateway khởi động sau khi năm service nghiệp vụ báo healthy. Sau khi đăng nhập ADMIN
+và hoàn tất MFA, gọi `GET /api/v1/system/health` qua Gateway để kiểm tra từng service.
+Với staging, đặt `NODE_ENV=production` và `AUTH_DEV_MODE=false`. Khi dùng Cloudflare
+Tunnel trên cùng máy, đặt `GATEWAY_BIND_HOST=127.0.0.1`.
+
+Có thể chỉ định CA dùng chung qua `CLINIC_DATABASE_CA_FILE`. File CA phải đọc được
+bởi user `node` trong container. Với Podman trên host bật SELinux, dùng nhãn
+`container_file_t` cho bản sao CA được bind mount.
+
 Supabase Auth thuộc project của User Service. Chỉ User Service nhận `SUPABASE_URL` và
 `SUPABASE_ANON_KEY` ở môi trường backend để đăng ký, đăng nhập, refresh và xác minh token.
 API Gateway proxy `/api/v1/auth/*` tới User Service và dùng API nội bộ của User Service để
 xác minh danh tính trước khi chuyển tiếp request nghiệp vụ.
-Đặt các credential nội bộ trong `.env` theo `.env.example`. Mỗi biến token phải có giá trị
+Đặt các credential nội bộ trong `.env.backend` theo `.env.example`. Mỗi biến token phải có giá trị
 ngẫu nhiên riêng, tối thiểu 32 byte; Compose chuyển cùng biến tới caller và provider tương ứng.
 Khi chạy service trên host, đặt credential tương ứng trong file `.env` của mỗi service theo
 `.env.example` riêng. Không đưa các credential này vào frontend hoặc commit file `.env`.
@@ -66,6 +89,13 @@ flutter doctor -v
 Để chạy Android, cần cài Android Studio và Android SDK, sau đó cấu hình bằng
 `flutter config --android-sdk <đường-dẫn-android-sdk>` nếu SDK không nằm ở vị trí mặc định.
 
+Tài liệu và trạng thái triển khai: [docs/README.md](docs/README.md).
+
+## Tổ chức mã backend
+
+Gateway và các service dùng Express/TypeScript. Quy tắc thêm/bỏ module, middleware,
+Swagger và dependency được mô tả trong [backend-module-structure.md](docs/backend-module-structure.md).
+
 ## Chạy Local
 
 ```bash
@@ -82,6 +112,13 @@ Mỗi lệnh backend trên tự nạp file `gateway/api-gateway/.env` hoặc
 `services/<service>/.env`. Tạo file đó từ `.env.example` tương ứng và không commit
 credential thật. Chỉ User Service được cấu hình `SUPABASE_URL` và
 `SUPABASE_ANON_KEY`; các service còn lại chỉ nhận `DATABASE_URL` của database mình sở hữu.
+
+Các lệnh `npm run dev:<service>` ở trên là cách chạy chuẩn từ thư mục gốc dự án trên cả
+Windows và Linux. Chúng dùng `scripts/with-env.mjs` để nạp đúng file `.env` và gọi npm
+qua Node, không phụ thuộc cú pháp gán biến môi trường của Bash hay `cmd.exe`. Không cần
+mở Git Bash để chạy Gateway hoặc các backend service. Lệnh workspace như
+`npm run dev -w @clinic/api-gateway` chỉ chạy script của package; hãy dùng lệnh root
+`npm run dev:gateway` để tự nạp file env tương ứng.
 
 Chạy Patient App trên Android emulator:
 

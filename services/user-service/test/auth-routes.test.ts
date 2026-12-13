@@ -129,7 +129,7 @@ describe("User Service authentication ownership", () => {
       .send({ refreshToken: "refresh-token" });
 
     expect(response.status).toBe(200);
-    expect(provider.signOut).toHaveBeenCalledWith("access-token", "refresh-token");
+    expect(provider.signOut).toHaveBeenCalledWith("access-token", "refresh-token", "local");
   });
 
   it("owns auth payload validation instead of relying on Gateway", async () => {
@@ -186,18 +186,12 @@ describe("User Service authentication ownership", () => {
     expect(response.body.error.message).toBe("Đăng ký và đăng nhập bằng email đang bị tắt");
   });
 
-  it("verifies access tokens internally and resolves the trusted role", async () => {
+  it("rejects provider identity without a bound application session", async () => {
     const { app } = dependencies();
     const response = await request(app)
       .get("/internal/v1/auth/verify")
       .set("Authorization", "Bearer valid-token");
-
-    expect(response.status).toBe(200);
-    expect(response.body.data).toEqual({
-      id: profile.id,
-      authUserId: profile.supabaseAuthUserId,
-      role: "PATIENT",
-      status: "ACTIVE"
-    });
+    expect(response.status).toBe(401);
+    expect(response.body.error.code).toBe("AUTH_TOKEN_INVALID");
   });
 });
