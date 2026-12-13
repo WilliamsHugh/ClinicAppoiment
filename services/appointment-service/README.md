@@ -15,3 +15,29 @@ M2-BOOKING-002 (TV3) restricts patient access to the User Service profile linked
 For User Service's doctor-to-patient authorization check, use the separate `GET /internal/v1/appointments/{id}/patient-scope` route and `APPOINTMENT_USER_INTERNAL_API_TOKEN`; do not reuse the Medical Record verification route or its credential. It returns only appointment, patient and doctor IDs plus status. See [USER-PATIENT-SCOPE-CONTRACT.md](USER-PATIENT-SCOPE-CONTRACT.md) for the caller/provider contract.
 
 The outbox writer is included so booking mutations are atomic. Processing, retry, and consumer delivery belong to M2-BOOKING-003. Gateway-to-service caller authentication remains a coordinated M2-PLATFORM-002 dependency; the Appointment role checks use identity that the Gateway must authenticate and forward.
+
+## Backend modules (TV3 / M2-BOOKING-007)
+
+`src/index.ts` preserves the legacy `app` and in-memory `repository` exports and delegates
+production startup to `startup.ts`. `runtime.ts` selects PostgreSQL outside tests and
+constructs HTTP clients. `startup.ts` starts the outbox immediately, schedules polling
+and binds the listener. `app.ts` exports `createAppointmentApp(store, patient, doctor,
+clinical)` for independently composed applications without workers or listeners.
+
+- `modules/queries/`: list, summary, detail and response projections.
+- `modules/booking/routes.ts`: creation, rescheduling and idempotency handling.
+- `modules/transitions/`: public state commands and their transition handler factory.
+- `modules/internal/routes.ts`: occupancy, patient scope, reminder context and Record callbacks.
+- `clients/`: focused Patient, Doctor and Medical Record HTTP adapters.
+- `middleware/guards.ts`, `access.ts`, `errors.ts`: caller/role guards, resource access and error translation.
+- `store.ts`, `validation.ts`, `http.ts`: local storage capability type, schemas and response envelopes.
+- `swagger/spec.ts`, `swagger/index.ts`: OpenAPI document and documentation registration.
+
+Each router accepts only the storage methods, client capabilities and access checks it
+uses. Credentials continue to be checked at request time. `src/openapi.ts` remains a
+compatibility reexport for source imports and `dist/openapi.js` consumers. Persistence,
+API behavior, outbox timing and existing test entrypoints are preserved.
+
+The existing API suites cover authorization, internal callbacks, occupancy, idempotency
+and v2 projections. `test/startup.test.ts` additionally checks listener wiring and outbox
+polling with mocked dependencies and fake timers; it does not establish live delivery.

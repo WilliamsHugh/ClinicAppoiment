@@ -1,4 +1,8 @@
-.env
-.env.*
-!.env.example
-.local-certs/
+.git
+**/.env
+**/.env.*
+**/.local-certs
+**/node_modules
+**/dist
+**/.next
+**/.m2-e2e-seed-manifest.json

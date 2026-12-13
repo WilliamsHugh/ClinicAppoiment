@@ -16,7 +16,7 @@ export class PatientScopeUnavailableError extends Error {
 }
 
 export type PatientScopeVerifier = {
-  patientIdForDoctorAppointment(userId: string, appointmentId: string, requestId?: string): Promise<string | null>;
+  patientIdForDoctorAppointment(userId: string, appointmentId: string, requestId?: string, grant?: { id: string; sessionId: string }): Promise<string | null>;
 };
 
 export function createPatientScopeVerifier(options: {
@@ -24,6 +24,8 @@ export function createPatientScopeVerifier(options: {
   appointmentServiceUrl: string;
   doctorInternalToken?: string;
   appointmentInternalToken?: string;
+  medicalRecordServiceUrl?: string;
+  medicalRecordInternalToken?: string;
   reservedTokens?: string[];
   fetcher?: typeof fetch;
   timeoutMs?: number;
@@ -53,7 +55,7 @@ export function createPatientScopeVerifier(options: {
   }
 
   return {
-    async patientIdForDoctorAppointment(userId, appointmentId, requestId) {
+    async patientIdForDoctorAppointment(userId, appointmentId, requestId, grant) {
       const doctorToken = options.doctorInternalToken;
       const appointmentToken = options.appointmentInternalToken;
       if (!doctorToken || Buffer.byteLength(doctorToken, "utf8") < 32 ||
@@ -77,8 +79,31 @@ export function createPatientScopeVerifier(options: {
       );
       if (!appointment) return null;
       if (appointment.id !== appointmentId) throw new PatientScopeUnavailableError();
-      if (appointment.doctorId !== doctor.id || ["CANCELLED", "NO_SHOW"].includes(appointment.status)) return null;
-      return appointment.patientId;
+      if (appointment.doctorId !== doctor.id || appointment.status !== "CHECKED_IN") return null;
+      if (!grant) return null;
+      const grantToken = options.medicalRecordInternalToken;
+      if (!grantToken || Buffer.byteLength(grantToken) < 32 ||
+        grantToken === doctorToken || grantToken === appointmentToken || options.reservedTokens?.includes(grantToken) ||
+        !options.medicalRecordServiceUrl) throw new PatientScopeUnavailableError();
+      try {
+        const url = new URL("/internal/v1/medical-records/access-grants/verify", options.medicalRecordServiceUrl);
+        const response = await fetcher(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Internal-Token": grantToken,
+            ...(requestId ? { "X-Request-Id": requestId } : {}) },
+          body: JSON.stringify({ grantId: grant.id, sessionId: grant.sessionId, doctorId: doctor.id,
+            patientId: appointment.patientId, appointmentId }),
+          redirect: "error",
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+        if (!response.ok) throw new PatientScopeUnavailableError();
+        const result = z.object({ success: z.literal(true), data: z.object({ valid: z.boolean() }) })
+          .safeParse(await response.json());
+        if (!result.success) throw new PatientScopeUnavailableError();
+        return result.data.data.valid ? appointment.patientId : null;
+      } catch {
+        throw new PatientScopeUnavailableError();
+      }
     },
   };
 }

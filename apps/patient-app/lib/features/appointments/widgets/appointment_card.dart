@@ -1,145 +1,235 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
-import 'status_chip.dart';
+import '../../../shared/widgets/appointment_status_chip.dart';
+import '../appointment_models.dart';
+
+String _doctorInitial(String name) {
+  final cleaned = name
+      .trim()
+      .replaceFirst(RegExp(r'^(BS\.?|Bác sĩ)\s+', caseSensitive: false), '')
+      .trim();
+  if (cleaned.isEmpty) return 'B';
+  return String.fromCharCode(cleaned.runes.first).toUpperCase();
+}
 
 class AppointmentCard extends StatelessWidget {
-  const AppointmentCard({
-    required this.data,
-    required this.onCancel,
-    required this.onReschedule,
-    super.key,
-  });
-  final Map<String, dynamic> data;
+  const AppointmentCard(
+      {required this.appointment,
+      required this.onCancel,
+      required this.onReschedule,
+      required this.onTicket,
+      this.enabled = true,
+      super.key});
+  final PatientAppointment appointment;
   final VoidCallback onCancel;
   final VoidCallback onReschedule;
-
-  String _fmt(String iso) {
-    try {
-      final d = DateTime.parse(iso).toLocal();
-      return '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')} • ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
-    } catch (_) {
-      return iso;
-    }
-  }
+  final VoidCallback onTicket;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
-    final status = data['status'].toString();
-    final canCancel = status == 'PENDING' || status == 'CONFIRMED';
-    final canReschedule = status == 'PENDING' || status == 'CONFIRMED';
-
+    final now = DateTime.now();
+    final showTicket = appointment.ticketAvailable(now);
+    final overdue =
+        appointment.canModify && !appointment.endAt.isAfter(now.toUtc());
     return Container(
-      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-              color: Colors.black.withValues(alpha: 0.05),
-              blurRadius: 12,
-              offset: const Offset(0, 6)),
-        ],
+        color: ClinicColors.card,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: ClinicColors.border),
       ),
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                    color: const Color(0xFFE0E7FF),
-                    borderRadius: BorderRadius.circular(12)),
-                child: const Icon(Icons.person,
-                    size: 18, color: Color(0xFF6366F1)),
+              CircleAvatar(
+                radius: 22,
+                backgroundColor: ClinicColors.primarySoft,
+                child: Text(
+                  _doctorInitial(appointment.doctorName),
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: ClinicColors.primary,
+                  ),
+                ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(data['doctorName'].toString(),
-                        style: const TextStyle(
-                            fontSize: 13,
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          appointment.doctorName,
+                          style: const TextStyle(
+                            fontSize: 16,
                             fontWeight: FontWeight.w700,
-                            color: ClinicColors.ink)),
-                    Text(data['specialty'].toString(),
-                        style: const TextStyle(
-                            fontSize: 11, color: ClinicColors.muted)),
+                            color: ClinicColors.ink,
+                          ),
+                        ),
+                        AppointmentStatusChip(status: appointment.status),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      appointment.specialty,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                        color: ClinicColors.muted,
+                      ),
+                    ),
                   ],
                 ),
               ),
-              StatusChip(status: status),
             ],
           ),
           const SizedBox(height: 12),
-          Row(
-            children: [
-              const Icon(Icons.calendar_month_outlined,
-                  size: 14, color: ClinicColors.muted),
-              const SizedBox(width: 6),
-              Text(_fmt(data['scheduledStartAt'].toString()),
-                  style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: ClinicColors.ink)),
-              const SizedBox(width: 12),
-              const Icon(Icons.access_time,
-                  size: 14, color: ClinicColors.muted),
-              const SizedBox(width: 6),
-              Text(
-                  _fmt(data['scheduledEndAt'].toString())
-                      .split('•')
-                      .last
-                      .trim(),
-                  style:
-                      const TextStyle(fontSize: 12, color: ClinicColors.muted)),
-            ],
-          ),
-          if (data['reason'] != null) ...[
-            const SizedBox(height: 6),
-            Text('Lý do: ${data['reason']}',
-                style:
-                    const TextStyle(fontSize: 11, color: ClinicColors.muted)),
-          ],
-          if (canCancel || canReschedule) ...[
-            const SizedBox(height: 12),
-            Row(
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: ClinicColors.surfaceSubtle,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
               children: [
-                if (canReschedule)
+                const Icon(
+                  Icons.schedule_outlined,
+                  size: 18,
+                  color: ClinicColors.primary,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '${appointment.displayDate} · ${appointment.displayTime} (giờ Việt Nam)',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: ClinicColors.ink,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (overdue) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: ClinicColors.warningLight,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: ClinicColors.warning.withValues(alpha: 0.35),
+                ),
+              ),
+              child: const Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.info_outline,
+                    size: 18,
+                    color: ClinicColors.warning,
+                  ),
+                  SizedBox(width: 8),
                   Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: onReschedule,
-                      icon: const Icon(Icons.edit_calendar, size: 14),
-                      label: const Text('Đổi lịch',
-                          style: TextStyle(fontSize: 12)),
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 10),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14)),
+                    child: Text(
+                      'Đã qua giờ dự kiến; trạng thái lịch hẹn chưa được cập nhật.',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: ClinicColors.warningDark,
                       ),
                     ),
                   ),
-                if (canReschedule && canCancel) const SizedBox(width: 8),
-                if (canCancel)
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: onCancel,
-                      icon: const Icon(Icons.close,
-                          size: 14, color: Color(0xFFDC2626)),
-                      label: const Text('Hủy',
-                          style: TextStyle(
-                              fontSize: 12, color: Color(0xFFDC2626))),
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 10),
-                        side: const BorderSide(color: Color(0xFFFECACA)),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14)),
-                      ),
+                ],
+              ),
+            ),
+          ],
+          if (appointment.reason?.isNotEmpty == true) ...[
+            const SizedBox(height: 10),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.only(top: 2),
+                  child: Icon(
+                    Icons.notes_outlined,
+                    size: 16,
+                    color: ClinicColors.muted,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Lý do: ${appointment.reason}',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: ClinicColors.ink,
                     ),
                   ),
+                ),
+              ],
+            ),
+          ],
+          if (appointment.canModify || showTicket) ...[
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (showTicket)
+                  FilledButton.icon(
+                    onPressed: enabled ? onTicket : null,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: ClinicColors.primary,
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size(0, 48),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    icon: const Icon(Icons.qr_code, size: 18),
+                    label: const Text('Xem vé QR'),
+                  ),
+                if (appointment.canModify) ...[
+                  OutlinedButton.icon(
+                    onPressed: enabled ? onReschedule : null,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: ClinicColors.primary,
+                      minimumSize: const Size(0, 48),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    icon: const Icon(Icons.edit_calendar_outlined, size: 18),
+                    label: const Text('Đổi lịch'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: enabled ? onCancel : null,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: ClinicColors.danger,
+                      side: BorderSide(
+                        color: ClinicColors.danger.withValues(alpha: 0.45),
+                      ),
+                      minimumSize: const Size(0, 48),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    icon: const Icon(Icons.cancel_outlined, size: 18),
+                    label: const Text('Hủy lịch'),
+                  ),
+                ],
               ],
             ),
           ],
