@@ -2,9 +2,9 @@
 
 # Compatibility Matrix v1 → v2 (API Contract v2)
 
-**Ngày lập:** 15/11/2026  
-**Tác giả:** TV1 / Member 1 (Task M2-INTEGRATION-004)  
-**Nguồn chuẩn:** `docs/api-contract-v2.md` tại commit FE `b1d3113bd595be6a46071ec20f3d086e369a8e5e` & Backend snapshot `dad4f96aa8d2524c6ce31bee12e6421a5ba44946`.  
+**Ngày lập:** 15/11/2026\
+**Tác giả:** TV1 / Member 1 (Task M2-INTEGRATION-004)\
+**Nguồn chuẩn:** `docs/api-contract-v2.md` tại commit FE `b1d3113bd595be6a46071ec20f3d086e369a8e5e` & Backend snapshot `dad4f96aa8d2524c6ce31bee12e6421a5ba44946`.\
 **Quy ước phiên bản:** Toàn bộ route v2 tiếp tục dùng HTTP prefix `/api/v1` và `/internal/v1`. Số hiệu `v2` đại diện cho phiên bản thiết kế hợp đồng, không tự đổi URL thành `/api/v2`.
 
 ---

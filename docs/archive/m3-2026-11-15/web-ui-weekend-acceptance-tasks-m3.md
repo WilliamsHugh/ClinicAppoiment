@@ -2,14 +2,14 @@
 
 # Phân công nhiệm vụ nghiệm thu Web UI cuối tuần — M3
 
-> **Lập từ:** [web-ui-weekend-acceptance-plan-m3.md](web-ui-weekend-acceptance-plan-m3.md)  
-> **Ngày lập:** 13/11/2026 (UTC+7)  
-> **Thời hạn:** 15/11/2026  
-> **Phạm vi:** Next.js Clinic Management Web — `DOCTOR`, `STAFF`, `ADMIN`  
-> **Base branch:** `feat/tv1-m3-platform-ui` (HEAD `231f4e2`)  
-> **Không push remote.** Commit local sau khi review nội bộ từng nhánh.  
-> **Không can thiệp remote.** Tuyệt đối không `git push`, `git push --force`, xóa/rewrite remote branch hoặc tạo PR từ nhánh task này. Mọi thay đổi chỉ tồn tại trên local worktree cho đến khi được duyệt qua quy trình Git hiện hành.  
-> **Worktree riêng.** Mỗi nhánh được thực hiện trong một git worktree độc lập (xem §Quy tắc làm việc bên dưới).  
+> **Lập từ:** [web-ui-weekend-acceptance-plan-m3.md](web-ui-weekend-acceptance-plan-m3.md)\
+> **Ngày lập:** 13/11/2026 (UTC+7)\
+> **Thời hạn:** 15/11/2026\
+> **Phạm vi:** Next.js Clinic Management Web — `DOCTOR`, `STAFF`, `ADMIN`\
+> **Base branch:** `feat/tv1-m3-platform-ui` (HEAD `231f4e2`)\
+> **Không push remote.** Commit local sau khi review nội bộ từng nhánh.\
+> **Không can thiệp remote.** Tuyệt đối không `git push`, `git push --force`, xóa/rewrite remote branch hoặc tạo PR từ nhánh task này. Mọi thay đổi chỉ tồn tại trên local worktree cho đến khi được duyệt qua quy trình Git hiện hành.\
+> **Worktree riêng.** Mỗi nhánh được thực hiện trong một git worktree độc lập (xem §Quy tắc làm việc bên dưới).\
 > **Nghiệm thu checklist.** Sau khi hoàn thành task, agent phải tự review lại từng mục `- [ ]` trong nhánh của mình, đánh dấu `- [x]` và ghi kết quả trước khi tuyên bố hoàn thành.
 
 ---
@@ -80,10 +80,10 @@ fix(acceptance-platform-shell): hoàn tất P0 shell/dashboard
 
 ## Nhánh 1 — `fix/acceptance-platform-shell`
 
-**Domain:** Shell, page header dùng chung, dashboard, health panel  
-**Base:** `feat/tv1-m3-platform-ui`  
-**Số agent tham gia: 2**  
-**Task M3:** `M3-UI-LEAD-004`, `M3-UI-DASH-001`, `M3-UI-HEALTH-001`  
+**Domain:** Shell, page header dùng chung, dashboard, health panel\
+**Base:** `feat/tv1-m3-platform-ui`\
+**Số agent tham gia: 2**\
+**Task M3:** `M3-UI-LEAD-004`, `M3-UI-DASH-001`, `M3-UI-HEALTH-001`\
 
 ---
 
@@ -151,10 +151,10 @@ git status --short --branch
 
 ## Nhánh 2 — `fix/acceptance-auth-users-profile`
 
-**Domain:** Đăng nhập, hồ sơ, quản lý tài khoản, patient lookup  
-**Base:** `feat/tv1-m3-platform-ui`  
-**Số agent tham gia: 2**  
-**Task M3:** `M3-UI-USER-002`, `M3-UI-USER-004`, `M3-UI-USER-005`  
+**Domain:** Đăng nhập, hồ sơ, quản lý tài khoản, patient lookup\
+**Base:** `feat/tv1-m3-platform-ui`\
+**Số agent tham gia: 2**\
+**Task M3:** `M3-UI-USER-002`, `M3-UI-USER-004`, `M3-UI-USER-005`\
 
 ---
 
@@ -212,10 +212,10 @@ git status --short --branch
 
 ## Nhánh 3 — `fix/acceptance-appointments-doctors`
 
-**Domain:** Lịch hẹn, bác sĩ, lịch làm việc  
-**Base:** `feat/tv1-m3-platform-ui`  
-**Số agent tham gia: 3**  
-**Task M3:** `M3-UI-BOOK-004`, `M3-UI-DOC-001`  
+**Domain:** Lịch hẹn, bác sĩ, lịch làm việc\
+**Base:** `feat/tv1-m3-platform-ui`\
+**Số agent tham gia: 3**\
+**Task M3:** `M3-UI-BOOK-004`, `M3-UI-DOC-001`\
 
 ---
 

@@ -337,4 +337,3 @@ export function toUserFriendlyError(caught: unknown, fallback = "Đã xảy ra l
   }
   return fallback;
 }
-

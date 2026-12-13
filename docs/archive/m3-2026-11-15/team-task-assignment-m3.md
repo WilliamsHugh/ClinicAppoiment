@@ -2,11 +2,11 @@
 
 # Kế Hoạch Milestone 3 (M3): Trọng Tâm Hoàn Thiện Giao Diện (UI/UX) & Tích Hợp Hệ Thống
 
-> **Dự án**: Clinic Appointment System (Health&Human)  
-> **Giai đoạn**: Milestone 3 (M3) — **UI/UX-Centric Milestone**  
-> **Trưởng nhóm (Team Lead)**: **WilliamsHugh** (`thuantruongtran0905@gmail.com`)  
-> **Cập nhật lần cuối**: 02/11/2026 (sau khi hoàn thành toàn diện 4 Milestone Web UI Next.js M1–M4)  
-> **Quy chuẩn thiết kế gốc**: [`docs/ui-design-contract.md`](../../ui-design-contract.md) v2.0  
+> **Dự án**: Clinic Appointment System (Health&Human)\
+> **Giai đoạn**: Milestone 3 (M3) — **UI/UX-Centric Milestone**\
+> **Trưởng nhóm (Team Lead)**: **WilliamsHugh** (`thuantruongtran0905@gmail.com`)\
+> **Cập nhật lần cuối**: 02/11/2026 (sau khi hoàn thành toàn diện 4 Milestone Web UI Next.js M1–M4)\
+> **Quy chuẩn thiết kế gốc**: [`docs/ui-design-contract.md`](../../ui-design-contract.md) v2.0\
 
 ---
 
@@ -121,7 +121,7 @@ String maskInsurance(String? number) {
 *Trách nhiệm*: Luồng đặt lịch trên Flutter và Queue Board vận hành lịch hẹn trên Web.
 
 > [!CAUTION]
-> **BLOCKER P0**: `appointments_page.dart` nhận `BookingSelection` nhưng chỉ hiển thị text tĩnh "Lịch hẹn chưa được tạo" — **hoàn toàn không có nút POST**. Cần fix ngay trong Tuần 1.  
+> **BLOCKER P0**: `appointments_page.dart` nhận `BookingSelection` nhưng chỉ hiển thị text tĩnh "Lịch hẹn chưa được tạo" — **hoàn toàn không có nút POST**. Cần fix ngay trong Tuần 1.\
 > **Lưu ý**: TV1 đã code sẵn `HorizontalDateStrip`, `SlotGridSelector`, `QrTicketCard` (`d452242`) — TV3 **chỉ lắp data vào widget**, không tự code lại.
 
 | Task ID | Tên Task | Nền tảng | Trạng thái | Nội dung công việc | Tiêu chí nghiệm thu |

@@ -1,8 +1,8 @@
 # Health&Human UI/UX Quality & Anti-Slop Audit
 
-> **Target Project:** Clinic Appointment Booking System (*Health&Human*)  
-> **Platforms Audited:** `apps/clinic-management-web` (Next.js) & `apps/patient-app` (Flutter Android)  
-> **Standards & Skills Applied:**  
+> **Target Project:** Clinic Appointment Booking System (*Health&Human*)\
+> **Platforms Audited:** `apps/clinic-management-web` (Next.js) & `apps/patient-app` (Flutter Android)\
+> **Standards & Skills Applied:**\
 > - `antislop` & `antislop-master` (P0–P6 Indicators & Delivery Gate)
 > - `anti-slop-audit` (11-Point Executable Guardrail)
 > - `frontend-design-review` (Design System Compliance, Frictionless, Craft, Trustworthy)
@@ -61,9 +61,9 @@ The following issues were identified through direct static inspection of the fro
 - **Severity:** High
 - **Affected Page:** `apps/clinic-management-web/app/medical-records/page.tsx` (Lines 207, 217)
 - **Category:** Visual Quality / Design Contract Compliance (Tell: P1 Off-palette color)
-- **Explanation:**  
+- **Explanation:**\
   The submit button uses hardcoded teal `background: "#0F766E"` instead of `--brand: #2d5bff` or `--primary: #2d5bff`. Additionally, error text uses hardcoded red `#b42318` instead of `--danger: #b91c1c`, and input borders use hardcoded `#cbd5e1` instead of `--line: #d9e0ea`. This breaks the approved brand identity and introduces visual inconsistency.
-- **Recommended Fix:**  
+- **Recommended Fix:**\
   Replace raw HTML elements and inline styles with the design system `Button` and `Alert` components from `components/ui/`:
   ```tsx
   <Button type="submit" variant="primary" loading={submitting}>
@@ -77,11 +77,11 @@ The following issues were identified through direct static inspection of the fro
 - **Severity:** High
 - **Affected Page:** `apps/clinic-management-web/app/medical-records/page.tsx` (Line 175)
 - **Category:** UX Quality / Information Architecture (Tell: P4 Low-craft filler / technical leakage)
-- **Explanation:**  
+- **Explanation:**\
   The appointment picker dropdown presents options using raw database patient UUIDs:
-  `{a.patientId} — {new Date(a.scheduledStartAt).toLocaleString("vi-VN")} ({a.status})`.  
+  `{a.patientId} — {new Date(a.scheduledStartAt).toLocaleString("vi-VN")} ({a.status})`.\
   Clinicians and assistants cannot identify patients by 36-character hexadecimal strings.
-- **Recommended Fix:**  
+- **Recommended Fix:**\
   Join or resolve patient profile data (`fullName`, `phone`, or medical record number) via `User Service` lookup so staff see human-readable labels:
   `Nguyễn Văn A — 09:30 15/10/2026 (Đã check-in)`.
 
@@ -91,9 +91,9 @@ The following issues were identified through direct static inspection of the fro
 - **Severity:** High
 - **Affected Component:** `apps/clinic-management-web/app/medical-records/page.tsx` (Lines 185–192)
 - **Category:** Accessibility (WCAG 2.1 Criteria 1.3.1, 4.1.2)
-- **Explanation:**  
+- **Explanation:**\
   Prescription inputs (Tên thuốc, Liều, Tần suất, Thời gian) are laid out in a grid with `placeholder` attributes only, without corresponding `<label>` tags or `aria-label` properties. Screen reader users cannot tell which field is dosage vs frequency. Furthermore, the "Xóa" button lacks context regarding which medication is being removed.
-- **Recommended Fix:**  
+- **Recommended Fix:**\
   Add explicit `aria-label` to each input and contextualize the delete action:
   ```tsx
   <Input
@@ -119,11 +119,11 @@ The following issues were identified through direct static inspection of the fro
 - **Severity:** Medium
 - **Affected Component:** `apps/patient-app/lib/features/appointments/widgets/appointment_card.dart` (Lines 53–57)
 - **Category:** Visual Quality / Anti-Slop (Tell: P0 AI-Default Indigo Accent)
-- **Explanation:**  
+- **Explanation:**\
   The doctor/patient avatar container in `AppointmentCard` uses hardcoded Tailwind/AI default indigo:
-  `color: const Color(0xFFE0E7FF)` with icon `color: const Color(0xFF6366F1)` (Indigo-500).  
+  `color: const Color(0xFFE0E7FF)` with icon `color: const Color(0xFF6366F1)` (Indigo-500).\
   This is the hallmark AI-slop tell. The design contract specifies Royal Blue `0xFF2D5BFF` with light tint `0xFFE9EEFF`. Furthermore, the card uses an arbitrary `BorderRadius.circular(20)` instead of `AppTheme.radiusMd = 12.0`.
-- **Recommended Fix:**  
+- **Recommended Fix:**\
   Use design tokens from `AppTheme`:
   ```dart
   decoration: BoxDecoration(
@@ -139,9 +139,9 @@ The following issues were identified through direct static inspection of the fro
 - **Severity:** Medium
 - **Affected Component:** `apps/patient-app/lib/features/appointments/widgets/status_chip.dart` (Lines 11–38)
 - **Category:** UX Quality / State Completeness (Tell: P4 Incomplete States)
-- **Explanation:**  
+- **Explanation:**\
   The `StatusChip` defines text labels for `CHECKED_IN` and `NO_SHOW`, but fails to handle them in the background (`bg`) and foreground (`fg`) switch expressions, causing them to fall back to generic grey/muted. A checked-in patient appears inactive or cancelled rather than actively waiting for consultation.
-- **Recommended Fix:**  
+- **Recommended Fix:**\
   Add explicit status color mappings:
   ```dart
   case 'CHECKED_IN':
@@ -157,9 +157,9 @@ The following issues were identified through direct static inspection of the fro
 - **Severity:** Critical
 - **Affected Page:** `apps/clinic-management-web/app/appointments/page.tsx` (Lines 1–5)
 - **Category:** UX Quality / Core Booking Workflow
-- **Explanation:**  
+- **Explanation:**\
   The staff and doctor appointments operations page (`/appointments`) merely renders `PagePlaceholder`. Staff members cannot inspect the day's schedule, confirm pending appointments, or check in patients from this designated route.
-- **Recommended Fix:**  
+- **Recommended Fix:**\
   Implement the full Appointments Operational Panel consuming the shared appointment repository and Table/Card components, providing tabbed filters (`PENDING`, `CONFIRMED`, `CHECKED_IN`, `COMPLETED`), check-in triggers with confirmation modals, and cancellation workflows.
 
 ---
@@ -168,9 +168,9 @@ The following issues were identified through direct static inspection of the fro
 - **Severity:** Low
 - **Affected Component:** `apps/clinic-management-web/src/components/app-shell.tsx` (Lines 44–140)
 - **Category:** Code Quality / Design System Maintainability
-- **Explanation:**  
+- **Explanation:**\
   The layout shell contains dozens of lines of inline `style={{ ... }}` objects declaring widths, flex configurations, and colors. This degrades maintainability, prevents CSS cache optimization, and creates inconsistencies with `globals.css` and `ui.module.css`.
-- **Recommended Fix:**  
+- **Recommended Fix:**\
   Extract inline styles into `app-shell.module.css` or leverage class rules in `globals.css`.
 
 ---
