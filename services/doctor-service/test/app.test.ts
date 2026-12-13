@@ -25,10 +25,12 @@ function fixture() {
   const repository = {
     health: vi.fn().mockResolvedValue(undefined),
     findDoctor: vi.fn().mockResolvedValue(doctor),
+    findDoctorsByIds: vi.fn().mockResolvedValue([doctor]),
     findDoctorByUser: vi.fn().mockResolvedValue(doctor),
     findSpecialty: vi.fn().mockResolvedValue({ id: specialtyId, isActive: true }),
     createDoctor: vi.fn().mockResolvedValue(doctor),
     findSchedule: vi.fn().mockResolvedValue(schedule),
+    listSchedules: vi.fn().mockResolvedValue({ items: [schedule], page: 1, limit: 20, total: 1 }),
     allSchedules: vi.fn().mockResolvedValue([schedule]),
     allTimeOffs: vi.fn().mockResolvedValue([]),
     updateSchedule: vi.fn().mockResolvedValue(schedule),
@@ -177,6 +179,31 @@ describe("Doctor API authorization and slot contract", () => {
     expect(repository.createDoctor).not.toHaveBeenCalled();
   });
 
+  it.each(["DOCTOR", "STAFF", "ADMIN"])("lets %s read schedules within their scope", async (role) => {
+    const { app, repository } = fixture();
+    const response = await request(app).get(`/api/v1/doctors/${doctorId}/schedules`)
+      .set("X-User-Id", userId).set("X-Role", role);
+    expect(response.status).toBe(200);
+    expect(response.body.data).toEqual({ items: [schedule], page: 1, limit: 20, total: 1 });
+    expect(repository.listSchedules).toHaveBeenCalledWith(doctorId, { page: 1, limit: 20 });
+  });
+
+  it("denies schedule reads by a different doctor or a patient", async () => {
+    const { app, repository } = fixture();
+    const path = `/api/v1/doctors/${doctorId}/schedules`;
+    const otherUserId = "00000000-0000-4000-8000-000000000099";
+    vi.mocked(repository.findDoctorByUser).mockResolvedValue({
+      ...doctor, id: "00000000-0000-4000-8000-000000000098", userId: otherUserId
+    });
+    for (const role of ["DOCTOR", "PATIENT"]) {
+      const response = await request(app).get(path)
+        .set("X-User-Id", otherUserId).set("X-Role", role);
+      expect(response.status).toBe(403);
+      expect(response.body.error.code).toBe("ACCESS_DENIED");
+    }
+    expect(repository.listSchedules).not.toHaveBeenCalled();
+  });
+
   it("rejects edits to another doctor's schedule", async () => {
     const { app, repository } = fixture();
     vi.mocked(repository.findDoctorByUser).mockResolvedValue({ ...doctor, id: "00000000-0000-4000-8000-000000000099" });
@@ -302,5 +329,75 @@ describe("Doctor API authorization and slot contract", () => {
     expect(response.status).toBe(400);
     expect(response.body.requestId).toBe("doctor-test-123");
     expect(response.headers["x-request-id"]).toBe("doctor-test-123");
+  });
+
+  describe("GET /api/v1/doctors/me", () => {
+    it("returns doctor profile for authenticated DOCTOR", async () => {
+      const { app } = fixture();
+      const response = await request(app).get("/api/v1/doctors/me")
+        .set("X-User-Id", userId).set("X-Role", "DOCTOR");
+      expect(response.status).toBe(200);
+      expect(response.body.data.id).toBe(doctorId);
+      expect(response.body.data.userId).toBe(userId);
+    });
+
+    it("returns 404 DOCTOR_NOT_FOUND when doctor profile is missing", async () => {
+      const { app, repository } = fixture();
+      vi.mocked(repository.findDoctorByUser).mockResolvedValueOnce(null);
+      const response = await request(app).get("/api/v1/doctors/me")
+        .set("X-User-Id", userId).set("X-Role", "DOCTOR");
+      expect(response.status).toBe(404);
+      expect(response.body.error.code).toBe("DOCTOR_NOT_FOUND");
+    });
+
+    it("returns 403 when non-DOCTOR calls /doctors/me", async () => {
+      const { app } = fixture();
+      const patientRes = await request(app).get("/api/v1/doctors/me")
+        .set("X-User-Id", userId).set("X-Role", "PATIENT");
+      expect(patientRes.status).toBe(403);
+
+      const staffRes = await request(app).get("/api/v1/doctors/me")
+        .set("X-User-Id", userId).set("X-Role", "STAFF");
+      expect(staffRes.status).toBe(403);
+    });
+
+    it("returns 401 when unauthenticated calls /doctors/me", async () => {
+      const { app } = fixture();
+      const response = await request(app).get("/api/v1/doctors/me");
+      expect(response.status).toBe(401);
+    });
+  });
+
+  describe("POST /internal/v1/doctors/lookup", () => {
+    it("requires internal token", async () => {
+      const { app } = fixture();
+      const response = await request(app).post("/internal/v1/doctors/lookup")
+        .send({ doctorIds: [doctorId] });
+      expect(response.status).toBe(401);
+    });
+
+    it("returns batch doctor summaries", async () => {
+      const { app } = fixture();
+      const response = await request(app).post("/internal/v1/doctors/lookup")
+        .set("X-Internal-Token", internalToken)
+        .send({ doctorIds: [doctorId] });
+      expect(response.status).toBe(200);
+      expect(response.body.data.items).toHaveLength(1);
+      expect(response.body.data.items[0].id).toBe(doctorId);
+      expect(response.body.data.items[0].displayName).toBe("Dr A");
+    });
+  });
+
+  describe("Time-off conflict body", () => {
+    it("includes conflictingAppointmentCount in 409 conflict body", async () => {
+      const { app } = fixture();
+      const response = await request(app).post(`/api/v1/doctors/${doctorId}/time-offs`)
+        .set("X-User-Id", userId).set("X-Role", "DOCTOR")
+        .send({ startAt: "2030-01-07T01:15:00.000Z", endAt: "2030-01-07T02:00:00.000Z" });
+      expect(response.status).toBe(409);
+      expect(response.body.error.code).toBe("SCHEDULE_CONFLICT_WITH_APPOINTMENTS");
+      expect(response.body.error.conflictingAppointmentCount).toBe(1);
+      expect(response.body.error.details[0].conflictingAppointmentCount).toBe(1);
+    });
   });
 });

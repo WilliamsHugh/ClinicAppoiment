@@ -39,6 +39,8 @@ function configFor(target: string, overrides: Partial<GatewayConfig> = {}): Gate
     rateLimitWindowMs: 60_000,
     rateLimitMax: 1_000,
     authTimeoutMs: 50,
+    identityCacheTtlMs: 300_000,
+    identityCacheMaxEntries: 5_000,
     userGatewayInternalApiToken: "gateway-test-credential-at-least-32-bytes",
     healthTimeoutMs: 50,
     proxyTimeoutMs: 50,
@@ -128,6 +130,109 @@ describe("Gateway authentication dependency handling", () => {
 
     expect(response.status).toBe(503);
     expect(response.body.error.code).toBe("AUTH_SERVICE_UNAVAILABLE");
+  });
+
+  it("evicts a token identity after the User Service confirms logout", async () => {
+    const upstream = await startUpstream((req, res) => {
+      if (req.url === "/api/v1/auth/logout" && req.method === "POST") {
+        return sendJson(res, 200, { success: true, data: {} });
+      }
+      return sendJson(res, 404, { success: false, error: { code: "ROUTE_NOT_FOUND", message: "Not found", details: [] } });
+    });
+    const identity: VerifiedIdentity = {
+      id: "verified-admin",
+      authUserId: "verified-auth-user",
+      role: "ADMIN",
+      status: "ACTIVE",
+    };
+    const authVerifier = vi.fn(async () => identity);
+    const app = createGatewayApp({
+      config: configFor(upstream.url),
+      authVerifier,
+      healthChecker: async () => "ok",
+      logger: { info: vi.fn(), error: vi.fn() },
+    });
+    const token = `header.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 60 })).toString("base64url")}.signature`;
+
+    await request(app).get("/api/v1/system/health").set("Authorization", `Bearer ${token}`).expect(200);
+    await request(app)
+      .post("/api/v1/auth/logout")
+      .set("Authorization", `Bearer ${token}`)
+      .send({ refreshToken: "refresh-token" })
+      .expect(200);
+    await request(app).get("/api/v1/system/health").set("Authorization", `Bearer ${token}`).expect(200);
+
+    expect(authVerifier).toHaveBeenCalledTimes(2);
+  });
+
+  it("drops only the revoked session cache when upstream logout reports a provider error", async () => {
+    const sessionId = "11111111-1111-4111-8111-111111111111";
+    const otherSessionId = "22222222-2222-4222-8222-222222222222";
+    let revoked = false;
+    const upstream = await startUpstream((req, res) => {
+      if (req.url === "/api/v1/auth/logout" && req.method === "POST") {
+        revoked = true;
+        res.setHeader("X-Clinic-Invalidate-Session", sessionId);
+        return sendJson(res, 503, { success: false, error: { code: "AUTH_SERVICE_UNAVAILABLE", message: "Provider unavailable", details: [] } });
+      }
+      return sendJson(res, 200, { success: true, data: {} });
+    });
+    const tokenFor = (session: string) => `header.${Buffer.from(JSON.stringify({
+      exp: Math.floor(Date.now() / 1000) + 60, session_id: session,
+    })).toString("base64url")}.signature`;
+    const currentToken = tokenFor(sessionId);
+    const otherToken = tokenFor(otherSessionId);
+    const authVerifier = vi.fn(async (token: string): Promise<VerifiedIdentity> => ({
+      id: "verified-user", authUserId: "verified-auth-user", role: "PATIENT",
+      sessionId: token === currentToken ? sessionId : otherSessionId,
+      status: token === currentToken && revoked ? "REVOKED" : "ACTIVE",
+    }));
+    const app = createGatewayApp({
+      config: configFor(upstream.url), authVerifier, healthChecker: async () => "ok",
+      logger: { info: vi.fn(), error: vi.fn() },
+    });
+    const protectedRequest = (token: string) => request(app).get("/api/v1/appointments").set("Authorization", `Bearer ${token}`);
+    await protectedRequest(currentToken).expect(200);
+    await protectedRequest(otherToken).expect(200);
+    const logout = await request(app).post("/api/v1/auth/logout").set("Authorization", `Bearer ${currentToken}`).send({}).expect(503);
+    expect(logout.headers["x-clinic-invalidate-session"]).toBeUndefined();
+    await protectedRequest(currentToken).expect(401);
+    await protectedRequest(otherToken).expect(200);
+    expect(authVerifier.mock.calls.filter(([token]) => token === otherToken)).toHaveLength(1);
+  });
+
+  it("invalidates a revoked session after the User Service confirms session deletion", async () => {
+    const sessionId = "session-to-revoke";
+    const upstream = await startUpstream((req, res) => {
+      if (req.url === `/api/v1/auth/sessions/${sessionId}` && req.method === "DELETE") {
+        return sendJson(res, 200, { success: true, data: { revoked: true } });
+      }
+      return sendJson(res, 404, { success: false, error: { code: "ROUTE_NOT_FOUND", message: "Not found", details: [] } });
+    });
+    const identity: VerifiedIdentity = {
+      id: "verified-admin",
+      authUserId: "verified-auth-user",
+      role: "ADMIN",
+      status: "ACTIVE",
+      sessionId,
+    };
+    const authVerifier = vi.fn(async () => identity);
+    const app = createGatewayApp({
+      config: configFor(upstream.url),
+      authVerifier,
+      healthChecker: async () => "ok",
+      logger: { info: vi.fn(), error: vi.fn() },
+    });
+    const token = `header.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 60 })).toString("base64url")}.signature`;
+
+    await request(app).get("/api/v1/system/health").set("Authorization", `Bearer ${token}`).expect(200);
+    await request(app)
+      .delete(`/api/v1/auth/sessions/${sessionId}`)
+      .set("Authorization", `Bearer ${token}`)
+      .expect(200);
+    await request(app).get("/api/v1/system/health").set("Authorization", `Bearer ${token}`).expect(200);
+
+    expect(authVerifier).toHaveBeenCalledTimes(2);
   });
 
   it("normalizes User Service verification failures", async () => {
@@ -354,7 +459,7 @@ describe("Gateway proxy boundary", () => {
       .set("Authorization", "Bearer token");
 
     const log = logger.info.mock.calls.at(-1)?.[0] as string;
-    expect(JSON.parse(log).path).toBe("/api/v1/appointments/:id");
+    expect(log).toContain("GET /api/v1/appointments/:id");
     expect(log).not.toContain("patient-sensitive-appointment");
     expect(log).not.toContain("verified-user");
     expect(log).not.toContain("verified-auth-user");

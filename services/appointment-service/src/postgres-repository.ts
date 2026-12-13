@@ -12,10 +12,25 @@ export type BookingFingerprint = {
   patientId: string; doctorId: string; specialtyId: string | null;
   scheduledStartAt: string; scheduledEndAt: string; reason: string | null;
 };
+export type RescheduleFingerprint = {
+  appointmentId: string; scheduledStartAt: string; scheduledEndAt: string; reason: string | null;
+};
+export type TransitionFingerprint = {
+  appointmentId: string; toStatus: AppointmentStatus; reason: string | null;
+};
 export type BookingInput = BookingFingerprint & { createdBy: string };
 export type AppointmentFilters = {
-  patientId?: string; doctorId?: string; status?: AppointmentStatus;
-  from?: string; to?: string;
+  appointmentId?: string;
+  patientId?: string;
+  doctorId?: string;
+  status?: AppointmentStatus | AppointmentStatus[];
+  from?: string;
+  to?: string;
+  q?: string;
+  sort?: string;
+  allowedReasonSearch?: boolean;
+  matchedPatientIds?: string[];
+  matchedDoctorIds?: string[];
 };
 export type OutboxEvent = { id: string; eventType: string; aggregateId: string;
   payload: { appointmentId?: string; patientId?: string; doctorId?: string; scheduledStartAt?: string };
@@ -48,7 +63,7 @@ function appointment(row: Row): Appointment {
 
 function mapDatabaseError(error: unknown): never {
   if (typeof error === "object" && error !== null && "code" in error) {
-    if (error.code === "23P01") throw new SlotConflictError();
+    if (error.code === "23P01" || error.code === "40P01") throw new SlotConflictError();
     if (error.code === "23514") throw new RangeError("Appointment interval violates a database constraint");
     if (error.code === "23505") throw new ConcurrentChangeError();
   }
@@ -96,7 +111,7 @@ export function createAppointmentPool(connectionString = process.env.DATABASE_UR
       ? { rejectUnauthorized, ...(databaseCaPath ? { ca: readFileSync(databaseCaPath, "utf8") } : {}) }
       : undefined,
     max: 10,
-    connectionTimeoutMillis: 3000
+    connectionTimeoutMillis: 10000
   });
 }
 
@@ -116,19 +131,137 @@ export class PostgresAppointmentRepository {
     const add = (column: string, value: unknown, operator = "=") => {
       if (value !== undefined) { values.push(value); where.push(`${column} ${operator} $${values.length}`); }
     };
+    add("id", filters.appointmentId);
     add("patient_id", filters.patientId);
     add("doctor_id", filters.doctorId);
-    add("status", filters.status);
+    if (filters.status) {
+      if (Array.isArray(filters.status)) {
+        values.push(filters.status);
+        where.push(`status = ANY($${values.length})`);
+      } else {
+        values.push(filters.status);
+        where.push(`status = $${values.length}`);
+      }
+    }
     add("scheduled_start_at", filters.from, ">=");
     add("scheduled_start_at", filters.to, "<");
+
+    if (filters.q) {
+      const qConds: string[] = [];
+      if (filters.allowedReasonSearch) {
+        values.push(filters.q);
+        qConds.push(`strpos(lower(reason), lower($${values.length})) > 0`);
+      }
+      if (filters.matchedPatientIds?.length) {
+        values.push(filters.matchedPatientIds);
+        qConds.push(`patient_id = ANY($${values.length}::uuid[])`);
+      }
+      if (filters.matchedDoctorIds?.length) {
+        values.push(filters.matchedDoctorIds);
+        qConds.push(`doctor_id = ANY($${values.length}::uuid[])`);
+      }
+      if (qConds.length) {
+        where.push(`(${qConds.join(" OR ")})`);
+      } else {
+        where.push("false");
+      }
+    }
+
+    let orderBy = "scheduled_start_at ASC, id ASC";
+    if (filters.sort === "created_at" || filters.sort === "createdAt:asc") {
+      orderBy = "created_at ASC, id ASC";
+    } else if (filters.sort === "created_at:desc" || filters.sort === "createdAt:desc") {
+      orderBy = "created_at DESC, id DESC";
+    } else if (filters.sort === "scheduled_at:desc" || filters.sort === "scheduledStartAt:desc") {
+      orderBy = "scheduled_start_at DESC, id DESC";
+    }
+
     const condition = where.join(" AND ") || "true";
     const count = await this.pool.query<{ total: string }>(
       `SELECT count(*) AS total FROM appointment_service.appointments WHERE ${condition}`, values);
     const result = await this.pool.query(
       `SELECT ${columns} FROM appointment_service.appointments a WHERE ${condition}
-       ORDER BY scheduled_start_at ASC, id ASC LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
+       ORDER BY ${orderBy} LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
       [...values, limit, (page - 1) * limit]);
     return { items: result.rows.map(appointment), page, limit, total: Number(count.rows[0].total) };
+  }
+
+  async summary(filters: AppointmentFilters, from: string, to: string) {
+    const values: unknown[] = [];
+    const where: string[] = [];
+    if (filters.doctorId) {
+      values.push(filters.doctorId);
+      where.push(`doctor_id = $${values.length}`);
+    }
+    if (filters.patientId) {
+      values.push(filters.patientId);
+      where.push(`patient_id = $${values.length}`);
+    }
+    if (filters.status) {
+      if (Array.isArray(filters.status)) {
+        values.push(filters.status);
+        where.push(`status = ANY($${values.length})`);
+      } else {
+        values.push(filters.status);
+        where.push(`status = $${values.length}`);
+      }
+    }
+    values.push(from);
+    where.push(`scheduled_start_at >= $${values.length}`);
+    values.push(to);
+    where.push(`scheduled_start_at < $${values.length}`);
+    const condition = where.join(" AND ") || "true";
+
+    const rows = await this.pool.query<{ status: string; scheduledStartAt: Date }>(
+      `SELECT status, scheduled_start_at AS "scheduledStartAt"
+       FROM appointment_service.appointments
+       WHERE ${condition}`, values);
+
+    const countsByStatus: Record<AppointmentStatus, number> = {
+      PENDING: 0, CONFIRMED: 0, CHECKED_IN: 0,
+      COMPLETED: 0, CANCELLED: 0, NO_SHOW: 0
+    };
+    for (const row of rows.rows) {
+      if (row.status in countsByStatus) {
+        countsByStatus[row.status as AppointmentStatus]++;
+      }
+    }
+
+    const dailyMap = new Map<string, number>();
+    const startMs = Date.parse(from);
+    const endMs = Date.parse(to) - 1;
+    const toLocalDate = (ms: number) => new Date(ms + 7 * 3600_000).toISOString().slice(0, 10);
+
+    let currentMs = startMs;
+    const endDateStr = toLocalDate(Math.max(startMs, endMs));
+    while (true) {
+      const dStr = toLocalDate(currentMs);
+      dailyMap.set(dStr, 0);
+      if (dStr >= endDateStr) break;
+      currentMs += 24 * 3600_000;
+    }
+
+    for (const row of rows.rows) {
+      const dStr = toLocalDate(row.scheduledStartAt.getTime());
+      if (dailyMap.has(dStr)) {
+        dailyMap.set(dStr, (dailyMap.get(dStr) ?? 0) + 1);
+      } else {
+        dailyMap.set(dStr, 1);
+      }
+    }
+
+    const daily = Array.from(dailyMap.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([date, total]) => ({ date, total }));
+
+    return {
+      from,
+      to,
+      timezone: "Asia/Ho_Chi_Minh",
+      total: rows.rowCount,
+      countsByStatus,
+      daily
+    };
   }
 
   async occupiedSlots(doctorId: string, from: string, to?: string) {
@@ -148,13 +281,16 @@ export class PostgresAppointmentRepository {
     return result.rows[0] ? appointment(result.rows[0]) : null;
   }
 
-  async findReplay(actorId: string, key: string, fingerprint: BookingFingerprint) {
+  async findReplay(actorId: string, operationOrKey: string, keyOrFingerprint: string | unknown, fingerprint?: unknown) {
+    const operation = fingerprint !== undefined ? operationOrKey : "CREATE";
+    const key = fingerprint !== undefined ? (keyOrFingerprint as string) : operationOrKey;
+    const fp = fingerprint !== undefined ? fingerprint : keyOrFingerprint;
     const result = await this.pool.query(
       `SELECT ${columns}, (r.request_fingerprint = $4::jsonb) AS "fingerprintMatches"
        FROM appointment_service.idempotency_requests r
        JOIN appointment_service.appointments a ON a.id = r.appointment_id
        WHERE r.actor_id = $1 AND r.operation = $2 AND r.idempotency_key = $3`,
-      [actorId, "CREATE", key, JSON.stringify(fingerprint)]);
+      [actorId, operation, key, JSON.stringify(fp)]);
     if (!result.rows[0]) return null;
     if (!result.rows[0].fingerprintMatches) throw new IdempotencyMismatchError();
     return appointment(result.rows[0]);
@@ -200,15 +336,33 @@ export class PostgresAppointmentRepository {
     });
   }
 
-  async rescheduleBooking(id: string, startAt: string, endAt: string, actorId: string, reason?: string) {
+  async rescheduleBooking(id: string, startAt: string, endAt: string, actorId: string, reason?: string, key?: string, fingerprint?: unknown) {
     return inTransaction(this.pool, async (client) => {
+      if (key && fingerprint) {
+        const claim = await client.query(
+          `INSERT INTO appointment_service.idempotency_requests
+            (actor_id, operation, idempotency_key, request_fingerprint, appointment_id)
+           VALUES ($1, 'RESCHEDULE', $2, $3::jsonb, $4)
+           ON CONFLICT (actor_id, operation, idempotency_key) DO NOTHING RETURNING actor_id`,
+          [actorId, key, JSON.stringify(fingerprint), id]);
+        if (claim.rowCount === 0) {
+          const existing = await client.query(
+            `SELECT ${columns}, (r.request_fingerprint = $3::jsonb) AS "fingerprintMatches"
+             FROM appointment_service.idempotency_requests r
+             JOIN appointment_service.appointments a ON a.id = r.appointment_id
+             WHERE r.actor_id = $1 AND r.operation = 'RESCHEDULE' AND r.idempotency_key = $2`,
+            [actorId, key, JSON.stringify(fingerprint)]);
+          if (!existing.rows[0]?.fingerprintMatches) throw new IdempotencyMismatchError();
+          return { appointment: appointment(existing.rows[0]), replayed: true, eventId: null };
+        }
+      }
       const current = await client.query(
         `SELECT ${columns} FROM appointment_service.appointments a WHERE id = $1 FOR UPDATE`, [id]);
       if (!current.rows[0]) return null;
       const before = appointment(current.rows[0]);
       if (!canReschedule(before.status)) throw new RescheduleStateError();
       if (before.scheduledStartAt === startAt && before.scheduledEndAt === endAt && reason === undefined) {
-        return { appointment: before, eventId: null };
+        return { appointment: before, eventId: null, replayed: false };
       }
       const updated = await client.query(
         `UPDATE appointment_service.appointments SET scheduled_start_at = $2,
@@ -222,13 +376,32 @@ export class PostgresAppointmentRepository {
          VALUES ($1, $2, $2, $3, $4)`,
         [id, before.status, actorId, reason ?? null]);
       const eventId = await queueEvent(client, "appointment.rescheduled", item);
-      return { appointment: item, eventId };
+      return { appointment: item, eventId, replayed: false };
     });
   }
 
   async transition(id: string, toStatus: AppointmentStatus, changedBy: string, reason?: string,
-    expectedStatus?: AppointmentStatus) {
+    expectedStatus?: AppointmentStatus, key?: string, fingerprint?: unknown, operationName?: string) {
+    const op = operationName ?? toStatus;
     return inTransaction(this.pool, async (client) => {
+      if (key && fingerprint) {
+        const claim = await client.query(
+          `INSERT INTO appointment_service.idempotency_requests
+            (actor_id, operation, idempotency_key, request_fingerprint, appointment_id)
+           VALUES ($1, $2, $3, $4::jsonb, $5)
+           ON CONFLICT (actor_id, operation, idempotency_key) DO NOTHING RETURNING actor_id`,
+          [changedBy, op, key, JSON.stringify(fingerprint), id]);
+        if (claim.rowCount === 0) {
+          const existing = await client.query(
+            `SELECT ${columns}, (r.request_fingerprint = $4::jsonb) AS "fingerprintMatches"
+             FROM appointment_service.idempotency_requests r
+             JOIN appointment_service.appointments a ON a.id = r.appointment_id
+             WHERE r.actor_id = $1 AND r.operation = $2 AND r.idempotency_key = $3`,
+            [changedBy, op, key, JSON.stringify(fingerprint)]);
+          if (!existing.rows[0]?.fingerprintMatches) throw new IdempotencyMismatchError();
+          return appointment(existing.rows[0]);
+        }
+      }
       const current = await client.query(
         `SELECT ${columns} FROM appointment_service.appointments a WHERE id = $1 FOR UPDATE`, [id]);
       if (!current.rows[0]) return null;

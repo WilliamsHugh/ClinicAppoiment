@@ -23,7 +23,7 @@ services:
       MEDICAL_RECORD_SERVICE_URL: http://medical-record-service:3004
       NOTIFICATION_SERVICE_URL: http://notification-service:3005
     ports:
-      - "${GATEWAY_PORT:-8080}:8080"
+      - "${GATEWAY_BIND_HOST:-0.0.0.0}:${GATEWAY_PORT:-8080}:8080"
     depends_on:
       user-service:
         condition: service_healthy
@@ -57,6 +57,10 @@ services:
       DATABASE_SSL_CA_PATH: /run/certs/database-ca.crt
       SUPABASE_URL: ${SUPABASE_URL:?SUPABASE_URL is required by User Service}
       SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:?SUPABASE_ANON_KEY is required by User Service}
+      PASSWORD_RECOVERY_REDIRECT_URL: ${PASSWORD_RECOVERY_REDIRECT_URL:-}
+      PASSWORD_RECOVERY_CONTEXT_KEY: ${PASSWORD_RECOVERY_CONTEXT_KEY:-}
+      RECORD_USER_INTERNAL_API_TOKEN: ${RECORD_USER_INTERNAL_API_TOKEN:?RECORD_USER_INTERNAL_API_TOKEN is required for User and Medical Record}
+      MEDICAL_RECORD_SERVICE_URL: http://medical-record-service:3004
       AUTH_PROVIDER_TIMEOUT_MS: ${AUTH_PROVIDER_TIMEOUT_MS:-15000}
       USER_GATEWAY_INTERNAL_API_TOKEN: ${USER_GATEWAY_INTERNAL_API_TOKEN:?USER_GATEWAY_INTERNAL_API_TOKEN is required by User Service}
       USER_DOCTOR_INTERNAL_API_TOKEN: ${USER_DOCTOR_INTERNAL_API_TOKEN:?USER_DOCTOR_INTERNAL_API_TOKEN is required by User Service}
@@ -70,7 +74,7 @@ services:
       - "3001"
     volumes:
       - type: bind
-        source: ../../.local-certs/supabase-ca.crt
+        source: ${CLINIC_DATABASE_CA_FILE:-../../.local-certs/supabase-ca.crt}
         target: /run/certs/database-ca.crt
         read_only: true
         bind:
@@ -104,7 +108,7 @@ services:
       - "3002"
     volumes:
       - type: bind
-        source: ../../.local-certs/supabase-ca.crt
+        source: ${CLINIC_DATABASE_CA_FILE:-../../.local-certs/supabase-ca.crt}
         target: /run/certs/database-ca.crt
         read_only: true
         bind:
@@ -128,6 +132,7 @@ services:
         APP_PATH: services/appointment-service
     environment:
       APPOINTMENT_SERVICE_PORT: 3003
+      RECORD_APPOINTMENT_INTERNAL_API_TOKEN: ${RECORD_APPOINTMENT_INTERNAL_API_TOKEN:?RECORD_APPOINTMENT_INTERNAL_API_TOKEN is required by Appointment Service}
       DATABASE_URL: ${APPOINTMENT_DATABASE_URL:?APPOINTMENT_DATABASE_URL is required by Appointment Service}
       DATABASE_SSL: ${APPOINTMENT_DATABASE_SSL:-true}
       DATABASE_SSL_REJECT_UNAUTHORIZED: ${APPOINTMENT_DATABASE_SSL_REJECT_UNAUTHORIZED:-true}
@@ -146,7 +151,7 @@ services:
       - "3003"
     volumes:
       - type: bind
-        source: ../../.local-certs/supabase-ca.crt
+        source: ${CLINIC_DATABASE_CA_FILE:-../../.local-certs/supabase-ca.crt}
         target: /run/certs/database-ca.crt
         read_only: true
         bind:
@@ -170,6 +175,7 @@ services:
         APP_PATH: services/medical-record-service
     environment:
       MEDICAL_RECORD_SERVICE_PORT: 3004
+      RECORD_USER_INTERNAL_API_TOKEN: ${RECORD_USER_INTERNAL_API_TOKEN:?RECORD_USER_INTERNAL_API_TOKEN is required for User and Medical Record}
       DATABASE_URL: ${MEDICAL_RECORD_DATABASE_URL:?MEDICAL_RECORD_DATABASE_URL is required for Medical Record Service}
       DATABASE_SSL: ${MEDICAL_RECORD_DATABASE_SSL:-true}
       DATABASE_SSL_REJECT_UNAUTHORIZED: ${MEDICAL_RECORD_DATABASE_SSL_REJECT_UNAUTHORIZED:-true}
@@ -181,12 +187,13 @@ services:
       USER_RECORD_INTERNAL_API_TOKEN: ${USER_RECORD_INTERNAL_API_TOKEN:?USER_RECORD_INTERNAL_API_TOKEN is required by Medical Record Service}
       DOCTOR_INTERNAL_API_TOKEN: ${DOCTOR_INTERNAL_API_TOKEN:?DOCTOR_INTERNAL_API_TOKEN is required by Medical Record Service}
       APPOINTMENT_RECORD_INTERNAL_API_TOKEN: ${APPOINTMENT_RECORD_INTERNAL_API_TOKEN:?APPOINTMENT_RECORD_INTERNAL_API_TOKEN is required by Medical Record Service}
+      RECORD_APPOINTMENT_INTERNAL_API_TOKEN: ${RECORD_APPOINTMENT_INTERNAL_API_TOKEN:?RECORD_APPOINTMENT_INTERNAL_API_TOKEN is required by Medical Record Service}
       NOTIFICATION_INTERNAL_API_TOKEN: ${NOTIFICATION_INTERNAL_API_TOKEN:?NOTIFICATION_INTERNAL_API_TOKEN is required by Medical Record Service}
     expose:
       - "3004"
     volumes:
       - type: bind
-        source: ../../.local-certs/supabase-ca.crt
+        source: ${CLINIC_DATABASE_CA_FILE:-../../.local-certs/supabase-ca.crt}
         target: /run/certs/database-ca.crt
         read_only: true
         bind:
@@ -223,7 +230,7 @@ services:
       - "3005"
     volumes:
       - type: bind
-        source: ../../.local-certs/supabase-ca.crt
+        source: ${CLINIC_DATABASE_CA_FILE:-../../.local-certs/supabase-ca.crt}
         target: /run/certs/database-ca.crt
         read_only: true
         bind:

@@ -28,25 +28,29 @@ function fixture(options: {
   const fetcher = vi.fn(async (input: string | URL | Request, _init?: RequestInit) =>
     String(input).includes("/doctors/by-user/")
       ? json({ success: true, data: doctor }, options.doctorStatus ?? 200)
-      : json({ success: true, data: appointment }, options.appointmentStatus ?? 200));
+      : String(input).endsWith("/access-grants/verify")
+        ? json({ success: true, data: { valid: true } })
+        : json({ success: true, data: appointment }, options.appointmentStatus ?? 200));
   const verifier = createPatientScopeVerifier({
     doctorServiceUrl: "http://doctor-service:3002",
     appointmentServiceUrl: "http://appointment-service:3003",
     doctorInternalToken: options.doctorInternalToken ?? doctorToken,
     appointmentInternalToken: options.appointmentInternalToken ?? appointmentToken,
     reservedTokens: options.reservedTokens,
+    medicalRecordServiceUrl: "http://medical-record-service:3004",
+    medicalRecordInternalToken: "user-to-record-test-credential-32-bytes",
     fetcher: fetcher as typeof fetch,
   });
   return { verifier, fetcher };
 }
 
 describe("M2-USER-001 doctor patient scope", () => {
-  it.each(["PENDING", "CONFIRMED", "CHECKED_IN", "COMPLETED"])(
-    "resolves an assigned active doctor's %s appointment through caller-specific APIs", async (status) => {
+  it("resolves a checked-in appointment after checking a clinical grant", async () => {
+      const status = "CHECKED_IN";
       const { verifier, fetcher } = fixture({ appointment: { id: appointmentId, patientId, doctorId, status } });
-      await expect(verifier.patientIdForDoctorAppointment(doctorUserId, appointmentId, "request-123"))
+      await expect(verifier.patientIdForDoctorAppointment(doctorUserId, appointmentId, "request-123", { id: "60000000-0000-4000-8000-000000000001", sessionId: "70000000-0000-4000-8000-000000000001" }))
         .resolves.toBe(patientId);
-      expect(fetcher).toHaveBeenCalledTimes(2);
+      expect(fetcher).toHaveBeenCalledTimes(3);
       expect(fetcher.mock.calls[0]?.[0]).toBe(`http://doctor-service:3002/internal/v1/doctors/by-user/${doctorUserId}`);
       expect(fetcher.mock.calls[0]?.[1]).toEqual(expect.objectContaining({
         headers: { Accept: "application/json", "X-Internal-Token": doctorToken, "X-Request-Id": "request-123" },

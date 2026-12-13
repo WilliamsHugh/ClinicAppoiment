@@ -5,12 +5,14 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",
+    "db:migrate": "tsx src/migrate.ts",
     "build": "tsc -p tsconfig.json",
     "start": "node dist/index.js",
     "lint": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
+    "@clinic/request-logging": "0.1.0",
     "@clinic/shared-types": "0.1.0",
     "@supabase/supabase-js": "^2.116.0",
     "cors": "^2.8.6",

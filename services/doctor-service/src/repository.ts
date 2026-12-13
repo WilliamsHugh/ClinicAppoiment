@@ -80,10 +80,15 @@ export class DoctorRepository {
     return result.rows[0] ? specialty(result.rows[0]) : null;
   }
 
-  listDoctors(filters: Pagination & { specialtyId?: string; q?: string; isActive?: boolean }) {
+  listDoctors(filters: Pagination & { specialtyId?: string; q?: string; isActive?: boolean; literalNameMatch?: boolean }) {
     const values: unknown[] = [], conditions: string[] = [];
     if (filters.specialtyId) { values.push(filters.specialtyId); conditions.push(`specialty_id = $${values.length}`); }
-    if (filters.q) { values.push(`%${filters.q}%`); conditions.push(`display_name ILIKE $${values.length}`); }
+    if (filters.q) {
+      values.push(filters.literalNameMatch ? filters.q : `%${filters.q}%`);
+      conditions.push(filters.literalNameMatch
+        ? `strpos(lower(display_name), lower($${values.length})) > 0`
+        : `display_name ILIKE $${values.length}`);
+    }
     if (filters.isActive !== undefined) { values.push(filters.isActive); conditions.push(`is_active = $${values.length}`); }
     return page(this.pool, "doctor_service.doctors", conditions.join(" AND ") || "true", values,
       "display_name ASC, id ASC", filters, doctor);
@@ -91,6 +96,11 @@ export class DoctorRepository {
   async findDoctor(id: string) {
     const result = await this.pool.query("SELECT * FROM doctor_service.doctors WHERE id = $1", [id]);
     return result.rows[0] ? doctor(result.rows[0]) : null;
+  }
+  async findDoctorsByIds(ids: string[]): Promise<Doctor[]> {
+    if (!ids.length) return [];
+    const result = await this.pool.query("SELECT * FROM doctor_service.doctors WHERE id = ANY($1)", [ids]);
+    return result.rows.map(doctor);
   }
   async findDoctorByUser(userId: string) {
     const result = await this.pool.query("SELECT * FROM doctor_service.doctors WHERE user_id = $1", [userId]);
