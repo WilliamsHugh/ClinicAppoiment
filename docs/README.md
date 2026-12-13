@@ -16,7 +16,9 @@
 - [User Service API](user-service-api.md).
 - [UI design contract](ui-design-contract.md).
 
-Contract v2 được tham chiếu trong các kế hoạch cũ nhưng chưa có file `api-contract-v2.md` trên nhánh backend này. Bản ở worktree frontend cần được chốt revision và đồng bộ trước release; không coi link thiếu là bằng chứng đã hoàn thiện hợp đồng.
+- [API đích v2](api-contract-v2.md).
+- [Web rendering contract](web-rendering-contract.md).
+- [Thiết kế cache](backend-cache-design.md).
 
 ## Lịch sử
 

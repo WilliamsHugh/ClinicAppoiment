@@ -1,0 +1,27 @@
+.headerActions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.filterBar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; border-bottom: 1px solid var(--line); padding-bottom: 16px; }
+.tabGroup { display: flex; flex-wrap: wrap; gap: 8px; }
+.filterCount, .readStatus { font-size: 0.8125rem; color: var(--muted); font-weight: 500; }
+.listContainer { display: grid; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); }
+.notificationCard { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 16px 20px; border-bottom: 1px solid var(--line); min-width: 0; }
+.notificationCard:last-child { border-bottom: 0; }
+.notificationCardUnread { background: var(--primary-light); }
+.notificationCardRead { background: var(--surface); }
+.notificationContent { display: grid; gap: 8px; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.notificationHeader { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.notificationTitle { font-size: 0.9375rem; font-weight: 500; line-height: 1.5; color: var(--ink); margin: 0; flex-basis: 100%; }
+.notificationTitleUnread { font-weight: 600; }
+.notificationMessage { font-size: 0.875rem; color: var(--ink); line-height: 1.5; margin: 0; }
+.notificationMeta { font-size: 0.8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.targetLink { display: inline-flex; align-items: center; min-height: 44px; font-size: 0.875rem; color: var(--primary); font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+.targetLink:hover { color: var(--primary-hover); }
+.targetLink:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: var(--radius-sm); }
+.actionButtons { display: flex; align-items: center; flex-shrink: 0; }
+.staleNotice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 16px; background: var(--warning-light); border-radius: var(--radius-md); }
+.staleText { font-size: 0.8125rem; color: var(--ink); line-height: 1.5; }
+
+@media (max-width: 640px) {
+  .notificationCard { flex-direction: column; padding: 16px; }
+  .actionButtons { align-self: flex-start; }
+  .filterBar { align-items: flex-start; }
+}
