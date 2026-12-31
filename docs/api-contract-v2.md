@@ -590,9 +590,9 @@ Proof là ID opaque, được backend kiểm chứng và ràng buộc audience s
 
 | Method | Path | Quyền / request / kết quả | Trạng thái |
 |---|---|---|---|
-| `POST` | `/api/v1/auth/password/forgot` | Public `{email}` -> `200 {accepted:true}` như nhau dù tài khoản có tồn tại; rate limit | `MỚI` |
+| `POST` | `/api/v1/auth/password/forgot` | Flutter gửi `{email}`. Web gửi `{email,otp}` và chỉ gửi thư sau khi TOTP hợp lệ. Trả `accepted`, `mode` và trên Web có thêm `recoveryRequestId` dùng một lần trong 5 phút | `THAY_ĐỔI` |
 | `POST` | `/api/v1/auth/password/recovery/exchange` | Chỉ ở chế độ `link`. Đổi `{tokenHash}` lấy context dùng một lần trong 5 phút | `MỚI` |
-| `POST` | `/api/v1/auth/password/reset` | [Chế độ email_otp](password-recovery.md) dùng `{email,temporaryPassword,newPassword,confirmPassword}`. Chế độ `link` dùng `{recoveryContextId,newPassword}`. Cả hai yêu cầu thêm `otp` từ Authenticator cho DOCTOR, STAFF và ADMIN. Thành công trả `200 data:null` và thu hồi phiên | `THAY_ĐỔI` |
+| `POST` | `/api/v1/auth/password/reset` | [Chế độ email_otp](password-recovery.md) dùng `{email,temporaryPassword,newPassword,confirmPassword}`. Chế độ `link` dùng `{recoveryContextId,newPassword}`. Cả hai yêu cầu thêm `recoveryRequestId` cho DOCTOR, STAFF và ADMIN. Thành công trả `200 data:null` và thu hồi phiên | `THAY_ĐỔI` |
 | `POST` | `/api/v1/auth/password/change` | Phiên ACTIVE `{currentPassword,newPassword,verificationProofId?}`; step-up theo policy -> `200 data:null` | `MỚI` |
 
 User Service gửi email và xác minh recovery qua provider, dùng redirect allowlist; frontend không giữ Supabase key/URL để tự xác thực. Recovery context không cho đọc bệnh án hoặc bỏ MFA. Đổi/reset thành công thu hồi phiên cũ theo policy bảo mật và yêu cầu login đầy đủ; timeout không giả vờ đổi thành công. Enrollment lại/mất factor cần quy trình khôi phục danh tính riêng trước bật tính năng tương ứng.

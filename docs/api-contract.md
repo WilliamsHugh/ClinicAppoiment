@@ -224,7 +224,7 @@ Trong bảng dưới, “đã scaffold” chỉ nói route hiện có trong mã 
 | `POST` | `/api/v1/auth/register` | Public | Gateway proxy; User Service đăng ký PATIENT qua Supabase Auth | Có |
 | `POST` | `/api/v1/auth/login` | Public | Gateway proxy; User Service xác thực và trả session | Có |
 | `POST` | `/api/v1/auth/refresh` | Public, cần refresh token | Gateway proxy; User Service làm mới session | Có |
-| `POST` | `/api/v1/auth/password/forgot` | Public | Yêu cầu email khôi phục | Có |
+| `POST` | `/api/v1/auth/password/forgot` | Public | Web xác minh TOTP trước khi gửi thư, Flutter chỉ gửi email cho PATIENT | Có |
 | `POST` | `/api/v1/auth/password/recovery/exchange` | Public, chế độ link | Đổi token trong liên kết lấy context một lần | Có |
 | `POST` | `/api/v1/auth/password/reset` | Public, cần thông tin khôi phục | [Đặt lại mật khẩu theo vai trò](password-recovery.md) và thu hồi phiên | Có |
 | `POST` | `/api/v1/auth/logout` | Đã đăng nhập | Gateway proxy; User Service thu hồi session | Có |

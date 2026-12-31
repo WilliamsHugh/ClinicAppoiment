@@ -1,32 +1,20 @@
-# Kế hoạch cấp lại mật khẩu trên web và mobile
+# Giao diện quên mật khẩu
 
-Thành viên 2 phụ trách xác thực. Mã công việc tạm dùng là `M2-USER-010` trên nhánh `feat/m2-user-010-forgot-password-ui`, tách từ `origin/main` tại `84654ee`.
+TV2 · `M2-USER-010` · [Hợp đồng API, mẫu JSON và cấu hình email](password-recovery.md)
 
-## Luồng giao diện
+## Web quản lý
 
-1. Tại trang đăng nhập web của phòng khám hoặc ứng dụng Flutter của bệnh nhân, chọn **Quên mật khẩu?**. Yêu cầu người dùng nhập email đã đăng ký. Chưa gửi yêu cầu khi vừa mở màn hình.
-2. Kiểm tra email rồi gọi `POST /api/v1/auth/password/forgot` với `{email}`. Chỉ chuyển bước khi nhận `accepted: true`. Thông báo có điều kiện để tránh tiết lộ email nào đã đăng ký.
-3. Nhập mật khẩu tạm thời từ email, mật khẩu mới từ 8 đến 128 ký tự và xác nhận. Cho phép hiện hoặc ẩn từng ô, đổi email hoặc gửi lại. Khi gửi lại thành công, xóa mật khẩu tạm thời cũ và giữ hai ô mật khẩu mới.
-4. Kiểm tra xác nhận ngay trên thiết bị. Gọi `POST /api/v1/auth/password/recovery/exchange` với `{tokenHash}` rồi gọi ngay `POST /api/v1/auth/password/reset` với `{recoveryContextId, newPassword}`. Chỉ dùng mã xác nhận một lần trong bộ nhớ. Không gửi ô xác nhận lên máy chủ.
-5. Khi đặt lại thành công, xóa các ô mật khẩu và cho quay lại đăng nhập. Giữ luồng MFA hiện có. Nếu mã sai hoặc hết hạn, hướng dẫn kiểm tra hoặc gửi lại.
+1. Chọn **Quên mật khẩu?**, nhập email, chọn **Tiếp tục**. Web kiểm tra định dạng tại máy. Chưa gửi yêu cầu đến Gateway.
+2. Nhập mã 6 số vào [ô TOTP dùng chung với màn hình đăng nhập](../apps/clinic-management-web/src/features/users/totp-input.tsx). Chọn **Xác thực và gửi email**. Web gọi `password/forgot` với email và mã TOTP. Màn hình này chỉ dùng Authenticator đã liên kết, không mở đăng ký MFA.
+3. [Màn hình đặt lại mật khẩu](../apps/clinic-management-web/src/features/users/password-recovery.tsx) giữ `recoveryRequestId` trong bộ nhớ. Trong 5 phút, nhập mật khẩu tạm từ email, mật khẩu mới và xác nhận. Gửi kèm `recoveryRequestId` khi đặt lại. Không nhập lại TOTP tại bước này.
+4. **Gửi lại email** đưa người dùng về bước TOTP và giữ hai ô mật khẩu mới. Có thể chọn **Dùng email trước** nếu chưa gửi lại. Khi đã gửi lại, dùng thư mới nhất. **Đổi email** xóa mật khẩu và mã xác nhận trước đó.
 
-Hai ứng dụng sử dụng Gateway và User Service theo [hợp đồng API v2](api-contract-v2.md). Các đường dẫn phục hồi công khai đã có trong Gateway dù bảng API cũ chưa liệt kê. Phạm vi thay đổi gồm giao diện xác thực, lớp gọi API xác thực và kiểm thử trong hai ứng dụng.
+## Flutter cho bệnh nhân
 
-## Điều kiện gửi email thật
-
-Theo [hướng dẫn User Service](../services/user-service/README.md), cần có SMTP, `PASSWORD_RECOVERY_REDIRECT_URL` hợp lệ trong danh sách cho phép và `PASSWORD_RECOVERY_CONTEXT_KEY` ở backend. Khi dịch vụ chưa được cấu hình, giao diện hiển thị lỗi và giữ bước nhập email.
-
-Mật khẩu tạm thời ở đây là mã khôi phục dùng một lần. Người dùng chỉ dùng mã này trong màn đặt lại mật khẩu. Với API hiện tại, mẫu **Reset password** cần hiển thị biến [`{{ .TokenHash }}` của Supabase](https://supabase.com/docs/guides/auth/auth-email-templates) để người dùng sao chép. Mẫu chỉ chứa liên kết hoặc mã OTP `{{ .Token }}` không đáp ứng cách nhập này.
-
-```html
-<h2>Đặt lại mật khẩu Health&amp;Human</h2>
-<p>Sao chép mật khẩu tạm thời dưới đây vào màn hình Đặt lại mật khẩu.</p>
-<p><code style="word-break:break-all">{{ .TokenHash }}</code></p>
-<p>Không chia sẻ mã này với bất kỳ ai. Nếu bạn không yêu cầu đặt lại mật khẩu, hãy bỏ qua email này.</p>
-```
+[Màn hình Flutter](../apps/patient-app/lib/features/auth/password_recovery_page.dart) gọi `password/forgot` với email. Bệnh nhân nhập ba ô mật khẩu và có thể gửi lại mà không cần Authenticator. Nếu email không thuộc bệnh nhân đang hoạt động, dịch vụ vẫn trả phản hồi chung và không gửi thư.
 
 ## Kiểm tra trước khi phát hành
 
-- Kiểm tra giao diện với email trống, sai định dạng, dịch vụ không khả dụng, mã hết hạn, gửi lại và mật khẩu không khớp.
-- Dùng tài khoản thử nghiệm đã được phép để kiểm tra nhận thư thật trên cả hai nền tảng, đặt lại rồi đăng nhập bằng mật khẩu mới. Kiểm tra mã đã dùng không dùng lại được và MFA vẫn hoạt động với tài khoản phòng khám.
-- Không lưu mã, mật khẩu hoặc nội dung thư thật vào ảnh, nhật ký hay dữ liệu kiểm thử.
+- Cả hai ứng dụng dùng `mode` trong phản hồi để chọn quy trình mã số `email_otp` hoặc đổi `tokenHash` của chế độ `link`. Dùng đúng mẫu email tương ứng trong [hướng dẫn cấu hình](password-recovery.md#cấu-hình-hộp-thư-gửi).
+- Thử sai định dạng, mất mạng, gửi lại, mã hết hạn và hai mật khẩu không khớp. Trên Web, xác minh chưa gửi thư khi TOTP sai và không thể dùng lại mã xác nhận cũ.
+- Kiểm thử trên tài khoản được phép nhận thư. Sau khi đặt lại, quay về đăng nhập với mật khẩu mới. Phiên cũ bị thu hồi, quy trình MFA khi đăng nhập vẫn giữ nguyên.

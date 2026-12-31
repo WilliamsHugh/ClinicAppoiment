@@ -4,12 +4,12 @@ User Service xử lý yêu cầu qua API Gateway. Hướng dẫn này dành cho 
 
 ## Các trường cần hiển thị
 
-| Ứng dụng | Người dùng | Sau khi nhận email |
+| Ứng dụng | Người dùng | Trước khi gửi email |
 | --- | --- | --- |
-| Flutter | PATIENT | Mật khẩu tạm, mật khẩu mới, xác nhận mật khẩu mới |
-| Web | DOCTOR, STAFF, ADMIN | Ba ô trên và mã 6 số từ Authenticator đã liên kết |
+| Flutter | PATIENT | Nhập email và chọn gửi |
+| Web | DOCTOR, STAFF, ADMIN | Nhập email, chọn Tiếp tục, nhập mã 6 số từ Authenticator đã liên kết |
 
-Giữ lại email đã nhập ở bước đầu trong màn hình khôi phục để người dùng không phải gõ lại. Nếu người dùng đóng hẳn app, cho phép nhập lại email để tiếp tục. Không lưu mật khẩu hay mã trong bộ nhớ lâu dài, URL hoặc log. Backend tra vai trò từ hồ sơ của danh tính vừa được xác minh. Client không truyền `role`, `userId` hay `factorId`.
+Sau khi nhận thư, cả hai ứng dụng chỉ hiển thị ba ô gồm mật khẩu tạm, mật khẩu mới và xác nhận. Giữ lại email trong màn hình khôi phục. Không lưu mật khẩu hay mã trong bộ nhớ lâu dài, URL hoặc log. Backend tra vai trò từ hồ sơ, client không truyền `role`, `userId` hay `factorId`.
 
 **Mật khẩu tạm** là mã dùng một lần do Supabase Auth gửi đến email. Chỉ dùng mã này ở màn hình đặt lại mật khẩu. Yêu cầu gửi thư giữ nguyên mật khẩu và phiên đăng nhập hiện tại. **`otp`** là mã riêng do Authenticator tạo ra. Bệnh nhân không có bước Authenticator.
 
@@ -17,19 +17,40 @@ Giữ lại email đã nhập ở bước đầu trong màn hình khôi phục �
 
 `POST /api/v1/auth/password/forgot`, `Content-Type: application/json`, không cần Bearer token.
 
+**Flutter** gửi ngay khi người dùng xác nhận địa chỉ.
+
 ```json
 {
   "email": "patient@example.invalid"
 }
 ```
 
-Phản hồi HTTP 200 cho địa chỉ hợp lệ về cú pháp, kể cả khi không có tài khoản.
+Phản hồi HTTP 200 cho địa chỉ hợp lệ về cú pháp, kể cả khi không có tài khoản. Yêu cầu chỉ có email chỉ gửi thư nếu tìm được đúng một hồ sơ PATIENT đang hoạt động.
 
 ```json
-{ "success": true, "data": { "accepted": true } }
+{ "success": true, "data": { "accepted": true, "mode": "email_otp" } }
 ```
 
 Hiển thị “Nếu email đã đăng ký, bạn sẽ nhận được mật khẩu tạm. Hãy kiểm tra cả thư rác.” Cho phép gửi lại sau 60 giây. Không dùng phản hồi này để xác nhận email đã được giao.
+
+**Web** kiểm tra định dạng email tại máy rồi chuyển sang ô TOTP. Chỉ gọi API khi đã nhập đủ 6 số. Mỗi lần gửi lại cũng cần xác minh bằng mã mới. API không yêu cầu phiên đăng nhập hay tạo mã QR trong luồng này.
+
+```json
+{ "email": "doctor@example.invalid", "otp": "098765" }
+```
+
+User Service xác minh Authenticator trước khi yêu cầu Supabase gửi thư. Sai email, sai mã, tài khoản khóa hoặc thiếu yếu tố TOTP hợp lệ đều trả cùng lỗi 403. Khi thành công, giữ `recoveryRequestId` trong bộ nhớ của màn hình hiện tại. Mã gắn với tài khoản, email và vai trò, có hiệu lực tối đa 5 phút và dùng một lần. Nếu đóng hoặc tải lại trang, người dùng phải xác thực lại.
+
+```json
+{
+  "success": true,
+  "data": {
+    "accepted": true,
+    "mode": "email_otp",
+    "recoveryRequestId": "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG"
+  }
+}
+```
 
 ## 2. Đặt mật khẩu mới
 
@@ -54,11 +75,11 @@ Hiển thị “Nếu email đã đăng ký, bạn sẽ nhận được mật kh
   "temporaryPassword": "012345",
   "newPassword": "Sample-new-Password7",
   "confirmPassword": "Sample-new-Password7",
-  "otp": "098765"
+  "recoveryRequestId": "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG"
 }
 ```
 
-- Truyền mã dưới dạng chuỗi để giữ số 0 ở đầu. `temporaryPassword` nhận 6–10 chữ số theo cấu hình Auth, `otp` nhận đúng 6 chữ số từ Authenticator.
+- Truyền mật khẩu tạm dưới dạng chuỗi để giữ số 0 ở đầu. `temporaryPassword` nhận 6–10 chữ số theo cấu hình Auth. Web dùng `recoveryRequestId` từ bước 1 và không gửi lại `otp`.
 - `newPassword` dài 8–128 ký tự, khác mật khẩu tạm và phải đáp ứng chính sách Supabase của dự án. `confirmPassword` phải khớp chính xác. Backend kiểm tra hai ô này trước khi đổi mã email.
 - Tài khoản phải có hồ sơ `ACTIVE` khớp email và danh tính Auth. Với DOCTOR, STAFF và ADMIN, server chọn yếu tố TOTP đã xác minh. Nếu mất thiết bị hoặc chưa đăng ký yếu tố, liên hệ người quản trị để xác minh danh tính theo quy trình riêng. API này không đăng ký hay bỏ qua MFA.
 
@@ -79,9 +100,10 @@ User Service đã yêu cầu thu hồi mọi phiên ứng dụng của tài kho�
 | 400 | `VALIDATION_ERROR` | Kiểm tra email, độ dài, định dạng mã và tên trường. |
 | 400 | `PASSWORD_CONFIRMATION_MISMATCH` | Sửa ô xác nhận. Mã email chưa bị sử dụng. |
 | 400 | `AUTH_RECOVERY_INVALID` | Kiểm tra địa chỉ và mật khẩu tạm. Yêu cầu thư mới nếu mã hết hạn hoặc đã dùng. |
-| 403 | `STEP_UP_MFA_REQUIRED`, `MFA_CODE_INVALID` | Thiếu mã Authenticator, mã sai, đã dùng hoặc chưa có yếu tố hợp lệ. Mã email đã được đổi ở bước này. Yêu cầu thư mới trước lần thử tiếp theo. |
+| 403 | `MFA_CODE_INVALID` | Ở bước gửi thư, kiểm tra lại email và mã Authenticator. Nếu đã dùng mã, chờ mã tiếp theo. Chưa gửi thư. |
+| 403 | `STEP_UP_MFA_REQUIRED` | Ở bước đặt mật khẩu, xác nhận TOTP đã hết hạn, thiếu hoặc không khớp tài khoản. Chọn Gửi lại email và xác thực lại. |
 | 400 | `AUTH_PASSWORD_UPDATE_FAILED` | Nhà cung cấp từ chối mật khẩu. Yêu cầu thư mới và chọn mật khẩu khác. |
-| 429 | `AUTH_RATE_LIMITED`, `RATE_LIMIT_EXCEEDED` | Chờ theo `Retry-After` nếu có. Giới hạn của User Service là 1 yêu cầu gửi mỗi phút và 5 lần thử đặt lại mỗi 5 phút cho từng email trên mỗi tiến trình. Gateway và Supabase cũng áp dụng hạn mức. |
+| 429 | `AUTH_RATE_LIMITED`, `RATE_LIMIT_EXCEEDED` | Chờ theo `Retry-After` nếu có. User Service giới hạn 5 lần thử gửi trong 5 phút, tối đa 1 yêu cầu thành công mỗi phút theo email và luồng. Chế độ `email_otp` giới hạn thêm 5 lần thử đặt lại mỗi 5 phút. Hạn mức tính trên mỗi tiến trình. Gateway và Supabase cũng áp dụng hạn mức. |
 | 503 | `AUTH_PASSWORD_RECOVERY_NOT_CONFIGURED` | Kiểm tra chế độ khôi phục trên User Service. |
 | 502, 503, 504 | Lỗi dịch vụ hoặc timeout | Nếu vừa gửi yêu cầu đặt lại, thử đăng nhập bằng mật khẩu mới trước. Có thể dịch vụ đã cập nhật mật khẩu nhưng chưa xác nhận được việc thu hồi phiên. |
 
@@ -109,6 +131,6 @@ PASSWORD_RECOVERY_MODE=email_otp
 
 ## Tương thích và kiểm thử
 
-Khi chưa đặt biến, User Service dùng chế độ `link` cũ. Chế độ này cần URL được Supabase cho phép và khóa ngẫu nhiên 32 byte dạng hex trong hai biến cấu hình cũ. Client gọi `POST /api/v1/auth/password/recovery/exchange` với `tokenHash` rồi dùng `recoveryContextId` trong 5 phút cùng `newPassword` để đặt lại. DOCTOR, STAFF và ADMIN cũng phải gửi `otp` trong bước reset. Chế độ `email_otp` chặn đổi liên kết và chặn reset bằng context.
+Khi chưa đặt biến, User Service dùng chế độ `link` cũ. Chế độ này cần URL được Supabase cho phép và khóa ngẫu nhiên 32 byte dạng hex trong hai biến cấu hình cũ. Mẫu thư cần hiển thị `{{ .TokenHash }}` để người dùng sao chép. Client gọi `POST /api/v1/auth/password/recovery/exchange` với `tokenHash` rồi dùng `recoveryContextId` trong 5 phút cùng `newPassword` để đặt lại. Web vẫn xác minh `otp` ở bước gửi thư và truyền thêm `recoveryRequestId` ở bước reset. Chế độ `email_otp` chặn đổi liên kết và chặn reset bằng context.
 
 Chạy `npm test -w @clinic/user-service` để kiểm tra logic. `npm run test:postgres` dùng Docker để tạo PostgreSQL tạm, kiểm tra sử dụng mã đồng thời và gọi thật qua Gateway tới User Service với máy chủ Auth giả lập. Các bài này không gửi email ra ngoài.
