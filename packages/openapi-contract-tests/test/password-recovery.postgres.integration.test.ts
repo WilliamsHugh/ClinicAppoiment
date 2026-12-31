@@ -79,18 +79,19 @@ describe.skipIf(!enabled)("Gateway → User Service → disposable PostgreSQL wi
         body: JSON.stringify(body), signal: AbortSignal.timeout(4000),
       });
       const forgot = await post("forgot", { email });
-      expect(await forgot.json()).toEqual({ success: true, data: { accepted: true } });
+      expect(await forgot.json()).toEqual({ success: true, data: { accepted: true, mode: "email_otp" } });
       expect((await repository.findSessionById(session.id))?.status).toBe("ACTIVE");
       const input = { email, temporaryPassword, newPassword, confirmPassword: newPassword };
+      let recoveryRequestId: string | undefined;
       if (role === "STAFF") {
-        const denied = await post("reset", input);
-        expect(denied.status).toBe(403);
-        expect(writes).toHaveLength(0);
-        expect((await repository.findSessionById(session.id))?.status).toBe("ACTIVE");
-        // A new email is required once the first code has been exchanged.
-        outstanding = true;
+        expect(outstanding).toBe(false);
+        const approved = await post("forgot", { email, otp: generateTotpCode(secret, getTotpCounter()) });
+        expect(approved.status).toBe(200);
+        recoveryRequestId = (await approved.json()).data.recoveryRequestId;
+        expect(recoveryRequestId).toHaveLength(43);
       }
-      const payload = role === "STAFF" ? { ...input, otp: generateTotpCode(secret, getTotpCounter()) } : input;
+      expect(outstanding).toBe(true);
+      const payload = { ...input, recoveryRequestId };
       const result = await post("reset", payload);
       expect(result.status).toBe(200);
       expect(result.headers.has("x-clinic-invalidate-user")).toBe(false);

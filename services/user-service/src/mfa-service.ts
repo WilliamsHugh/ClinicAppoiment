@@ -38,8 +38,8 @@ export class MfaService {
     }));
   }
 
-  // The email credential has already been verified. This server-created
-  // challenge has no login session, so it cannot issue a reusable MFA proof.
+  // Verify the enrolled factor before sending recovery mail. This server-created
+  // challenge has no login session, so it cannot issue a reusable login proof.
   async verifyRecoveryTotp(userId: string, code: string): Promise<boolean> {
     const factor = (await this.listFactors(userId)).find(item => item.status === "verified" && item.type === "totp");
     if (!factor) return false;

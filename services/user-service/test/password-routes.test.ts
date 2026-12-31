@@ -25,6 +25,7 @@ function setup(mode = "link") {
     updatePassword: vi.fn().mockResolvedValue(undefined),
   } satisfies AuthProvider;
   const repository = {
+    findUserByEmail: vi.fn().mockResolvedValue(profile),
     findUserByAuthId: vi.fn().mockResolvedValue(profile),
     findUserById: vi.fn().mockResolvedValue(profile),
     createRecoveryContext: vi.fn(async (hash: string, userId: string, credential: string) => { contexts.set(hash, { userId, credential }); }),
@@ -55,8 +56,9 @@ function setup(mode = "link") {
 describe("User password routes", () => {
   it("seals a provider credential in a one-time recovery context and revokes business sessions on reset", async () => {
     const { app, provider, sessions, contexts } = setup();
-    const forgot = await request(app).post("/api/v1/auth/password/forgot").send({ email: profile.email });
-    expect(forgot.body.data).toEqual({ accepted: true });
+    const forgot = await request(app).post("/api/v1/auth/password/forgot").send({ email: profile.email, otp: "012345" });
+    const { recoveryRequestId } = forgot.body.data;
+    expect(forgot.body.data).toEqual({ accepted: true, mode: "link", recoveryRequestId: expect.any(String) });
     expect(provider.requestPasswordRecovery).toHaveBeenCalledWith(profile.email, "https://clinic.example.invalid/recovery");
 
     const exchanged = await request(app).post("/api/v1/auth/password/recovery/exchange").send({ tokenHash: "test-token-hash" });
@@ -67,7 +69,7 @@ describe("User password routes", () => {
     expect(saved?.credential).toBeTruthy();
     expect(saved?.credential).not.toContain("provider-test-token");
 
-    const reset = () => request(app).post("/api/v1/auth/password/reset").send({ recoveryContextId, newPassword: "synthetic-new-password", otp: "012345" });
+    const reset = () => request(app).post("/api/v1/auth/password/reset").send({ recoveryContextId, newPassword: "synthetic-new-password", recoveryRequestId });
     expect((await reset()).status).toBe(200);
     expect((await reset()).status).toBe(400);
     expect(provider.updatePassword).toHaveBeenCalledExactlyOnceWith("provider-test-token", "synthetic-new-password");
@@ -102,14 +104,15 @@ describe("Email recovery", () => {
   };
 
   it("requests email without changing credentials or disclosing account existence", async () => {
-    const { app, provider, sessions } = setup("email_otp");
-    const accepted = { success: true, data: { accepted: true } };
+    const { app, provider, sessions, repository, mfa } = setup("email_otp");
+    repository.findUserByEmail.mockResolvedValueOnce({ ...profile, role: "PATIENT" }).mockResolvedValue(null);
+    const accepted = { success: true, data: { accepted: true, mode: "email_otp" } };
     await request(app).post(forgot).send({ email: " DOCTOR@example.invalid " }).expect(200, accepted);
     expect(provider.requestPasswordRecovery).toHaveBeenCalledExactlyOnceWith(profile.email);
-    provider.requestPasswordRecovery.mockRejectedValueOnce(new AuthProviderError("AUTH_RECOVERY_REQUEST_FAILED", "user_not_found", 404));
     await request(app).post(forgot).send({ email: "unknown@example.invalid" }).expect(200, accepted);
     await request(app).post(forgot).send({ email: profile.email }).expect(429);
-    expect(provider.requestPasswordRecovery).toHaveBeenCalledTimes(2);
+    expect(provider.requestPasswordRecovery).toHaveBeenCalledOnce();
+    expect(mfa.verifyRecoveryTotp).not.toHaveBeenCalled();
     expect(provider.updatePassword).not.toHaveBeenCalled();
     expect(provider.signIn).not.toHaveBeenCalled();
     expect(sessions.revokeAllUserSessions).not.toHaveBeenCalled();
@@ -156,18 +159,60 @@ describe("Email recovery", () => {
     expect(sessions.revokeAllUserSessions).not.toHaveBeenCalled();
   });
 
-  it.each(["DOCTOR", "STAFF", "ADMIN"])("requires an enrolled OTP for %s regardless of client headers", async role => {
+  it.each(["DOCTOR", "STAFF", "ADMIN"])("checks %s TOTP before mail and binds the approval to a single reset", async role => {
     const { app, provider, repository, mfa } = setup("email_otp");
+    repository.findUserByEmail.mockResolvedValue({ ...profile, role });
     repository.findUserByAuthId.mockResolvedValue({ ...profile, role });
+    const address = { email: profile.email };
+    await request(app).post(forgot).set("X-Role", "PATIENT").send(address)
+      .expect(200, { success: true, data: { accepted: true, mode: "email_otp" } });
+    mfa.verifyRecoveryTotp.mockResolvedValueOnce(false);
+    await request(app).post(forgot).send({ ...address, otp: "012345" }).expect(403);
+    expect(provider.requestPasswordRecovery).not.toHaveBeenCalled();
+    const response = await request(app).post(forgot).send({ ...address, otp: "123456" }).expect(200);
+    const { recoveryRequestId } = response.body.data;
+    expect(recoveryRequestId).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(provider.requestPasswordRecovery).toHaveBeenCalledExactlyOnceWith(profile.email);
+    expect(mfa.verifyRecoveryTotp).toHaveBeenLastCalledWith(profile.id, "123456");
+    expect(mfa.verifyRecoveryTotp.mock.invocationCallOrder[1]).toBeLessThan(provider.requestPasswordRecovery.mock.invocationCallOrder[0]);
     const missing = await request(app).post(reset).set("X-Role", "PATIENT").send(body).expect(403);
     expect(missing.body.error.code).toBe("STEP_UP_MFA_REQUIRED");
-    mfa.verifyRecoveryTotp.mockResolvedValueOnce(false);
-    const invalid = await request(app).post(reset).send({ ...body, otp: "012345" }).expect(403);
-    expect(invalid.body.error.code).toBe("MFA_CODE_INVALID");
+    repository.findUserByAuthId.mockResolvedValueOnce({ ...profile, role, id: sessionId });
+    await request(app).post(reset).send({ ...body, recoveryRequestId }).expect(403);
     expect(provider.updatePassword).not.toHaveBeenCalled();
-    await request(app).post(reset).send({ ...body, otp: "123456" }).expect(200);
-    expect(mfa.verifyRecoveryTotp).toHaveBeenLastCalledWith(profile.id, "123456");
+    await request(app).post(reset).send({ ...body, recoveryRequestId }).expect(200);
+    await request(app).post(reset).send({ ...body, recoveryRequestId }).expect(403);
+    expect(mfa.verifyRecoveryTotp).toHaveBeenCalledTimes(2);
     expect(provider.updatePassword).toHaveBeenCalledOnce();
+  });
+
+  it.each([null, { ...profile, status: "LOCKED" }, { ...profile, status: "INACTIVE" }])(
+    "never sends recovery email for unavailable accounts (%#)", async user => {
+      const { app, repository, mfa, provider } = setup("email_otp");
+      repository.findUserByEmail.mockResolvedValue(user);
+      await request(app).post(forgot).send({ email: profile.email }).expect(200);
+      await request(app).post(forgot).send({ email: profile.email, otp: "012345" }).expect(403);
+      expect(mfa.verifyRecoveryTotp).not.toHaveBeenCalled();
+      expect(provider.requestPasswordRecovery).not.toHaveBeenCalled();
+    },
+  );
+
+  it("does not disclose an approval or retry delivery on a mail failure", async () => {
+    const { app, provider } = setup("email_otp");
+    provider.requestPasswordRecovery.mockRejectedValueOnce(new Error("mail unavailable"));
+    const response = await request(app).post(forgot).send({ email: profile.email, otp: "123456" }).expect(503);
+    expect(response.body.data).toBeUndefined();
+    expect(provider.requestPasswordRecovery).toHaveBeenCalledOnce();
+  });
+
+  it("limits incorrect TOTP submissions even when no email was sent", async () => {
+    const { app, mfa, provider } = setup("email_otp");
+    mfa.verifyRecoveryTotp.mockResolvedValue(false);
+    for (let i = 0; i < 6; i++) {
+      await request(app).post(forgot).send({ email: profile.email, otp: "012345" }).expect(i < 5 ? 403 : 429);
+    }
+    expect(mfa.verifyRecoveryTotp).toHaveBeenCalledTimes(5);
+    expect(provider.requestPasswordRecovery).not.toHaveBeenCalled();
   });
 
   it("limits parallel attempts for the same address regardless of casing", async () => {

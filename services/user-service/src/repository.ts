@@ -200,10 +200,11 @@ export class UserRepository {
 
   async findUserByEmail(email: string): Promise<UserProfile | null> {
     const result = await this.pool.query<UserProfile>(
-      `SELECT ${userSelect} FROM user_service.users WHERE email = $1`,
+      `SELECT ${userSelect} FROM user_service.users WHERE lower(email) = lower($1) LIMIT 2`,
       [email],
     );
-    return result.rows[0] ?? null;
+    // Never select a recovery policy from an ambiguous address.
+    return result.rows.length === 1 ? result.rows[0] : null;
   }
 
   async createUser(input: {
