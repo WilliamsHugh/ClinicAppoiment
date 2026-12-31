@@ -23,11 +23,42 @@ HH_DESKTOP_DEMO=1 npm run demo:health
 
 Nếu Docker chưa sẵn sàng, kiểm tra `docker info` trước khi thử lại. Nếu máy thiếu RAM, đóng các tác vụ build khác và chạy lại sau khi mở Docker. Nếu app chưa mở, kiểm tra `flutter devices` và `flutter doctor`. Nếu không mở được trình duyệt, truy cập trực tiếp liên kết Web phía trên.
 
-**Dừng demo sẽ mất dữ liệu tạm** trong PostgreSQL. Lệnh sau chỉ dừng môi trường trình diễn. Tab trình duyệt, máy ảo và APK vẫn còn.
+**Dừng demo sẽ mất thay đổi trong PostgreSQL kể từ lần khôi phục gần nhất.** Nếu máy có bộ mẫu riêng đã lưu, lần khởi động mới sẽ khôi phục bộ mẫu đó. Lệnh sau chỉ dừng môi trường trình diễn. Tab trình duyệt, máy ảo và APK vẫn còn.
 
 ```sh
 docker compose -f compose.demo.yaml down
 ```
+
+## Supabase trên desktop Linux
+
+Chuẩn bị `.env` và CA như phần C. Từ thư mục gốc chạy
+
+```sh
+docker compose -f compose.supabase.yaml create
+```
+
+Provider kiểm tra năm đích PostgreSQL Supabase khác nhau, TLS và CA rồi khởi động 7 container trong project `hh-supabase`. [Web](http://localhost:25174/auth) gọi Gateway cổng 28080. Android dùng `10.0.2.2:28080` với package `com.clinic.patient_app.supabase`. Bản này dùng Supabase Auth và dữ liệu thật. Khi khởi động, worker có thể ghi dữ liệu, xử lý outbox và nhắc hẹn. Lệnh không chạy migration, seed hoặc gộp dữ liệu. Kiểm tra [khác biệt đã biết](database-audit-report.md) trước khi nâng cấp schema.
+
+Compose dùng lại image đã có. Khi cần build lại backend hoặc Web, chạy `HH_REBUILD=1 docker compose -f compose.supabase.yaml create`.
+
+Hai ứng dụng trên máy ảo có tên **Health&Human Demo** và **Health&Human Supabase**. Có thể chạy cả hai cùng lúc. Để xem trạng thái rồi dừng riêng bản Supabase, dùng
+
+```sh
+docker compose -p hh-supabase ps
+docker compose -f compose.supabase.yaml down
+```
+
+Dừng container không xóa database Supabase. Không dùng `docker compose up` ở gốc để thay cho hai lệnh desktop. Lệnh ở gốc dùng project `health-human` và có thể chạy trùng worker với `hh-supabase`.
+
+### Bộ mẫu tại thời điểm gộp
+
+Đã gộp hai chiều các bản ghi mẫu ngày 31/12/2026 trên máy trình diễn, giữ ID nghiệp vụ và giữ nguyên tài khoản có sẵn. Mỗi bên có 13 hồ sơ người dùng, 13 hồ sơ bệnh nhân, 3 chuyên khoa, 3 bác sĩ, 10 ca làm việc, 15 lịch hẹn, 3 bệnh án và 13 thông báo. Mật khẩu, khóa MFA, session, quyền truy cập lâm sàng, hàng đợi xử lý, khóa idempotency và lịch sử migration nằm riêng từng bên.
+
+- Bốn địa chỉ theo vai trò ở `.local-demo/desktop/fixtures.env` đăng nhập được trên cả hai bản bằng `M2_E2E_TEST_PASSWORD`. Chỉ dùng mật khẩu chung cho tài khoản mẫu. Giữ kín file này khi trình bày vì còn có thông tin kết nối.
+- Với bốn địa chỉ này, bản Demo dùng `M2_E2E_TEST_TOTP_SECRET` cho Web. Bản Supabase dùng khóa TOTP riêng của từng tài khoản mới trong `.local-demo/supabase/imported-logins.json`. Chọn đúng địa chỉ trong ứng dụng Authenticator. Bệnh nhân không cần MFA.
+- Chín tài khoản mới ở bản Demo dùng cùng mật khẩu mẫu, với danh sách và khóa MFA riêng tại `.local-demo/desktop/imported-logins.json`. Năm danh tính Auth cũ trên Supabase giữ nguyên đăng nhập, bốn hồ sơ cũ chưa liên kết Auth vẫn giữ nguyên.
+- Bộ mẫu riêng `.local-demo/desktop/samples.json` chỉ được phục hồi vào database demo trống. Cần giữ cả thư mục `.local-demo/desktop/` trên máy này. Những file riêng này không vào Git hoặc image. Máy clone mới không có bộ mẫu này sẽ tự tạo bộ demo mặc định.
+- Không có đồng bộ liên tục. Khi demo đang chạy và vẫn chỉ có dữ liệu thử, dùng `node scripts/demo/check-samples.mjs` để so sánh ở chế độ chỉ đọc. Mã thoát 0 khi khớp, 1 khi có khác biệt, 2 khi không kiểm tra được. Lệnh chỉ in số lượng theo bảng.
 
 ## Chạy riêng các container
 

@@ -4,13 +4,14 @@ Hệ thống đặt lịch khám gồm ứng dụng Flutter cho bệnh nhân và
 
 ## Mở Web và Flutter cùng lúc trên Linux
 
-Mở Docker Desktop. Sau khi đã chạy `npm ci` lần đầu, từ thư mục gốc chạy
+Mở Docker Desktop, chuẩn bị Flutter, Android SDK, JDK 17 và một máy ảo. Sau khi đã chạy `npm ci` lần đầu, chọn một lệnh ở thư mục gốc.
 
-```sh
-docker compose -f compose.demo.yaml create
-```
+| Bản chạy | Lệnh mở web và Android | Web | Gateway |
+| --- | --- | --- | --- |
+| Demo cục bộ | `docker compose -f compose.demo.yaml create` | [15174](http://localhost:15174/auth) | 18080 |
+| Supabase thật | `docker compose -f compose.supabase.yaml create` | [25174](http://localhost:25174/auth) | 28080 |
 
-Lệnh mở [Web quản lý](http://localhost:15174/auth) và app bệnh nhân trên Android Emulator. Cần Flutter, Android SDK, JDK 17 và một máy ảo. Tài khoản riêng nằm trong `.local-demo/desktop/fixtures.env`. Xem [cách chạy, kiểm tra và dừng demo](docs/docker-setup.md#demo-trên-desktop-linux). Lệnh `docker compose up` ở gốc dùng database đã cấu hình.
+Hai bản có thể chạy đồng thời. **Bản Supabase đọc và ghi trên năm database thật** và dùng Supabase Auth. Mỗi bản có package Android và phiên web riêng. Dữ liệu mẫu được gộp một lần. Thao tác mới chỉ tác động đến môi trường đang dùng. Xem [tài khoản, khôi phục demo và cách dừng từng bản](docs/docker-setup.md#demo-trên-desktop-linux).
 
 ## Chạy demo để kiểm thử
 
