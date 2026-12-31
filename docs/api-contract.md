@@ -251,6 +251,20 @@ Gateway không xử lý credential, còn frontend không nhận cấu hình Supa
 
 Khi actor là `DOCTOR`, User Service đối chiếu `appointmentId` với Doctor Service và Appointment Service qua API nội bộ. Patient của appointment phải đúng với tài nguyên được yêu cầu, doctor phải đang hoạt động và được phân công cho appointment; appointment `CANCELLED` hoặc `NO_SHOW` không cấp quyền truy cập.
 
+#### TOTP đăng nhập của tài khoản mẫu Supabase
+
+User Service quản lý cài đặt trong bộ nhớ của một tiến trình. Gateway xác thực phiên trước khi chuyển yêu cầu tới User Service. Mỗi yêu cầu được kiểm tra lại với người dùng, phiên và trạng thái MFA của ADMIN. Cài đặt chỉ áp dụng khi bản Docker Supabase cục bộ nạp đủ [8 tài khoản mẫu trên web](docker-setup.md#totp-đăng-nhập-khi-kiểm-thử). Mặc định luôn yêu cầu nhập mã.
+
+| Phương thức và đường dẫn | Dữ liệu | Kết quả |
+| --- | --- | --- |
+| `GET /api/v1/users/settings/sample-login` | Bearer ADMIN | `data` gồm `available`, `requireTotp` và `expiresAt` (ISO 8601 UTC hoặc `null`). Khi `available=false`, web ẩn nút. |
+| `PATCH /api/v1/users/settings/sample-login` | `{"requireTotp":false,"verificationProofId":"<uuid>"}` | Tạm ngừng nhập mã trong 2 giờ, không gia hạn nếu đã tạm ngừng. |
+| `PATCH /api/v1/users/settings/sample-login` | `{"requireTotp":true}` | Yêu cầu nhập mã ngay từ lần đăng nhập tiếp theo. Giữ nguyên các phiên hiện có. |
+
+Để tạm ngừng, tạo challenge `AUTHORIZE_SENSITIVE_OPERATION` với `context={"operation":"PAUSE_SAMPLE_LOGIN_TOTP"}`. Gửi mã mới đến `POST /api/v1/auth/mfa/verify`, dùng `data.authorization.proofId` một lần trong cùng phiên. PATCH trả về cùng cấu trúc dữ liệu với GET. Body sai trả 400, thiếu xác thực trả 401, sai quyền, sai proof hoặc tính năng không khả dụng khi PATCH trả 403.
+
+Sau khi kiểm tra mật khẩu, User Service chỉ tự gửi mã cho challenge `STAFF_ADMIN_LOGIN` của đúng tài khoản mẫu và vai trò đã đăng ký. Phiên cần vượt qua kiểm tra TOTP thật để chuyển sang `ACTIVE`. Chế độ này không ảnh hưởng đến khôi phục mật khẩu, mở khóa phiên, phân quyền và các yêu cầu xác minh khác.
+
 ### Doctor, Specialty Và Schedule
 
 | Method | Path | Quyền | Query/body |

@@ -1,3 +1,4 @@
+import { sampleLoginRouter, type SampleLogin } from "./modules/auth/sample-login.js";
 import { createPasswordRouter, type PasswordRecoveryConfig } from "./modules/password/routes.js";
 import cors from "cors";
 import express from "express";
@@ -31,11 +32,12 @@ export interface AppDependencies {
   internalCredentials: InternalCredentials;
   patientScope: PatientScopeVerifier;
   checkDatabase: () => Promise<unknown>;
+  sampleLogin?: SampleLogin;
   passwordRecovery?: PasswordRecoveryConfig;
 }
 
 export function createApp({ repository, sessionService, mfaService, authProvider,
-  internalCredentials, patientScope, checkDatabase, passwordRecovery }: AppDependencies) {
+  internalCredentials, patientScope, checkDatabase, passwordRecovery, sampleLogin }: AppDependencies) {
   const app = express();
   app.use(cors());
   app.use(express.json());
@@ -43,7 +45,7 @@ export function createApp({ repository, sessionService, mfaService, authProvider
   registerSwagger(app);
 
   const resolveActor = createActorResolver(authProvider, repository);
-  app.use("/api/v1/auth", createAuthenticationRouter(authProvider, repository, sessionService));
+  app.use("/api/v1/auth", createAuthenticationRouter(authProvider, repository, sessionService, sampleLogin));
   app.use("/api/v1/auth", createPasswordRouter(authProvider, repository, sessionService, mfaService, passwordRecovery));
   app.use("/api/v1/auth", createSessionsRouter(resolveActor, sessionService));
   app.use("/api/v1/auth", createMfaRouter(resolveActor, sessionService, mfaService));
@@ -56,6 +58,7 @@ export function createApp({ repository, sessionService, mfaService, authProvider
   app.use(createInternalMfaRouter(mfaService, internalCredentials));
   app.use(createInternalPatientsRouter(repository, internalCredentials));
   app.use(createHealthRouter(checkDatabase));
+  app.use(sampleLoginRouter(resolveActor, sessionService, mfaService, sampleLogin));
   app.use(createUsersRouter(repository));
   app.use(createPatientsRouter(repository, patientScope));
   app.use(publicRouteNotFound);

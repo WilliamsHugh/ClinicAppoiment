@@ -30,11 +30,12 @@ const documents: Array<{ name: string; document: ApiDocument; expectedOperations
     "POST /api/v1/auth/mfa/totp/enroll", "POST /api/v1/auth/mfa/challenges", "POST /api/v1/auth/mfa/verify",
     "POST /api/v1/auth/password/forgot", "POST /api/v1/auth/password/recovery/exchange", "POST /api/v1/auth/password/reset",
     "POST /api/v1/auth/password/change", "GET /api/v1/users", "GET /api/v1/users/{id}",
+    "GET /api/v1/users/settings/sample-login", "PATCH /api/v1/users/settings/sample-login",
     "PATCH /api/v1/users/{id}/status", "PATCH /api/v1/users/{id}/role", "GET /api/v1/users/me",
     "PATCH /api/v1/users/me", "GET /api/v1/patients", "GET /api/v1/patients/{id}",
     "PATCH /api/v1/patients/{id}", "GET /internal/v1/auth/verify", "GET /internal/v1/auth/clinical-session", "POST /internal/v1/auth/invalidate",
     "POST /internal/v1/auth/mfa/proofs/verify", "POST /internal/v1/mfa/verify-proof", "POST /internal/v1/patients/lookup",
-    "GET /internal/v1/users/{userId}/doctor-eligibility", "GET /internal/v1/patients/by-user/{userId}", "GET /internal/v1/patients/{id}",
+    "GET /internal/v1/users/reception", "GET /internal/v1/users/{userId}/doctor-eligibility", "GET /internal/v1/patients/by-user/{userId}", "GET /internal/v1/patients/{id}",
   ] },
   { name: "Doctor Service", document: doctorOpenApi as ApiDocument, expectedOperations: [
     "GET /health", "GET /api/v1/specialties", "POST /api/v1/specialties", "PATCH /api/v1/specialties/{id}",
@@ -42,7 +43,7 @@ const documents: Array<{ name: string; document: ApiDocument; expectedOperations
     "GET /api/v1/doctors/{id}/schedules", "POST /api/v1/doctors/{id}/schedules", "PATCH /api/v1/schedules/{id}",
     "GET /api/v1/doctors/{id}/time-offs", "POST /api/v1/doctors/{id}/time-offs",
     "PATCH /api/v1/doctors/{doctorId}/time-offs/{timeOffId}", "GET /api/v1/doctors/{id}/available-slots",
-    "GET /internal/v1/doctors/by-user/{userId}", "POST /internal/v1/doctors/lookup", "POST /internal/v1/doctors/verify-slot",
+    "GET /internal/v1/doctors/reception", "GET /internal/v1/doctors/by-user/{userId}", "POST /internal/v1/doctors/lookup", "POST /internal/v1/doctors/verify-slot",
   ] },
   { name: "Appointment Service", document: appointmentOpenApi as ApiDocument, expectedOperations: [
     "GET /health", "GET /api/v1/appointments", "POST /api/v1/appointments", "GET /api/v1/appointments/summary",
