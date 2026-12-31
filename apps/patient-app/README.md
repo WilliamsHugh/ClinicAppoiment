@@ -2,11 +2,13 @@
 
 Ứng dụng dành cho tài khoản **PATIENT**. Bác sĩ, nhân viên và quản trị viên dùng [Web quản lý](../clinic-management-web/README.md). Flutter chỉ gọi API Gateway. Không đặt khóa Supabase, URL database hay token nội bộ trong app.
 
-**Máy mới hoặc chưa có máy ảo?** Làm theo [hướng dẫn cài Flutter, Android Studio và Android Emulator trên Windows, Linux, macOS](../../docs/android-setup.md). Nếu đã có SDK, [tải ảnh Android và tạo máy ảo đầu tiên](../../docs/android-setup.md#4-tạo-máy-ảo-đầu-tiên).
+**Windows x64 chưa có máy ảo** · Từ gốc repo chạy `npm.cmd run start:demo` để [tự cài máy ảo](../../docs/android-setup.md#tự-cài-máy-ảo-trên-windows) và mở cả app lẫn web. Với [Supabase thật](../../docs/docker-setup.md#khởi-động-trên-windows), dùng `npm.cmd run start:supabase`.
+
+**Cài thủ công** · Làm theo [hướng dẫn cài Flutter, Android Studio và Android Emulator trên Windows, Linux, macOS](../../docs/android-setup.md). Nếu đã có SDK, [tải ảnh Android và tạo máy ảo đầu tiên](../../docs/android-setup.md#4-tạo-máy-ảo-đầu-tiên).
 
 | Bạn đang dùng | Bắt đầu ở đâu |
 | --- | --- |
-| Windows PowerShell | [Mở backend và web](#1-khởi-động-backend-và-web) → [chọn máy](#2-chọn-thiết-bị-android) → [chạy Flutter trên Windows](#3-windows-powershell) |
+| Windows PowerShell cần hot reload | [Mở backend và web](#1-khởi-động-backend-và-web) → [chọn máy](#2-chọn-thiết-bị-android) → [chạy Flutter trên Windows](#3-windows-powershell) |
 | macOS hoặc Linux | [Khởi động và chọn thiết bị](#chạy-flutter-với-hot-reload) → [chạy bằng Bash hoặc Zsh](#3-linux-và-macos) |
 | Linux muốn mở cả hai giao diện bằng Compose | [Mở nhanh](#mở-nhanh-trên-linux) |
 | Điện thoại thật | [Kết nối qua USB](#điện-thoại-android-qua-usb) |
@@ -29,7 +31,7 @@ Xem [đăng nhập](#đăng-nhập) và [cách dừng từng bản trên Linux](
 
 ## Chạy Flutter với hot reload
 
-Dùng cách này trên Windows, macOS hoặc Linux. Nếu Gateway đã chạy đúng cổng, chuyển tới bước 2. Lệnh Compose tự mở cửa sổ ở trên dùng `xdg-open` và shell trên Linux. Trên Windows và macOS, mở web bằng liên kết và chạy Flutter trong terminal.
+Dùng cách này trên Windows, macOS hoặc Linux. Nếu Gateway đã chạy đúng cổng, chuyển tới bước 2. Để dùng hot reload, mở web bằng liên kết và chạy Flutter trong terminal.
 
 ### 1. Khởi động backend và web
 

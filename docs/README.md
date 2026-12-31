@@ -2,14 +2,14 @@
 
 ## Chạy dự án
 
-Trên Windows và macOS, làm theo hai dòng đầu. Trên Linux, hai lệnh Compose chạy từ gốc repo có thể mở cả Web quản lý và app Android cho bệnh nhân.
+Từ gốc repo, chọn lệnh Windows hoặc Linux để mở cả Web quản lý và app Android. Trên macOS, dùng hướng dẫn chạy Flutter thủ công.
 
 | Mục đích | Lệnh hoặc hướng dẫn |
 | --- | --- |
 | Cài Flutter, Android Studio, tải ảnh Android và tạo máy ảo | [Windows, Linux và macOS](android-setup.md) · [Lỗi không thấy máy](android-setup.md#khi-không-thấy-máy-ảo) |
 | Mở Web và chạy Flutter thủ công | [PowerShell, Bash và Zsh](../apps/patient-app/README.md#chạy-flutter-với-hot-reload) |
-| Demo cục bộ · Web 15174 · Gateway 18080 | [`docker compose -f compose.demo.yaml create`](docker-setup.md#demo-trên-desktop-linux) |
-| Supabase thật · Web 25174 · Gateway 28080 | [`docker compose -f compose.supabase.yaml create`](docker-setup.md#supabase-trên-desktop-linux) |
+| Demo cục bộ · Web 15174 · Gateway 18080 | [Windows `npm.cmd run start:demo`](docker-setup.md#khởi-động-trên-windows) · [Linux `docker compose -f compose.demo.yaml create`](docker-setup.md#demo-trên-desktop-linux) |
+| Supabase thật · Web 25174 · Gateway 28080 | [Windows `npm.cmd run start:supabase`](docker-setup.md#khởi-động-trên-windows) · [Linux `docker compose -f compose.supabase.yaml create`](docker-setup.md#supabase-trên-desktop-linux) |
 | Chạy Flutter riêng, chọn máy ảo, hot reload, dùng điện thoại | [README Flutter](../apps/patient-app/README.md) |
 | Đăng nhập theo vai trò trên trình duyệt | [README Web](../apps/clinic-management-web/README.md) |
 | Gửi mật khẩu tạm qua email và xác minh Authenticator theo vai trò | [API và cấu hình khôi phục mật khẩu](password-recovery.md) |

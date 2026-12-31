@@ -4,14 +4,14 @@
 
 ## Mở web
 
-Nếu hệ thống đã chạy, mở đúng liên kết bên dưới. Nếu chưa, làm theo [hướng dẫn chuẩn bị](../../README.md) rồi chạy một lệnh từ **thư mục gốc repo** trên Linux. Hai lệnh Compose này mở cả web và app Android.
+Nếu hệ thống đã chạy, mở đúng liên kết bên dưới. Nếu chưa, làm theo [hướng dẫn chuẩn bị](../../README.md) rồi chạy một lệnh từ **thư mục gốc repo** trên Windows hoặc Linux. Các lệnh này mở cả web và app Android.
 
-| Môi trường | Lệnh | Đăng nhập | Gateway |
-| --- | --- | --- | --- |
-| Demo cục bộ | `docker compose -f compose.demo.yaml create` | [localhost:15174/auth](http://localhost:15174/auth) | 18080 |
-| Supabase thật | `docker compose -f compose.supabase.yaml create` | [localhost:25174/auth](http://localhost:25174/auth) | 28080 |
+| Môi trường | [Windows PowerShell](../../docs/docker-setup.md#khởi-động-trên-windows) | Linux | Đăng nhập | Gateway |
+| --- | --- | --- | --- | --- |
+| Demo cục bộ | `npm.cmd run start:demo` | `docker compose -f compose.demo.yaml create` | [localhost:15174/auth](http://localhost:15174/auth) | 18080 |
+| Supabase thật | `npm.cmd run start:supabase` | `docker compose -f compose.supabase.yaml create` | [localhost:25174/auth](http://localhost:25174/auth) | 28080 |
 
-Trên **Windows, macOS hoặc Linux**, làm theo [bước 1 cho PowerShell hoặc Bash/Zsh](../patient-app/README.md#1-khởi-động-backend-và-web) rồi mở liên kết tương ứng trong bảng. Nếu chỉ dùng web, dừng ở bước 1. Để chạy cả app, [cài Flutter và tạo máy ảo](../../docs/android-setup.md) rồi tiếp tục bước 2. Môi trường [kiểm thử tự động](../../docs/demo-scenarios.md) dùng `npm run demo:up` trong terminal mới với web 5174 và Gateway 8080.
+Nếu chỉ dùng web hoặc muốn chạy Flutter thủ công trên **Windows, macOS hoặc Linux**, làm theo [bước 1 cho PowerShell hoặc Bash/Zsh](../patient-app/README.md#1-khởi-động-backend-và-web) rồi mở liên kết tương ứng trong bảng. Môi trường [kiểm thử tự động](../../docs/demo-scenarios.md) dùng `npm run demo:up` trong terminal mới với web 5174 và Gateway 8080.
 
 ## Đăng nhập trên máy trình diễn
 
