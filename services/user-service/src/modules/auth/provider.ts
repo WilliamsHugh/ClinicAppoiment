@@ -27,7 +27,8 @@ export type AuthProvider = {
   refresh(refreshToken: string): Promise<AuthTokens>;
   signOut(accessToken: string, refreshToken?: string, scope?: "local" | "global"): Promise<void>;
   verify(accessToken: string): Promise<string | null>;
-  requestPasswordRecovery?(email: string, redirectTo: string): Promise<void>;
+  requestPasswordRecovery?(email: string, redirectTo?: string): Promise<void>;
+  verifyRecoveryCode?(email: string, code: string): Promise<Pick<AuthTokens, "authUserId" | "accessToken">>;
   exchangePasswordRecovery?(tokenHash: string): Promise<AuthTokens>;
   updatePassword?(accessToken: string, password: string): Promise<void>;
 };
@@ -109,6 +110,16 @@ export function createSupabaseAuthProvider(url?: string, anonKey?: string, timeo
     async requestPasswordRecovery(email, redirectTo) {
       const { error } = await client().auth.resetPasswordForEmail(email, { redirectTo });
       if (error && error.code !== "user_not_found") throw providerError("AUTH_RECOVERY_REQUEST_FAILED", error);
+    },
+    async verifyRecoveryCode(email, code) {
+      const { data, error } = await client().auth.verifyOtp({ type: "recovery", email, token: code });
+      if (error) throw providerError("AUTH_RECOVERY_INVALID", error);
+      const session = data.session;
+      if (!session?.access_token || !session.user?.id || session.user.email?.toLowerCase() !== email) {
+        throw new AuthProviderError("AUTH_RECOVERY_INVALID", "invalid_recovery", 400);
+      }
+      // No refresh token or application session leaves this recovery flow.
+      return { authUserId: session.user.id, accessToken: session.access_token };
     },
     async exchangePasswordRecovery(tokenHash) {
       const { data, error } = await client().auth.verifyOtp({ token_hash: tokenHash, type: "recovery" });

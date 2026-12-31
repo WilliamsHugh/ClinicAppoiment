@@ -385,6 +385,23 @@ describe("MFA Challenges & Proofs", () => {
 
   const mfaService = new MfaService(mfaMockRepo);
 
+  it("only accepts a verified authenticator once for recovery without a login session or proof", async () => {
+    const userId = "user-recovery";
+    const enrollment = await mfaService.enrollTotp(userId, "recovery@example.invalid");
+    const code = generateTotpCode(enrollment.secret, getTotpCounter());
+    expect(await mfaService.verifyRecoveryTotp(userId, code)).toBe(false);
+    await mfaMockRepo.updateMfaFactorStatus(enrollment.factorId, "verified");
+    expect(await mfaService.verifyRecoveryTotp("other-user", code)).toBe(false);
+    const proof = vi.spyOn(mfaMockRepo, "createMfaProof");
+    try {
+      expect(await mfaService.verifyRecoveryTotp(userId, code)).toBe(true);
+      expect(await mfaService.verifyRecoveryTotp(userId, code)).toBe(false);
+      expect(proof).not.toHaveBeenCalled();
+    } finally {
+      proof.mockRestore();
+    }
+  });
+
   it("enrolls a factor and creates a purpose-bound challenge", async () => {
     const enroll = await mfaService.enrollTotp("user-mfa-1", "user1@example.com");
     expect(enroll.factorId).toBeDefined();

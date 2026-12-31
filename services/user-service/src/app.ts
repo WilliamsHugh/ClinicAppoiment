@@ -1,4 +1,4 @@
-import { createPasswordRouter } from "./modules/password/routes.js";
+import { createPasswordRouter, type PasswordRecoveryConfig } from "./modules/password/routes.js";
 import cors from "cors";
 import express from "express";
 import { createRequestLoggingMiddleware } from "@clinic/request-logging";
@@ -31,7 +31,7 @@ export interface AppDependencies {
   internalCredentials: InternalCredentials;
   patientScope: PatientScopeVerifier;
   checkDatabase: () => Promise<unknown>;
-  passwordRecovery?: { redirectTo?: string; contextKey?: string };
+  passwordRecovery?: PasswordRecoveryConfig;
 }
 
 export function createApp({ repository, sessionService, mfaService, authProvider,
