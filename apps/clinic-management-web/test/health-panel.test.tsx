@@ -2,6 +2,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { HealthPanel } from "../src/features/health/health-panel";
+import { summarizeServices } from "../src/features/health/health";
 import { ServiceStatusBadge } from "../src/features/health/service-status-badge";
 import type { ClinicRole, Session } from "../src/lib/session/session";
 
@@ -23,6 +24,15 @@ function makeSession(role?: ClinicRole): Session {
 }
 
 describe("HealthPanel (M3-UI-HEALTH-001)", () => {
+  it("counts the gateway once and flags missing, degraded or inconsistent results", () => {
+    const services = { users: "ok", doctors: "up", appointments: "healthy", medicalRecords: "ok" };
+    const partial = { status: "ok", gateway: { status: "ok" }, services };
+    expect(summarizeServices(partial)).toEqual({ count: 5, healthy: false });
+    const full = { ...partial, services: { ...services, notifications: "ok" } };
+    expect(summarizeServices(full)).toEqual({ count: 6, healthy: true });
+    expect(summarizeServices({ ...full, status: "degraded" })).toEqual({ count: 6, healthy: false });
+    expect(summarizeServices({ ...full, gateway: "down" })).toEqual({ count: 5, healthy: false });
+  });
   it("denies access to DOCTOR role", () => {
     currentSession = makeSession("DOCTOR");
     const html = renderToStaticMarkup(React.createElement(HealthPanel));
@@ -41,6 +51,9 @@ describe("HealthPanel (M3-UI-HEALTH-001)", () => {
     expect(html).not.toContain("chỉ dành cho quản trị viên");
     expect(html).toContain("Hạ tầng hệ thống");
     expect(html).toContain("Kiểm tra lại");
+    expect(html).toContain("Danh sách");
+    expect(html).toContain("Lưới");
+    expect(html).toContain("Chức năng");
     expect(html).toContain("API Gateway");
     expect(html).toContain("User Service");
     expect(html).toContain("Doctor Service");

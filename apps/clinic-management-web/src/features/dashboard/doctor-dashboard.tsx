@@ -29,6 +29,7 @@ import {
 } from "./today-schedule-summary";
 import { getVietnamDayRange } from "../../lib/formatting/date-time";
 import styles from "./dashboard.module.css";
+import { DateInput } from "../../components/ui/date-input";
 
 export interface AppointmentItem {
   id: string;
@@ -286,8 +287,7 @@ export function DoctorDashboard() {
               >
                 <ChevronLeft size={15} aria-hidden="true" />
               </button>
-              <input
-                type="date"
+              <DateInput
                 className={styles.datePickerInput}
                 value={selectedDate}
                 aria-label="Ngày ca trực"
