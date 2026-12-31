@@ -1,15 +1,15 @@
 .headerActions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.filterBar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; border-bottom: 1px solid var(--line); padding-bottom: 16px; }
+.filterBar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; padding: 16px; }
 .tabGroup { display: flex; flex-wrap: wrap; gap: 8px; }
 .filterCount, .readStatus { font-size: 0.8125rem; color: var(--muted); font-weight: 500; }
-.listContainer { display: grid; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); }
-.notificationCard { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 16px 20px; border-bottom: 1px solid var(--line); min-width: 0; }
+.listContainer { display: grid; grid-template-columns: minmax(0,1fr); }
+.notificationCard { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 24px; border-bottom: 1px solid var(--line); min-width: 0; }
 .notificationCard:last-child { border-bottom: 0; }
-.notificationCardUnread { background: var(--primary-light); }
+.notificationCardUnread { background: var(--brand-light); }
 .notificationCardRead { background: var(--surface); }
-.notificationContent { display: grid; gap: 8px; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.notificationContent { display: grid; gap: 4px; flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .notificationHeader { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.notificationTitle { font-size: 0.9375rem; font-weight: 500; line-height: 1.5; color: var(--ink); margin: 0; flex-basis: 100%; }
+.notificationTitle { font-size: 14px; font-weight: 500; color: var(--ink); margin: 0; }
 .notificationTitleUnread { font-weight: 600; }
 .notificationMessage { font-size: 0.875rem; color: var(--ink); line-height: 1.5; margin: 0; }
 .notificationMeta { font-size: 0.8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -21,7 +21,10 @@
 .staleText { font-size: 0.8125rem; color: var(--ink); line-height: 1.5; }
 
 @media (max-width: 640px) {
-  .notificationCard { flex-direction: column; padding: 16px; }
+  .notificationCard { flex-direction: column; align-items: stretch; gap: 8px; padding: 16px; }
+  .headerActions > button { flex: 1 1 140px; }
+  .tabGroup { gap: 4px; }
+  .tabGroup > button { padding-inline: 8px; }
   .actionButtons { align-self: flex-start; }
   .filterBar { align-items: flex-start; }
 }

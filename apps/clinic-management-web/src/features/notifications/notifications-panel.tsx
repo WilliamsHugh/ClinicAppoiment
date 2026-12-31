@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { RefreshCw } from "lucide-react";
 import { Alert, Badge, Button, Skeleton } from "../../components/ui";
 import { EmptyState, ErrorState } from "../../components/states";
 import { Pagination } from "../../components/pagination";
@@ -312,19 +313,19 @@ function NotificationsPanelWorkspace({ session }: { session: Session }) {
               Đánh dấu trang này đã đọc
             </Button>
             <Button
-              variant="ghost"
+              variant="primary"
               size="sm"
               onClick={() => void loadNotifications(true)}
               disabled={loading || isRefreshing || markingAll || markingIds.size > 0}
               loading={isRefreshing}
             >
-              Làm mới
+              {!isRefreshing && <RefreshCw size={18} aria-hidden />} Làm mới
             </Button>
           </div>
         }
       />
 
-      {/* Filter Tabs & Quick Summary */}
+      <div className="worklist">
       <section className={styles.filterBar} aria-label="Bộ lọc thông báo">
         <div className={styles.tabGroup} role="group" aria-label="Lọc theo trạng thái đọc">
           <Button
@@ -466,6 +467,7 @@ function NotificationsPanelWorkspace({ session }: { session: Session }) {
         )}
       </section>
 
+      </div>
       {/* Pagination */}
       {total > limit && (
         <Pagination
