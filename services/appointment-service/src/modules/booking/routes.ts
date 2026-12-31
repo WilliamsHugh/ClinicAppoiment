@@ -13,7 +13,7 @@ import { appointmentIdSchema, createAppointmentSchema, idempotencyKeySchema, nor
 export function createBookingRouter(store: Pick<AppointmentStore, "findReplay" | "createBooking" | "findById" | "rescheduleBooking">,
   patient: Pick<PatientClient, "patientIdForUser" | "patientExists">,
   verifyDoctorSlot: DoctorClient["verifyDoctorSlot"],
-  patientCanAccess: AppointmentAccess["patientCanAccess"]) {
+  canAccessAppointment: AppointmentAccess["canAccessAppointment"]) {
   const router = Router();
   const { patientIdForUser, patientExists } = patient;
   router.post("/api/v1/appointments", requireRoles("PATIENT", "STAFF", "ADMIN"), async (req, res) => {
@@ -34,6 +34,8 @@ export function createBookingRouter(store: Pick<AppointmentStore, "findReplay" |
     }
     if (currentRole(req) === "PATIENT" && parsed.data.patientId && parsed.data.patientId !== patientId)
       return res.status(403).json(error("ACCESS_DENIED", "Cannot book for another patient"));
+    if (currentRole(req) === "STAFF" && !(await canAccessAppointment(req, { doctorId: parsed.data.doctorId, patientId })))
+      return res.status(403).json(error("ACCESS_DENIED", "Doctor outside reception assignment"));
     if (currentRole(req) !== "PATIENT") {
       const exists = await patientExists(patientId);
       if (exists === null) return res.status(503).json(error("PATIENT_VERIFICATION_UNAVAILABLE", "Patient verification is unavailable"));
@@ -78,7 +80,7 @@ export function createBookingRouter(store: Pick<AppointmentStore, "findReplay" |
 
     const appointment = await store.findById(id);
     if (!appointment) return res.status(404).json(error("APPOINTMENT_NOT_FOUND", "Appointment not found"));
-    if (!(await patientCanAccess(req, appointment.patientId))) {
+    if (!(await canAccessAppointment(req, appointment))) {
       return res.status(403).json(error("ACCESS_DENIED", "Appointment access denied"));
     }
 

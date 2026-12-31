@@ -27,7 +27,7 @@ export const appointmentOpenApi = {
       responses: { "200": response({ type: "object", properties: { service: { type: "string" }, status: { type: "string" } } }),
         "503": failure } } },
     "/api/v1/appointments": {
-      get: { summary: "List appointments scoped to the authenticated actor", "x-roles": ["PATIENT", "DOCTOR", "STAFF", "ADMIN"],
+      get: { summary: "List appointments scoped to the authenticated actor and reception assignments for STAFF", "x-roles": ["PATIENT", "DOCTOR", "STAFF", "ADMIN"],
         parameters: [...pagination, parameter("patientId", "query", false, uuid), parameter("doctorId", "query", false, uuid),
           parameter("status", "query", false, { type: "string" }),
           parameter("from", "query", false, dateTime), parameter("to", "query", false, dateTime),

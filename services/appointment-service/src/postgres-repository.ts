@@ -23,6 +23,7 @@ export type AppointmentFilters = {
   appointmentId?: string;
   patientId?: string;
   doctorId?: string;
+  allowedDoctorIds?: string[];
   status?: AppointmentStatus | AppointmentStatus[];
   from?: string;
   to?: string;
@@ -134,6 +135,10 @@ export class PostgresAppointmentRepository {
     add("id", filters.appointmentId);
     add("patient_id", filters.patientId);
     add("doctor_id", filters.doctorId);
+    if (filters.allowedDoctorIds) {
+      values.push(filters.allowedDoctorIds);
+      where.push(`doctor_id = ANY($${values.length}::uuid[])`);
+    }
     if (filters.status) {
       if (Array.isArray(filters.status)) {
         values.push(filters.status);
@@ -196,6 +201,10 @@ export class PostgresAppointmentRepository {
     if (filters.patientId) {
       values.push(filters.patientId);
       where.push(`patient_id = $${values.length}`);
+    }
+    if (filters.allowedDoctorIds) {
+      values.push(filters.allowedDoctorIds);
+      where.push(`doctor_id = ANY($${values.length}::uuid[])`);
     }
     if (filters.status) {
       if (Array.isArray(filters.status)) {

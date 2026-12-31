@@ -28,6 +28,8 @@ beforeEach(() => {
 
   vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);
+    if (url.includes("/internal/v1/users/reception?"))
+      return Response.json({ success: true, data: { doctorIds: [doctorOwnedId] } });
     if (url.includes("/internal/v1/medical-records/access-grants/verify")) {
       const body = JSON.parse(String(init?.body ?? "{}"));
       const valid = body.grantId === "grant-test-token-123" && body.patientId === patientOwnedId &&

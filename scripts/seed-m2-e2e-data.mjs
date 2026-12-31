@@ -107,6 +107,10 @@ async function main() {
   );
   manifest.doctor.doctorId = doctor.rows[0].id;
   manifest.doctor.specialtyId = specialty.rows[0].id;
+  await pools.user.query(
+    `INSERT INTO user_service.staff_assignments(staff_id, specialty_id) VALUES($1, $2)
+     ON CONFLICT (staff_id) DO UPDATE SET specialty_id = EXCLUDED.specialty_id`,
+    [manifest.staff.userId, manifest.doctor.specialtyId]);
 
   for (let weekday = 1; weekday <= 5; weekday += 1) {
     await pools.doctor.query(
