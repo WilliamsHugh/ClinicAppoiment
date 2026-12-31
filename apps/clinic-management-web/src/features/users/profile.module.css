@@ -1,8 +1,8 @@
 .section {
   display: grid;
-  gap: 24px;
+  gap: 16px;
   min-width: 0;
-  padding: 24px;
+  padding: 20px;
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--surface);
@@ -10,7 +10,7 @@
 
 .sectionHeading {
   display: grid;
-  gap: 8px;
+  gap: 4px;
 }
 
 .sectionHeading h2 {
@@ -30,14 +30,14 @@
 
 .form {
   display: grid;
-  gap: 24px;
+  gap: 16px;
 }
 
 .formGrid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
   align-items: start;
-  gap: 24px;
+  gap: 16px;
 }
 
 .field {
@@ -124,7 +124,7 @@
 .totpCard {
   display: grid;
   gap: 16px;
-  padding: 18px 20px;
+  padding: 16px;
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--surface-subtle);
@@ -140,7 +140,7 @@
 
 .totpEnrollGrid {
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: auto minmax(0, 1fr);
   gap: 20px;
   align-items: start;
   padding: 16px;
@@ -178,6 +178,9 @@
 }
 
 @media (max-width: 767px) {
+  .totpEnrollGrid { grid-template-columns: minmax(0, 1fr); padding: 8px; }
+  .totpQrBox { justify-self: center; max-width: 100%; }
+  .totpQrBox svg { max-width: 100%; height: auto; }
   .section { padding: 16px; }
   .formGrid { grid-template-columns: 1fr; }
   .actions > button { flex: 1 1 auto; }

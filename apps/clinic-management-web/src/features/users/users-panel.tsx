@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { RefreshCw, Search } from "lucide-react";
 import { PermissionDeniedState } from "../../components/states";
 import { Alert } from "../../components/ui/alert";
 import { Button } from "../../components/ui/button";
@@ -223,8 +224,12 @@ export function UsersPanel() {
 
   return (
     <div className={styles.container}>
-      <PageHeader pathname="/users" />
-
+      <PageHeader pathname="/users"
+        subtitle={hasSnapshot ? `${total} tài khoản` : loadingRows ? "Đang tải tài khoản…" : ""}
+        actions={<Button onClick={() => void fetchUsers()} loading={loading}>
+          {!loading && <RefreshCw size={18} aria-hidden />} Làm mới
+        </Button>}
+      />
       {/* Top Alerts */}
       {actionSuccess && (
         <Alert variant="success" title="Thành công" onClose={() => setActionSuccess(null)}>
@@ -250,8 +255,10 @@ export function UsersPanel() {
       )}
 
       {/* Filter and Search Bar */}
+      <div className="worklist">
       <div className={styles.filterBar}>
         <form onSubmit={handleSearchSubmit} className={styles.searchForm}>
+          <button type="submit" aria-label="Tìm tài khoản"><Search size={18} aria-hidden /></button>
           <input
             type="text"
             className={styles.searchInput}
@@ -260,9 +267,6 @@ export function UsersPanel() {
             placeholder="Tìm theo tên, email, số điện thoại..."
             aria-label="Tìm kiếm người dùng"
           />
-          <Button type="submit" variant="primary" size="md">
-            Tìm
-          </Button>
         </form>
 
         <select
@@ -313,11 +317,7 @@ export function UsersPanel() {
           </Button>
         )}
 
-        <span className={styles.totalPill}>
-          {loadingRows ? "Đang tải tài khoản…" : hasSnapshot ? <>Tổng: <strong>{total}</strong> tài khoản{loading && " · Đang cập nhật…"}</> : "Chưa tải được tổng số"}
-        </span>
       </div>
-
       {/* Data Table */}
       <UserTable
         users={hasSnapshot ? users : []}
@@ -335,6 +335,8 @@ export function UsersPanel() {
           setStatusModalTarget(target);
         }}
       />
+
+      </div>
 
       {/* Role Change Modal with Confirmation */}
       <UserRoleModal

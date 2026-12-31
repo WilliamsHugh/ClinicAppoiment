@@ -1,4 +1,5 @@
 import React from "react";
+import { CircleCheck, CircleMinus, LockKeyhole } from "lucide-react";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { EmptyState, Skeleton } from "../../components/states";
@@ -50,12 +51,12 @@ function RoleBadge({ role }: { role: ClinicRole }) {
 function StatusBadge({ status }: { status: UserStatus }) {
   switch (status) {
     case "ACTIVE":
-      return <Badge variant="success">Hoạt động</Badge>;
+      return <Badge variant="success"><CircleCheck size={14} aria-hidden />Hoạt động</Badge>;
     case "LOCKED":
-      return <Badge variant="danger">Bị khóa</Badge>;
+      return <Badge variant="danger"><LockKeyhole size={14} aria-hidden />Bị khóa</Badge>;
     case "INACTIVE":
     default:
-      return <Badge variant="neutral">Chưa kích hoạt</Badge>;
+      return <Badge variant="neutral"><CircleMinus size={14} aria-hidden />Chưa kích hoạt</Badge>;
   }
 }
 
@@ -127,7 +128,7 @@ export function UserTable({
                   <td className={styles.td}>
                     <div className={styles.userIdentityCell}>
                       <span
-                        className={`${styles.userAvatar} ${styles[`userAvatar_${user.role}`] || ""}`}
+                        className={styles.userAvatar}
                         aria-hidden="true"
                       >
                         {initials}
@@ -174,6 +175,7 @@ export function UserTable({
                         <Button
                           type="button"
                           variant="danger"
+                          className={styles.lock}
                           size="sm"
                           disabled
                           title="Không thể tự khóa tài khoản của chính mình"
@@ -193,6 +195,7 @@ export function UserTable({
                         <Button
                           type="button"
                           variant="danger"
+                          className={styles.lock}
                           size="sm"
                           onClick={() => onEditStatus(user, "LOCKED")}
                         >
@@ -208,7 +211,7 @@ export function UserTable({
         </table>
       </div>
 
-      {!loading && users.length > 0 && (
+      {!loading && total > limit && (
         <div className={styles.paginationFooter}>
           <Pagination page={page} limit={limit} total={total} disabled={refreshing} onPageChange={onPageChange} />
         </div>
