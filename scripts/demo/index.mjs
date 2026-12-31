@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import pg from "pg";
 import { checkTargets, compose, databases, directory, fixtureEnv, init, port } from "./runtime.mjs";
+import { provisionReception } from "./reception.mjs";
 import { restoreDesktopSamples } from "./restore-samples.mjs";
 import { initializeDatabases } from "./database.mjs";
 import { verifyRecovery } from "./resilience.mjs";
@@ -18,6 +19,17 @@ async function provision() {
   const client = new pg.Client({ connectionString: env.M2_E2E_DATABASE_URL_USER });
   await client.connect();
   try {
+    const reception = env.HH_DESKTOP_DEMO === "1" &&
+      (existsSync(directory + "/reception.json") || !existsSync(directory + "/samples.json"));
+    if (reception) {
+      if ((await client.query("SELECT 1 FROM auth.users LIMIT 1")).rowCount) {
+        const { patient } = JSON.parse(readFileSync(env.M2_E2E_SEED_MANIFEST));
+        if ((await client.query("SELECT 1 FROM user_service.patient_profiles WHERE id=$1", [patient.patientId])).rowCount) return;
+        throw Error("Existing demo has a different dataset");
+      }
+      await provisionReception(env, directory);
+      return;
+    }
     const emails = ["PATIENT", "STAFF", "DOCTOR", "ADMIN"].map(role => env[`M2_E2E_${role}_EMAIL`]);
     const existing = (await client.query("SELECT email FROM auth.users WHERE email=ANY($1)", [emails])).rows;
     if (existing.length === emails.length && existsSync(env.M2_E2E_SEED_MANIFEST)) {
@@ -53,7 +65,8 @@ async function main(command) {
     }
     await provision();
     compose(["up", "-d", "--wait", "--wait-timeout", "180", "clinic-management-web"]);
-    console.log(`Demo ready. Synthetic logins are in ${directory}/fixtures.env (private).`);
+    const loginFile = existsSync(directory + "/reception-logins.json") ? "reception-logins.json" : "fixtures.env";
+    console.log(`Demo ready. Synthetic logins are in ${directory}/${loginFile} (private).`);
   } else if (command === "down") {
     compose(["down"]);
     rmSync(directory + "/identities.json", { force: true });

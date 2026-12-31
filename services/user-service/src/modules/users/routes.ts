@@ -1,3 +1,4 @@
+import { receptionRoster } from "./reception.js";
 import express from "express";
 import { z } from "zod";
 import type { UserRepository } from "../../repository.js";
@@ -70,10 +71,16 @@ export function createUsersRouter(
   });
 
   for (const field of ["status", "role"] as const) {
-    const valueSchema = field === "status"
-      ? z.enum(["ACTIVE", "INACTIVE", "LOCKED"])
-      : z.enum(["PATIENT", "DOCTOR", "STAFF", "ADMIN"]);
-    const schema = z.object({ [field]: valueSchema, verificationProofId: z.string().uuid() }).strict();
+    const proof = { verificationProofId: z.string().uuid() };
+    const schema = field === "status"
+      ? z.object({ ...proof, status: z.enum(["ACTIVE", "INACTIVE", "LOCKED"]) }).strict()
+      : z.discriminatedUnion("role", [
+        z.object({ ...proof, role: z.enum(["PATIENT", "DOCTOR", "ADMIN"]) }).strict(),
+        z.object({ ...proof, role: z.literal("STAFF"), assignment: z.object({
+          specialtyId: z.string().uuid(),
+          doctorIds: z.array(z.string().uuid()).max(500).refine(ids => new Set(ids).size === ids.length),
+        }).strict() }).strict(),
+      ]);
     router.patch(`/api/v1/users/:id/${field}`, requireRoles("ADMIN"), async (req, res) => {
       const body = schema.safeParse(req.body);
       const target = z.string().uuid().safeParse(req.params.id);
@@ -81,10 +88,14 @@ export function createUsersRouter(
       const sessionId = req.header("x-session-id");
       if (!sessionId) return res.status(401).json(error("AUTH_SESSION_INVALID", "A verified session is required"));
       const targetUserId = target.data;
-      const value = body.data[field];
-      const changes = field === "role"
-        ? { role: z.enum(["PATIENT", "DOCTOR", "STAFF", "ADMIN"]).parse(value) }
-        : { status: z.enum(["ACTIVE", "INACTIVE", "LOCKED"]).parse(value) };
+      const changes = "role" in body.data ? { role: body.data.role } : { status: body.data.status };
+      const assignment = "assignment" in body.data ? body.data.assignment : undefined;
+      if (assignment) {
+        const roster = await receptionRoster({ specialtyId: assignment.specialtyId });
+        const activeIds = new Set(roster?.doctors.filter(d => d.isActive).map(d => d.id));
+        if (!roster?.active || assignment.doctorIds.some(id => !activeIds.has(id)))
+          return res.status(422).json(error("INVALID_ASSIGNMENT", "Chọn khoa đang hoạt động và bác sĩ thuộc khoa này."));
+      }
       const user = await repository.updateUserWithMfaProof({
         targetId: targetUserId,
         actorId: actor(req)!.userId,
@@ -95,9 +106,13 @@ export function createUsersRouter(
           targetUserId,
           resource: targetUserId,
           ...changes,
+          ...(assignment && { assignment }),
         },
         changes,
+        assignment,
       });
+      if (user === "DOCTOR_ASSIGNED")
+        return res.status(409).json(error("DOCTOR_ASSIGNED", "Bác sĩ đã có người phụ trách. Hãy gỡ phân công cũ trước."));
       if (user === "INVALID_PROOF") return res.status(403).json(error("STEP_UP_MFA_REQUIRED", "An unused proof for this session and change is required"));
       if (!user) return res.status(404).json(error("USER_NOT_FOUND", "User not found"));
       res.setHeader("X-Clinic-Invalidate-User", user.id);

@@ -48,6 +48,7 @@ export class AppointmentRepository {
     return this.appointments.filter((appointment) => {
       if (filters.appointmentId && appointment.id !== filters.appointmentId) return false;
       if (filters.patientId && appointment.patientId !== filters.patientId) return false;
+      if (filters.allowedDoctorIds && !filters.allowedDoctorIds.includes(appointment.doctorId)) return false;
       if (filters.doctorId && appointment.doctorId !== filters.doctorId) return false;
       if (filters.status) {
         const statuses = Array.isArray(filters.status) ? filters.status : [filters.status];

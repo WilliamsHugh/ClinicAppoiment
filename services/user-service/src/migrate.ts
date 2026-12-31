@@ -40,6 +40,10 @@ const migrations = [
     version: "005_session_and_mfa_binding",
     file: "../migrations/20261129_session_and_mfa_binding.up.sql",
   },
+  {
+    version: "006_staff_assignments",
+    file: "../migrations/20261231_staff_assignments.up.sql",
+  },
 ];
 
 const client = await pool.connect();

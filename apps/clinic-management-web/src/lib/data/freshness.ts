@@ -4,7 +4,7 @@ export const freshness = {
   slots: 15_000,
   catalog: 5 * 60_000,
   schedules: 120_000,
-  unread: 60_000,
+  unread: 15_000,
   health: 60_000,
   healthInterval: 120_000,
 } as const;

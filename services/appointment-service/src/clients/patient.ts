@@ -1,3 +1,4 @@
+import { staffDoctors } from "./reception.js";
 import { createNameSearch } from "./name-search.js";
 import { UpstreamUnavailableError } from "../middleware/errors.js";
 import { appointmentIdSchema } from "../validation.js";
@@ -102,6 +103,7 @@ export function createPatientClient(userServiceUrl: string) {
     return result;
   }
 
-  return { searchNames: createNameSearch(userServiceUrl, "/internal/v1/patients/name-matches", "USER_APPOINTMENT_INTERNAL_API_TOKEN"), patientIdForUser, patientExists, lookupPatients };
+  return { staffDoctors: (id: string) => staffDoctors(userServiceUrl, id),
+    searchNames: createNameSearch(userServiceUrl, "/internal/v1/patients/name-matches", "USER_APPOINTMENT_INTERNAL_API_TOKEN"), patientIdForUser, patientExists, lookupPatients };
 }
 export type PatientClient = ReturnType<typeof createPatientClient>;

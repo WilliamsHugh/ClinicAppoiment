@@ -4,7 +4,7 @@ import type { DoctorClient } from "../../clients/doctor.js";
 import type { PatientClient } from "../../clients/patient.js";
 import type { DoctorSummary, PatientSummary } from "../../clients/types.js";
 import { error, success } from "../../http.js";
-import type { AppointmentAccess } from "../../middleware/access.js";
+import { staffScope, type AppointmentAccess } from "../../middleware/access.js";
 import { bookingError, UpstreamUnavailableError } from "../../middleware/errors.js";
 import { currentRole, currentUserId, requireRoles } from "../../middleware/guards.js";
 import type { AppointmentStore } from "../../store.js";
@@ -63,6 +63,7 @@ export function createAppointmentQueryRouter(store: Pick<AppointmentStore, "list
         appointmentId,
         ...filters,
         patientId: ownPatientId ?? filters.patientId,
+        allowedDoctorIds: staffScope(req),
         doctorId: ownDoctorId ?? filters.doctorId,
         q,
         sort,
@@ -113,6 +114,7 @@ export function createAppointmentQueryRouter(store: Pick<AppointmentStore, "list
 
     try {
       const summaryData = await store.summary({
+        allowedDoctorIds: staffScope(req),
         doctorId: ownDoctorId ?? parsed.data.doctorId,
         status: parsed.data.status
       }, parsed.data.from, parsed.data.to);

@@ -5,7 +5,7 @@ import type { ClinicalClient } from "./clients/clinical.js";
 import type { DoctorClient } from "./clients/doctor.js";
 import type { PatientClient } from "./clients/patient.js";
 import { error, success } from "./http.js";
-import { createAppointmentAccess } from "./middleware/access.js";
+import { createAppointmentAccess, loadStaffScope } from "./middleware/access.js";
 import { onError } from "./middleware/errors.js";
 import { createBookingRouter } from "./modules/booking/routes.js";
 import { createInternalAppointmentRouter } from "./modules/internal/routes.js";
@@ -33,8 +33,9 @@ export function createAppointmentApp(store: AppointmentStore,
     } catch { return res.status(503).json(error("APPOINTMENT_STORAGE_UNAVAILABLE", "Appointment database is unavailable")); }
   });
 
+  app.use("/api/v1/appointments", loadStaffScope(patient.staffDoctors));
   app.use(createAppointmentQueryRouter(store, patient, doctor, clinical.verifyClinicalGrant, access.canAccessAppointment));
-  app.use(createBookingRouter(store, patient, doctor.verifyDoctorSlot, access.patientCanAccess));
+  app.use(createBookingRouter(store, patient, doctor.verifyDoctorSlot, access.canAccessAppointment));
   app.use(createTransitionRouter(store, access.canAccessAppointment));
   app.use(createInternalAppointmentRouter(store, doctor.doctorIdForUser, clinical.lookupFinalRecord));
   app.use((req, res, next) => {

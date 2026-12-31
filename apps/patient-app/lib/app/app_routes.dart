@@ -23,6 +23,7 @@ class PatientRouteContext {
     required this.navigate,
     required this.onBookingSelection,
     this.appointmentsRevision = 0,
+    this.appointmentsVisible = true,
     this.recordsRevision = 0,
     this.doctorApiClient,
     this.apiClient,
@@ -32,6 +33,7 @@ class PatientRouteContext {
   final void Function(String) navigate;
   final ValueChanged<BookingSelection> onBookingSelection;
   final int appointmentsRevision;
+  final bool appointmentsVisible;
   final int recordsRevision;
   final ClinicApiClient? doctorApiClient;
   final ClinicApiClient? apiClient;
@@ -82,6 +84,7 @@ final patientRoutes = <PatientRoute>[
       tokenProvider: session,
       api: route.doctorApiClient ?? route.apiClient,
       refreshVersion: route.appointmentsRevision,
+      active: route.appointmentsVisible,
     ),
   ),
   PatientRoute(

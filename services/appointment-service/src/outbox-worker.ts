@@ -1,3 +1,4 @@
+import { receptionRecipients } from "./clients/reception.js";
 import { z } from "zod";
 import { logServiceEvent } from "@clinic/request-logging";
 import { type OutboxEvent, PostgresAppointmentRepository } from "./postgres-repository.js";
@@ -50,6 +51,17 @@ export class AppointmentOutboxWorker {
       if (patient.id !== patientId) throw new Error();
       recipientUserId = patient.userId;
     } catch { throw new DeliveryError("PATIENT_LOOKUP_UNAVAILABLE"); }
+    await this.notify(event, recipientUserId, false);
+    if (event.eventType === "appointment.created") {
+      if (!event.payload.doctorId) throw new DeliveryError("EVENT_PAYLOAD_INVALID");
+      const recipients = await receptionRecipients(this.userUrl, event.payload.doctorId, this.send);
+      await Promise.all(recipients.map(id => this.notify(event, id, true)));
+    }
+  }
+
+  private async notify(event: OutboxEvent, recipientUserId: string, reception: boolean) {
+    const { appointmentId, patientId, scheduledStartAt } = event.payload;
+    const eventId = reception ? `${event.id}:reception:${recipientUserId}` : event.id;
     const token = process.env.NOTIFICATION_INTERNAL_API_TOKEN;
     if (!token || Buffer.byteLength(token, "utf8") < 32)
       throw new DeliveryError("NOTIFICATION_CREDENTIAL_UNAVAILABLE");
@@ -58,8 +70,8 @@ export class AppointmentOutboxWorker {
       response = await this.send(`${this.notificationUrl}/internal/v1/notifications`, {
         method: "POST", redirect: "error", signal: AbortSignal.timeout(4000),
         headers: { "Content-Type": "application/json", "X-Internal-Token": token },
-        body: JSON.stringify({ eventId: event.id, type: event.eventType,
-          payload: { appointmentId, patientId, scheduledStartAt, recipientUserId } })
+        body: JSON.stringify({ eventId, type: event.eventType,
+          payload: { appointmentId, patientId, scheduledStartAt, recipientUserId, ...(reception && { audience: "reception" }) } })
       });
     } catch { throw new DeliveryError("NOTIFICATION_UNAVAILABLE"); }
     if (!response.ok) throw new DeliveryError(`NOTIFICATION_HTTP_${response.status}`);

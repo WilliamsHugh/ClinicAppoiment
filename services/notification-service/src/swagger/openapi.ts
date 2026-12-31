@@ -76,6 +76,7 @@ export const openapi = {
           type: { type: "string", enum: ["appointment.created", "appointment.confirmed", "appointment.rescheduled",
             "appointment.cancelled", "appointment.checked_in", "medical-record.created", "medical-record.updated"] },
           payload: { type: "object", required: ["recipientUserId"], properties: {
+            audience: { type: "string", enum: ["reception"] },
             recipientUserId: { type: "string", format: "uuid" }, patientId: { type: "string", format: "uuid" },
             appointmentId: { type: "string", format: "uuid" }, recordId: { type: "string", format: "uuid" },
             scheduledStartAt: { type: "string", format: "date-time" }

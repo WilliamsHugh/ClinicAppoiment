@@ -5,6 +5,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/clinic_page_header.dart';
 import '../../../shared/widgets/qr_ticket_card.dart';
 import '../appointment_models.dart';
+import '../appointment_refresh.dart';
 import '../data/appointment_repository.dart';
 
 typedef AppointmentTicketBuilder = Widget Function(
@@ -81,6 +82,7 @@ class AppointmentTicketSheet extends StatefulWidget {
 }
 
 class _AppointmentTicketSheetState extends State<AppointmentTicketSheet> {
+  late final AppointmentRefresh _refresh;
   final _scroll = ScrollController(keepScrollOffset: false);
   PatientAppointment? _appointment;
   bool _loading = true;
@@ -90,24 +92,27 @@ class _AppointmentTicketSheetState extends State<AppointmentTicketSheet> {
   @override
   void initState() {
     super.initState();
+    _refresh = AppointmentRefresh(() => _load(silent: true));
     _load();
   }
 
   @override
   void dispose() {
     _cancellation?.cancel();
+    _refresh.dispose();
     _scroll.dispose();
     super.dispose();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool silent = false}) async {
+    if (silent && _cancellation != null) return;
     _cancellation?.cancel();
     final cancellation = _cancellation = RequestCancellation();
     final request = ++_request;
     setState(() {
-      _loading = true;
+      _loading = !silent || _appointment == null;
       _error = null;
-      _appointment = null;
+      if (!silent) _appointment = null;
     });
     try {
       final fresh = await widget.repository
@@ -124,11 +129,14 @@ class _AppointmentTicketSheetState extends State<AppointmentTicketSheet> {
           specialty: specialty,
           specialtyId: fresh.specialtyId ?? widget.appointment.specialtyId));
     } catch (error) {
-      if (mounted && request == _request) {
+      if (mounted && request == _request && (!silent || _appointment == null)) {
         setState(() => _error = appointmentError(error));
       }
     } finally {
-      if (mounted && request == _request) setState(() => _loading = false);
+      if (mounted && request == _request) {
+        _cancellation = null;
+        setState(() => _loading = false);
+      }
     }
   }
 

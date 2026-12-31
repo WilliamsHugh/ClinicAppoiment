@@ -7,6 +7,7 @@ import '../../shared/widgets/async_states.dart';
 import '../../shared/widgets/clinic_page_header.dart';
 import '../../shared/widgets/clinic_search_field.dart';
 import 'appointment_models.dart';
+import 'appointment_refresh.dart';
 import 'booking_confirmation_sheet.dart';
 import 'booking_selection.dart';
 import 'data/appointment_repository.dart';
@@ -20,12 +21,14 @@ class AppointmentsPage extends StatefulWidget {
       this.api,
       this.bookingSelection,
       this.refreshVersion = 0,
+      this.active = true,
       this.ticketBuilder,
       super.key});
   final TokenProvider tokenProvider;
   final ClinicApiClient? api;
   final BookingSelection? bookingSelection;
   final int refreshVersion;
+  final bool active;
   final AppointmentTicketBuilder? ticketBuilder;
   @override
   State<AppointmentsPage> createState() => _AppointmentsPageState();
@@ -34,6 +37,7 @@ class AppointmentsPage extends StatefulWidget {
 class _AppointmentsPageState extends State<AppointmentsPage>
     with SingleTickerProviderStateMixin {
   late final TabController _tab;
+  late final AppointmentRefresh _refresh;
   final _searchController = TextEditingController();
   late ClinicApiClient _api;
   late AppointmentRepository _repo;
@@ -55,6 +59,11 @@ class _AppointmentsPageState extends State<AppointmentsPage>
     _tab = TabController(length: appointmentTabLabels.length, vsync: this)
       ..addListener(_onTabChanged);
     _resetApi();
+    _refresh = AppointmentRefresh(() {
+      if (!_openingAction && !_openingTicket && !_openingConfirmation) {
+        _load(silent: true);
+      }
+    }, active: widget.active);
     _load();
     if (widget.bookingSelection != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _confirmBooking());
@@ -83,6 +92,7 @@ class _AppointmentsPageState extends State<AppointmentsPage>
       _tab.index = 0;
       _load();
     }
+    _refresh.active = widget.active;
     if (oldWidget.bookingSelection != widget.bookingSelection &&
         widget.bookingSelection != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _confirmBooking());
@@ -92,6 +102,7 @@ class _AppointmentsPageState extends State<AppointmentsPage>
   @override
   void dispose() {
     _cancellation?.cancel();
+    _refresh.dispose();
     _searchController.dispose();
     _tab.removeListener(_onTabChanged);
     _tab.dispose();
@@ -107,23 +118,27 @@ class _AppointmentsPageState extends State<AppointmentsPage>
     setState(() => _query = '');
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool silent = false}) async {
+    if (silent && _cancellation != null) return;
     _cancellation?.cancel();
     final cancellation = _cancellation = RequestCancellation();
     final request = ++_loadRequest;
     setState(() {
-      _loading = true;
+      _loading = !silent || _items.isEmpty;
       _error = null;
     });
     try {
       final data = await _repo.fetchAll(cancellation: cancellation);
       if (mounted && request == _loadRequest) setState(() => _items = data);
     } catch (error) {
-      if (mounted && request == _loadRequest) {
+      if (mounted && request == _loadRequest && (!silent || _items.isEmpty)) {
         setState(() => _error = appointmentError(error));
       }
     } finally {
-      if (mounted && request == _loadRequest) setState(() => _loading = false);
+      if (mounted && request == _loadRequest) {
+        _cancellation = null;
+        setState(() => _loading = false);
+      }
     }
   }
 

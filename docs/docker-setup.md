@@ -14,7 +14,7 @@ docker compose -f compose.demo.yaml create
 
 Compose gọi [script trên máy](../scripts/demo/present.mjs) ở bước `create`. Script chuẩn bị APK riêng, khởi động 10 container của `hh-show` nếu cần, kiểm tra các ứng dụng, mở [Web quản lý](http://localhost:15174/auth) rồi cài và mở app trên Android Emulator. Nếu chưa mở máy ảo, script chọn AVD duy nhất. Nếu đã tạo nhiều AVD, mở trước một máy hoặc đặt `HH_AVD=Pixel_API_35` trước lệnh. Trình duyệt và Android chạy trên máy Linux. Không cần cắm điện thoại.
 
-Web dùng Gateway cổng 18080. Android dùng `10.0.2.2:18080` và package `com.clinic.patient_app.demo` riêng. Xem thông tin tài khoản mẫu trong `.local-demo/desktop/fixtures.env` trước khi chia sẻ màn hình. Xem [đăng nhập trên Web](../apps/clinic-management-web/README.md#đăng-nhập-trên-máy-trình-diễn) và [đăng nhập trên Android](../apps/patient-app/README.md#mở-nhanh-trên-linux). Các lệnh kiểm thử tự động ở phần A dùng môi trường khác.
+Web dùng Gateway cổng 18080. Android dùng `10.0.2.2:18080` và package `com.clinic.patient_app.demo` riêng. Xem [bộ mẫu phân khoa](#bộ-mẫu-phân-công-theo-khoa) trước khi chia sẻ màn hình. Xem [đăng nhập trên Web](../apps/clinic-management-web/README.md#đăng-nhập-trên-máy-trình-diễn) và [đăng nhập trên Android](../apps/patient-app/README.md#mở-nhanh-trên-linux). Các lệnh kiểm thử tự động ở phần A dùng môi trường khác.
 
 Chạy lại cùng lệnh để mở lại hai giao diện. Khi mã Flutter thay đổi, script build lại APK. Để ép build sau khi nâng SDK, xóa riêng `.local-demo/desktop/patient.apk.sha256`. Khi thay đổi backend hoặc Web, chạy `HH_DESKTOP_DEMO=1 npm run demo:up` để build lại image. Để chạy riêng Flutter khi sửa mã, xem [hướng dẫn hot reload](../apps/patient-app/README.md#chạy-flutter-với-hot-reload). Dùng các lệnh dưới đây khi cần xem trạng thái.
 
@@ -52,15 +52,26 @@ docker compose -f compose.supabase.yaml down
 
 Dừng container không xóa database Supabase. Không dùng `docker compose up` ở gốc để thay cho hai lệnh desktop. Lệnh ở gốc dùng project `health-human` và có thể chạy trùng worker với `hh-supabase`.
 
-### Bộ mẫu tại thời điểm gộp
+### Bộ mẫu phân công theo khoa
 
-Đã gộp hai chiều các bản ghi mẫu ngày 31/12/2026 trên máy trình diễn, giữ ID nghiệp vụ và giữ nguyên tài khoản có sẵn. Mỗi bên có 13 hồ sơ người dùng, 13 hồ sơ bệnh nhân, 3 chuyên khoa, 3 bác sĩ, 10 ca làm việc, 15 lịch hẹn, 3 bệnh án và 13 thông báo. Mật khẩu, khóa MFA, session, quyền truy cập lâm sàng, hàng đợi xử lý, khóa idempotency và lịch sử migration nằm riêng từng bên.
+Trên máy trình diễn, hai bản được khởi tạo với 12 tài khoản, 2 khoa, 4 bác sĩ, 56 ca làm việc, một khoảng nghỉ, 11 lịch hẹn ở cả 6 trạng thái, 3 bệnh án và 18 thông báo. Phiên đăng nhập, xác minh MFA và các quyền truy cập lâm sàng phát sinh khi sử dụng. Hai môi trường có danh tính Auth và khóa MFA riêng. Thay đổi sau khi khởi tạo chỉ có hiệu lực trên bản đang dùng.
 
-- Bốn địa chỉ theo vai trò ở `.local-demo/desktop/fixtures.env` đăng nhập được trên cả hai bản bằng `M2_E2E_TEST_PASSWORD`. Chỉ dùng mật khẩu chung cho tài khoản mẫu. Giữ kín file này khi trình bày vì còn có thông tin kết nối.
-- Với bốn địa chỉ này, bản Demo dùng `M2_E2E_TEST_TOTP_SECRET` cho Web. Bản Supabase dùng khóa TOTP riêng của từng tài khoản mới trong `.local-demo/supabase/imported-logins.json`. Chọn đúng địa chỉ trong ứng dụng Authenticator. Bệnh nhân không cần MFA.
-- Chín tài khoản mới ở bản Demo dùng cùng mật khẩu mẫu, với danh sách và khóa MFA riêng tại `.local-demo/desktop/imported-logins.json`. Năm danh tính Auth cũ trên Supabase giữ nguyên đăng nhập, bốn hồ sơ cũ chưa liên kết Auth vẫn giữ nguyên.
-- Bộ mẫu riêng `.local-demo/desktop/samples.json` chỉ được phục hồi vào database demo trống. Cần giữ cả thư mục `.local-demo/desktop/` trên máy này. Những file riêng này không vào Git hoặc image. Máy clone mới không có bộ mẫu này sẽ tự tạo bộ demo mặc định.
-- Không có đồng bộ liên tục. Khi demo đang chạy và vẫn chỉ có dữ liệu thử, dùng `node scripts/demo/check-samples.mjs` để so sánh ở chế độ chỉ đọc. Mã thoát 0 khi khớp, 1 khi có khác biệt, 2 khi không kiểm tra được. Lệnh chỉ in số lượng theo bảng.
+| Email | Vai trò và phạm vi |
+| --- | --- |
+| `admin@hh-demo.test` | Quản trị viên xem toàn bộ lịch và phân công nhân viên |
+| `staff1@hh-demo.test` | Nội tổng quát, BS. Lê Thanh Bình |
+| `staff2@hh-demo.test` | Nội tổng quát, BS. Vũ Phương Mai |
+| `staff3@hh-demo.test` | Tim mạch, BS. Trịnh Quốc Việt |
+| `doctor1@hh-demo.test` đến `doctor4@hh-demo.test` | Ba bác sĩ theo thứ tự trên và BS. Lý Minh Châu thuộc Nội tổng quát |
+| `patient1@hh-demo.test` đến `patient4@hh-demo.test` | Bệnh nhân đăng nhập Flutter, không cần MFA |
+
+**Đăng nhập.** Mật khẩu mẫu trên máy trình diễn nằm tại trường `password` của `.local-demo/desktop/reception.json`. Dùng `totpSecret` theo đúng email và môi trường trong `.local-demo/desktop/reception-logins.json` hoặc `.local-demo/supabase/reception-logins.json`. Nhập khóa vào Authenticator với TOTP 6 chữ số, SHA-1, chu kỳ 30 giây. Giữ các file này ngoài Git và màn hình trình chiếu. Mật khẩu chung chỉ dành cho bộ dữ liệu thử.
+
+**Demo phân quyền.** Mở hai hồ sơ trình duyệt cho staff1 và staff2. Đặt lịch với BS. Lê Thanh Bình trên Flutter. Chỉ staff1 nhận thông báo tiếp đón. Đặt với BS. Lý Minh Châu để cả hai cùng nhận. Staff3 chỉ thấy lịch Tim mạch. Sau khi một người xác nhận rồi check-in, quan sát tab lịch hoặc phiếu khám đang mở trên Flutter. App kiểm tra lại sau mỗi 15 giây khi đang hiển thị. Web kiểm tra số thông báo chưa đọc mỗi 15 giây, sau khi worker chuyển sự kiện.
+
+**Khôi phục.** Database demo dùng bộ nhớ tạm. Trên máy trình diễn, lần khởi động mới nạp lại bộ mẫu đã lưu tại trường `data` trong `.local-demo/desktop/reception.json`. Ngày hẹn trong bản lưu cố định. Trên máy mới, lệnh desktop tạo bộ mẫu theo ngày khởi động với mật khẩu ngẫu nhiên `M2_E2E_TEST_PASSWORD` trong `.local-demo/desktop/fixtures.env`. Nếu có bản lưu cũ `samples.json` và thiếu `reception.json`, hệ thống giữ đường khôi phục cũ, admin cần phân khoa cho STAFF sau khi đăng nhập. Môi trường kiểm thử `hh-demo` cổng 8080 vẫn dùng bộ bốn tài khoản riêng.
+
+Để đối chiếu các bảng nghiệp vụ gồm phân công khi cả hai bản đang chạy, dùng `node scripts/demo/check-samples.mjs`. Lệnh chỉ đọc, in số lượng và trả mã 0 nếu khớp, 1 nếu khác, 2 nếu không kiểm tra được. Không so sánh bí mật, phiên đăng nhập, hàng đợi đang xử lý hoặc mã xác thực.
 
 ## Chạy Supabase khi mở Flutter thủ công
 

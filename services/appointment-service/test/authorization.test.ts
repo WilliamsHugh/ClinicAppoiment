@@ -28,6 +28,8 @@ beforeEach(() => {
   vi.stubEnv("USER_APPOINTMENT_INTERNAL_API_TOKEN", "appointment-to-user-test-token-at-least-32-bytes");
   vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => {
     const path = new URL(String(input)).pathname;
+    if (path === "/internal/v1/users/reception")
+      return Response.json({ success: true, data: { doctorIds: [doctorA, doctorB] } });
     if (path.startsWith("/internal/v1/patients/by-user/")) {
       const userId = path.split("/").at(-1);
       const id = userId === userPatientA ? patientA : userId === userPatientB ? patientB : null;
@@ -85,6 +87,26 @@ describe("appointment resource authorization", () => {
     const lookup = vi.mocked(fetch).mock.calls.find(([url]) => String(url).includes(`/doctors/by-user/${userDoctorA}`));
     expect(new Headers(lookup?.[1]?.headers).get("X-Internal-Token"))
       .toBe("doctor-internal-test-token-with-32-bytes");
+  });
+
+  it("scopes staff totals, detail, booking, confirmation and check-in to assigned doctors", async () => {
+    const visible = fixture(patientA, doctorA);
+    const hidden = fixture(patientB, doctorB);
+    const actor = headers(userStaff, "STAFF");
+    vi.mocked(fetch).mockImplementation(async () => Response.json({ success: true, data: { doctorIds: [doctorA] } }));
+    const list = await request(app).get("/api/v1/appointments?limit=1").set(actor);
+    expect(list.body.data).toMatchObject({ total: 1, items: [{ id: visible.id }] });
+    expect((await request(app).get(`/api/v1/appointments?doctorId=${doctorB}`).set(actor)).body.data.total).toBe(0);
+    const path = `/api/v1/appointments/${hidden.id}`;
+    expect((await request(app).get(path).set(actor)).status).toBe(403);
+    for (const action of ["confirm", "check-in", "cancel", "no-show", "reschedule"]) {
+      expect((await request(app).patch(path + "/" + action).set(actor).set("Idempotency-Key", crypto.randomUUID())
+        .send(action === "reschedule" ? slot : {})).status).toBe(403);
+    }
+    expect((await request(app).post("/api/v1/appointments").set(actor).set("Idempotency-Key", crypto.randomUUID())
+      .send({ ...slot, doctorId: doctorB, patientId: patientB })).status).toBe(403);
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ success: true, data: { doctorIds: null } }));
+    expect((await request(app).get("/api/v1/appointments").set(actor)).body.error.code).toBe("STAFF_UNASSIGNED");
   });
 
   it("lets STAFF and ADMIN perform only their contracted state operations", async () => {
@@ -187,8 +209,8 @@ describe("appointment state and input policy", () => {
   });
 
   it("fails closed for staff booking if User returns a mismatched patient mapping", async () => {
-    vi.mocked(fetch).mockResolvedValue(Response.json({ success: true,
-      data: { id: patientB, userId: userPatientA } }));
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ success: true, data: { doctorIds: [doctorA] } }))
+      .mockResolvedValue(Response.json({ success: true, data: { id: patientB, userId: userPatientA } }));
     const response = await request(app).post("/api/v1/appointments")
       .set(headers(userStaff, "STAFF")).set("Idempotency-Key", "mismatched-user-mapping")
       .send({ ...slot, patientId: patientA, doctorId: doctorA });

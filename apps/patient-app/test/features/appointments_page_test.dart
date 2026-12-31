@@ -20,6 +20,55 @@ const _session = AuthSession(
 );
 
 void main() {
+  testWidgets(
+      'refreshes on tab entry, foreground and every 15 seconds while visible',
+      (tester) async {
+    var calls = 0;
+    final api = ClinicApiClient(
+      tokenProvider: _session,
+      baseUrl: 'http://gateway.test',
+      transport: MockClient((_) async {
+        calls++;
+        return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': {
+                'items': <Object>[],
+                'page': 1,
+                'limit': 100,
+                'total': 0
+              },
+            }),
+            200,
+            headers: {'content-type': 'application/json'});
+      }),
+    );
+    Widget page(bool active) => MaterialApp(
+          home: AppointmentsPage(
+              tokenProvider: _session, api: api, active: active),
+        );
+    await tester.pumpWidget(page(false));
+    await tester.pumpAndSettle();
+    calls = 0;
+    await tester.pump(const Duration(seconds: 20));
+    expect(calls, 0);
+    await tester.pumpWidget(page(true));
+    await tester.pumpAndSettle();
+    expect(calls, 1);
+    await tester.pump(const Duration(seconds: 15));
+    await tester.pumpAndSettle();
+    expect(calls, 2);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump(const Duration(seconds: 30));
+    expect(calls, 2);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(calls, 3);
+    await tester.pumpWidget(page(false));
+    await tester.pump(const Duration(seconds: 30));
+    expect(calls, 3);
+  });
+
   testWidgets('appointment tabs fill the available width evenly',
       (tester) async {
     final client = ClinicApiClient(

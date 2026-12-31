@@ -18,7 +18,7 @@ const unique = {
   notifications: row => row.event_id,
   appointment_completions: row => row.record_id,
 };
-const keyOf = row => row.id ?? row.appointment_id;
+const keyOf = row => row.id ?? row.appointment_id ?? row.doctor_id ?? row.staff_id;
 
 export function compare(table, source, destination) {
   const ids = new Map(destination.map(row => [keyOf(row), row]));
@@ -39,7 +39,7 @@ export function compare(table, source, destination) {
   return { missing, conflicts };
 }
 
-export async function readSample(client, db) {
+export async function readSample(client, db, includeAssignments = false) {
   const data = {};
   await client.query("SET LOCAL TIME ZONE 'UTC'");
   for (const table of tables[db.key]) {
@@ -50,6 +50,10 @@ export async function readSample(client, db) {
       ? "WHERE status IN ('SENT','CANCELLED','FAILED')" : "";
     const result = await client.query(`SELECT ${projection} AS row FROM ${db.schema}.${table} t ${filter} ORDER BY 1`);
     data[table] = result.rows.map(entry => entry.row);
+  }
+  if (includeAssignments && db.key === "user") {
+    data.staff_assignments = (await client.query("SELECT staff_id, specialty_id FROM user_service.staff_assignments")).rows;
+    data.staff_doctors = (await client.query("SELECT doctor_id, staff_id FROM user_service.staff_doctors")).rows;
   }
   return data;
 }

@@ -9,7 +9,7 @@ import { doctorLookupBody, parse, uuid, verifyBody } from "../../validation.js";
 import { dayWindow } from "../availability/day-window.js";
 
 type RouteRepository = Pick<DoctorRepository,
-  "allSchedules" | "allTimeOffs" | "findDoctor" | "findDoctorByUser" | "findDoctorsByIds" | "listDoctors"
+  "receptionRoster" | "allSchedules" | "allTimeOffs" | "findDoctor" | "findDoctorByUser" | "findDoctorsByIds" | "listDoctors"
 >;
 
 export function createInternalDoctorRouter(
@@ -17,6 +17,14 @@ export function createInternalDoctorRouter(
   guards: Pick<DoctorGuards, "requireInternalCaller" | "requireDoctorByUserCaller">) {
   const router = Router();
   const { requireInternalCaller, requireDoctorByUserCaller } = guards;
+  router.get("/internal/v1/doctors/reception", wrap(async (req, res) => {
+    requireDoctorByUserCaller(req);
+    const query = parse(z.union([z.object({ doctorId: uuid }).strict(), z.object({ specialtyId: uuid }).strict()]), req.query);
+    const roster = await repository.receptionRoster(query);
+    if (!roster) throw new ApiError(404, "SPECIALTY_NOT_FOUND", "Specialty not found");
+    ok(res, roster);
+  }));
+
   router.get("/internal/v1/doctors/name-matches", wrap(async (req, res) => {
     requireInternalCaller(req);
     const query = parse(z.object({ q: z.string().trim().min(1).max(100),

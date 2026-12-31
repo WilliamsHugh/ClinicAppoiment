@@ -248,6 +248,7 @@ suite("Appointment PostgreSQL integration (disposable database only)", () => {
     const made = await repo.createBooking({ ...interval, createdBy: actorId }, "outage-key", interval);
     vi.stubEnv("NOTIFICATION_INTERNAL_API_TOKEN", "notification-internal-test-token-with-32-bytes");
     vi.stubEnv("USER_APPOINTMENT_INTERNAL_API_TOKEN", "appointment-to-user-test-token-at-least-32-bytes");
+    const recipientIds = [crypto.randomUUID(), crypto.randomUUID()];
     const sent: unknown[] = [];
     const userLookupTokens: string[] = [];
     let offline = true;
@@ -255,6 +256,10 @@ suite("Appointment PostgreSQL integration (disposable database only)", () => {
       if (String(input).includes("/patients/")) {
         userLookupTokens.push(new Headers(init?.headers).get("X-Internal-Token") ?? "");
         return Response.json({ success: true, data: { id: patientId, userId: actorId } });
+      }
+      if (String(input).includes("/users/reception?")) {
+        userLookupTokens.push(new Headers(init?.headers).get("X-Internal-Token") ?? "");
+        return Response.json({ success: true, data: { recipientIds } });
       }
       if (offline) return new Response(null, { status: 503 });
       sent.push(JSON.parse(String(init?.body)));
@@ -272,6 +277,12 @@ suite("Appointment PostgreSQL integration (disposable database only)", () => {
       "http://user", "http://notification", send as typeof fetch);
     for (let i = 0; i < 20; i++) await restarted.dispatchBatch();
     expect(sent).toContainEqual(expect.objectContaining({ eventId: pending.rows[0].id, type: "appointment.created" }));
+    for (const recipientUserId of recipientIds) {
+      expect(sent).toContainEqual(expect.objectContaining({
+        eventId: `${pending.rows[0].id}:reception:${recipientUserId}`, type: "appointment.created",
+        payload: expect.objectContaining({ recipientUserId, audience: "reception" })
+      }));
+    }
     expect(userLookupTokens.length).toBeGreaterThan(0);
     expect(userLookupTokens.every((token) => token === process.env.USER_APPOINTMENT_INTERNAL_API_TOKEN)).toBe(true);
     expect((await pool.query(`SELECT status FROM appointment_service.appointment_outbox_events WHERE id = $1`,

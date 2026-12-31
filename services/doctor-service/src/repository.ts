@@ -61,6 +61,18 @@ export class DoctorRepository {
     return page(this.pool, "doctor_service.specialties", conditions.join(" AND ") || "true", values,
       "name ASC, id ASC", filters, specialty);
   }
+  async receptionRoster(query: { specialtyId: string } | { doctorId: string }) {
+    const result = await this.pool.query(
+      `SELECT s.id AS "specialtyId", s.is_active AS active,
+        COALESCE(jsonb_agg(jsonb_build_object('id', d.id, 'isActive', d.is_active))
+          FILTER (WHERE d.id IS NOT NULL), '[]') AS doctors
+       FROM doctor_service.specialties s LEFT JOIN doctor_service.doctors d ON d.specialty_id = s.id
+       WHERE s.id = COALESCE($1::uuid, (SELECT specialty_id FROM doctor_service.doctors WHERE id = $2))
+       GROUP BY s.id`,
+      ["specialtyId" in query ? query.specialtyId : null, "doctorId" in query ? query.doctorId : null]);
+    return result.rows[0] ?? null;
+  }
+
   async findSpecialty(id: string) {
     const result = await this.pool.query("SELECT * FROM doctor_service.specialties WHERE id = $1", [id]);
     return result.rows[0] ? specialty(result.rows[0]) : null;

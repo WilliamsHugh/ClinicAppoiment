@@ -46,6 +46,7 @@ class _PatientShellState extends State<PatientShell> {
       navigate: (path) => _selectPath(routes, path),
       onBookingSelection: (_) => setState(() => _appointmentsRevision++),
       appointmentsRevision: _appointmentsRevision,
+      appointmentsVisible: routes[_selectedIndex].path == AppRoutes.appointments,
       recordsRevision: _recordsRevision,
       doctorApiClient: widget.doctorApiClient,
       apiClient: widget.apiClient,
