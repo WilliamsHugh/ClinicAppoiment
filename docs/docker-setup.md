@@ -2,6 +2,8 @@
 
 Chạy các lệnh từ thư mục gốc. Đã kiểm tra trên Linux với Node.js 22.23.2, npm 10.9.8 và Docker Compose 5.3.1. Dùng plugin Compose hỗ trợ `include` và `!reset`. Lần đầu cần Internet để tải package và image.
 
+Trên Windows và macOS, [cài Android Emulator](android-setup.md) rồi [mở web và chạy Flutter thủ công](../apps/patient-app/README.md#chạy-flutter-với-hot-reload). Hai lệnh Compose tự mở giao diện bên dưới sử dụng `xdg-open` và script shell trên Linux.
+
 ## Demo trên desktop Linux
 
 Mở Docker Desktop hoặc Docker Engine. Chuẩn bị Git, Node.js 22, npm, Flutter, Android SDK, JDK 17, một máy ảo Android và `xdg-open`. Chạy `npm ci` một lần sau khi clone. Dùng Docker Compose có hỗ trợ [provider](https://docs.docker.com/compose/how-tos/provider-services/), đã kiểm tra với 5.3.1. Từ thư mục gốc chạy
@@ -12,9 +14,9 @@ docker compose -f compose.demo.yaml create
 
 Compose gọi [script trên máy](../scripts/demo/present.mjs) ở bước `create`. Script chuẩn bị APK riêng, khởi động 10 container của `hh-show` nếu cần, kiểm tra các ứng dụng, mở [Web quản lý](http://localhost:15174/auth) rồi cài và mở app trên Android Emulator. Nếu chưa mở máy ảo, script chọn AVD duy nhất. Nếu đã tạo nhiều AVD, mở trước một máy hoặc đặt `HH_AVD=Pixel_API_35` trước lệnh. Trình duyệt và Android chạy trên máy Linux. Không cần cắm điện thoại.
 
-Web dùng Gateway cổng 18080. Android dùng `10.0.2.2:18080` và package `com.clinic.patient_app.demo` riêng. Xem thông tin tài khoản mẫu trong `.local-demo/desktop/fixtures.env` trước khi chia sẻ màn hình. Dùng [hướng dẫn đăng nhập theo vai trò](demo-scenarios.md#2-đăng-nhập-và-quan-sát) với file này. Các lệnh kiểm thử tự động ở phần A dùng môi trường khác.
+Web dùng Gateway cổng 18080. Android dùng `10.0.2.2:18080` và package `com.clinic.patient_app.demo` riêng. Xem thông tin tài khoản mẫu trong `.local-demo/desktop/fixtures.env` trước khi chia sẻ màn hình. Xem [đăng nhập trên Web](../apps/clinic-management-web/README.md#đăng-nhập-trên-máy-trình-diễn) và [đăng nhập trên Android](../apps/patient-app/README.md#mở-nhanh-trên-linux). Các lệnh kiểm thử tự động ở phần A dùng môi trường khác.
 
-Chạy lại cùng lệnh để mở lại hai giao diện. Khi mã Flutter thay đổi, script build lại APK. Để ép build sau khi nâng SDK, xóa riêng `.local-demo/desktop/patient.apk.sha256`. Khi thay đổi backend hoặc Web, chạy `HH_DESKTOP_DEMO=1 npm run demo:up` để build lại image. Dùng các lệnh dưới đây khi cần xem trạng thái.
+Chạy lại cùng lệnh để mở lại hai giao diện. Khi mã Flutter thay đổi, script build lại APK. Để ép build sau khi nâng SDK, xóa riêng `.local-demo/desktop/patient.apk.sha256`. Khi thay đổi backend hoặc Web, chạy `HH_DESKTOP_DEMO=1 npm run demo:up` để build lại image. Để chạy riêng Flutter khi sửa mã, xem [hướng dẫn hot reload](../apps/patient-app/README.md#chạy-flutter-với-hot-reload). Dùng các lệnh dưới đây khi cần xem trạng thái.
 
 ```sh
 docker compose -p hh-show ps
@@ -60,6 +62,22 @@ Dừng container không xóa database Supabase. Không dùng `docker compose up`
 - Bộ mẫu riêng `.local-demo/desktop/samples.json` chỉ được phục hồi vào database demo trống. Cần giữ cả thư mục `.local-demo/desktop/` trên máy này. Những file riêng này không vào Git hoặc image. Máy clone mới không có bộ mẫu này sẽ tự tạo bộ demo mặc định.
 - Không có đồng bộ liên tục. Khi demo đang chạy và vẫn chỉ có dữ liệu thử, dùng `node scripts/demo/check-samples.mjs` để so sánh ở chế độ chỉ đọc. Mã thoát 0 khi khớp, 1 khi có khác biệt, 2 khi không kiểm tra được. Lệnh chỉ in số lượng theo bảng.
 
+## Chạy Supabase khi mở Flutter thủ công
+
+Trên PowerShell, Bash hoặc Zsh, mở terminal ở gốc repo với Node.js 22 và Docker đang chạy. Hoàn tất các bước 1–3 ở [phần C](#c-kết-nối-các-database-hiện-có). Tránh chạy đồng thời các worker trỏ tới cùng database trên nhiều máy. **Bản này dùng dữ liệu thật**, kể cả khi worker thực hiện tác vụ nền.
+
+Lệnh dưới đây gọi cùng [mã kiểm tra cấu hình và khởi động](../scripts/demo/supabase.mjs) với bản Linux. Lệnh kiểm tra năm đích Supabase và các file CA trước khi mở project `hh-supabase`.
+
+```sh
+node --input-type=module -e "import { init, start } from './scripts/demo/supabase.mjs'; try { init(); start(console.log) } catch { console.error('Check .env, certificates and Docker'); process.exitCode = 1 }"
+```
+
+Kiểm tra [Gateway 28080](http://127.0.0.1:28080/health), mở [Web 25174](http://localhost:25174/auth) rồi [chọn thiết bị Android](../apps/patient-app/README.md#2-chọn-thiết-bị-android) và chạy bản `supabase`. Để dừng các container mà vẫn giữ dữ liệu trên cloud, chạy từ gốc repo
+
+```sh
+node --input-type=module -e "import { compose } from './scripts/demo/supabase.mjs'; compose(['down'])"
+```
+
 ## Chạy riêng các container
 
 | | Demo cô lập để kiểm thử | Dùng database đã cấu hình |
@@ -102,14 +120,20 @@ Lệnh trên gỡ container và mạng `hh-demo`, xóa manifest `identities.json
 
 ## B. Flutter trên Android
 
-Flutter chạy ngoài Compose. Cần Flutter SDK có trên PATH hoặc tại `.tools/flutter/bin/flutter`, Android SDK, JDK 17 và thiết bị. Các lệnh dưới đây dùng Bash.
+Trên máy mới, [cài Flutter và tạo máy ảo Android](android-setup.md). [README Flutter](../apps/patient-app/README.md) hướng dẫn chọn thiết bị, chạy từ gốc repo hoặc từ `apps/patient-app`, dùng điện thoại USB và xử lý lỗi Gradle.
+
+| Backend đang chạy | Gateway từ Android Emulator | Package Android |
+| --- | --- | --- |
+| Demo trên desktop (`hh-show`) | `http://10.0.2.2:18080` | `com.clinic.patient_app.demo` |
+| Supabase trên desktop (`hh-supabase`) | `http://10.0.2.2:28080` | `com.clinic.patient_app.supabase` |
+| Demo kiểm thử ở phần A (`hh-demo`) | `http://10.0.2.2:8080` | `com.clinic.patient_app` |
+
+Với môi trường kiểm thử ở phần A, chạy từ gốc repo trong Bash/Zsh và thay `emulator-5554` bằng ID do lệnh đầu tiên trả về. Trên Windows, mở PowerShell mới tại `apps/patient-app`, chạy `flutter pub get`, `flutter devices` rồi `flutter run -d emulator-5554` với ID tương ứng.
 
 ```sh
 scripts/flutter-patient.sh devices
-scripts/flutter-patient.sh run --device emulator-5554
+PATIENT_APP_API_BASE_URL=http://10.0.2.2:8080 npm run dev:patient -- --device emulator-5554
 ```
-
-Thay `emulator-5554` bằng ID thật trên máy. Mặc định Android Emulator gọi Gateway qua `http://10.0.2.2:8080`. Nếu dùng điện thoại Android qua USB, có thể dùng `adb reverse tcp:8080 tcp:8080` và đặt `PATIENT_APP_API_BASE_URL=http://127.0.0.1:8080` trước lệnh chạy. Không cần mở database hay cổng service ra LAN. Đã kiểm chứng trên máy ảo API 35.
 
 ## C. Kết nối các database hiện có
 
@@ -118,8 +142,9 @@ Chỉ dùng chế độ này sau khi rà schema và xác định có thể cho c
 1. Nếu chưa có `.env`, sao chép [.env.example](../.env.example) vào `.env` tại gốc, giữ file hiện có nếu đã cấu hình. Điền năm URL riêng, thông tin Auth của User và các token nội bộ theo từng cặp gọi.
 2. Đặt CA dạng PEM tại `.local-certs/supabase-ca.crt` hoặc trỏ `CLINIC_DATABASE_CA_FILE` đến file tuyệt đối. Giữ xác minh chứng chỉ TLS. Nếu các project dùng CA khác nhau, cung cấp bundle phù hợp. Tiến trình Node trong container cần đọc được file mount.
 3. Chạy `docker compose config --quiet` để kiểm tra biến bắt buộc mà không in giá trị. Lệnh này chưa kiểm tra schema, chứng chỉ hay đăng nhập.
-4. Khi đã sẵn sàng cho việc ghi dữ liệu, dừng demo rồi dùng `npm run docker:up`, `npm run docker:status` và `npm run docker:health`. Lệnh khởi động không tự seed hoặc chạy migration lên cloud. Đọc [khác biệt đã biết](database-audit-report.md) trước khi quyết định nâng cấp.
-5. `npm run docker:logs` theo dõi phần cuối log và `npm run docker:down` dừng ứng dụng. Không chia sẻ log thô, cấu hình đã nội suy hoặc thông tin kết nối.
+4. Để mở cả Web và Flutter, chọn [Supabase trên desktop Linux](#supabase-trên-desktop-linux) hoặc [khởi động thủ công](#chạy-supabase-khi-mở-flutter-thủ-công). Bản Demo `hh-show` có thể tiếp tục chạy. Hai bản dùng cổng khác nhau.
+5. Nếu chỉ cần project `health-human` trên cổng mặc định, kiểm tra cổng 5174 và 8080 đang trống và dừng `hh-supabase` trước để tránh trùng worker. Dùng `npm run docker:up`, `npm run docker:status` và `npm run docker:health`. Lệnh khởi động không tự seed hoặc chạy migration lên cloud. Đọc [khác biệt đã biết](database-audit-report.md) trước khi quyết định nâng cấp.
+6. `npm run docker:logs` theo dõi phần cuối log và `npm run docker:down` dừng ứng dụng. Không chia sẻ log thô, cấu hình đã nội suy hoặc thông tin kết nối.
 
 File [compose.yaml](../compose.yaml) nạp [cấu hình ứng dụng](../infrastructure/compose/docker-compose.yml). `NEXT_PUBLIC_API_BASE_URL` được gắn vào Web lúc build. Nếu đổi cổng, đồng bộ URL trình duyệt, CORS, địa chỉ Gateway và cấu hình Android rồi build lại Web.
 
@@ -128,7 +153,7 @@ File [compose.yaml](../compose.yaml) nạp [cấu hình ứng dụng](../infrast
 | Biểu hiện | Kiểm tra |
 | --- | --- |
 | Lỗi `include` hoặc `!reset` | Xem `docker compose version` và dùng plugin có hỗ trợ hai cú pháp trên |
-| Cổng 5174 hoặc 8080 bận | Xem `docker compose ls` và tiến trình đang giữ cổng. Dừng đúng stack mình vừa chạy |
-| `/health` trả 200 nhưng luồng nghiệp vụ lỗi | Xem `demo:status`, `demo:health` và trạng thái từng service trên trang ADMIN |
+| Cổng Web hoặc Gateway bận | Xem `docker compose ls` và tiến trình đang giữ cổng. Dừng đúng stack mình vừa chạy |
+| `/health` trả 200 nhưng luồng nghiệp vụ lỗi | Xem `docker compose -p hh-show ps` hoặc `docker compose -p hh-supabase ps` theo bản đang chạy. Với `hh-demo`, dùng `npm run demo:health` |
 | Lỗi xác minh TOTP sau lượt test | Chờ sang chu kỳ 30 giây tiếp theo, kiểm tra giờ máy, dùng đúng secret của lần tạo fixture |
-| Trình bày lại sau khi dừng Docker | Dùng `demo:up`. Nếu container tạm đã mất dữ liệu và trạng thái không nhất quán, chạy `demo:down` rồi `demo:up` sau khi chấp nhận mất dữ liệu demo |
+| Mở lại sau khi dừng Docker | Chạy lại lệnh `create` của đúng bản desktop. Chỉ dùng `npm run demo:up` cho môi trường kiểm thử `hh-demo` |
