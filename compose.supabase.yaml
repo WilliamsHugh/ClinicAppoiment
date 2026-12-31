@@ -1,0 +1,6 @@
+# Linux desktop with live Supabase databases. No migrations or seed on startup.
+name: hh-supabase-desktop
+services:
+  presentation:
+    provider:
+      type: ./scripts/demo/present.mjs

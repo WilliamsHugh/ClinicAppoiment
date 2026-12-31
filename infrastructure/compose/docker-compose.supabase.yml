@@ -1,0 +1,16 @@
+# Only start cloud-connected workers on explicit request.
+services:
+  api-gateway:
+    restart: "no"
+  user-service:
+    restart: "no"
+  doctor-service:
+    restart: "no"
+  appointment-service:
+    restart: "no"
+  medical-record-service:
+    restart: "no"
+  notification-service:
+    restart: "no"
+  clinic-management-web:
+    restart: "no"

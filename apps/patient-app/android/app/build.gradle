@@ -20,8 +20,11 @@ android {
 
     defaultConfig {
         applicationId = "com.clinic.patient_app"
-        if (project.hasProperty("hhDesktopDemo")) {
-            applicationIdSuffix = ".demo"
+        def variant = project.findProperty("hhDesktopVariant")
+        manifestPlaceholders["clinicLabel"] = "Health&Human"
+        if (variant in ["demo", "supabase"]) {
+            applicationIdSuffix = "." + variant
+            manifestPlaceholders["clinicLabel"] = "Health&Human " + variant.capitalize()
         }
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion

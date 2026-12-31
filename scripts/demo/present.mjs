@@ -12,13 +12,17 @@ import { fileURLToPath } from "node:url";
 const report = (type, message) => console.log(JSON.stringify({ type, message }));
 const args = process.argv.slice(2);
 if (args.includes("metadata")) process.exit(0);
-if (!args.includes("--project-name=hh-desktop") || args.at(-1) !== "presentation") {
-  report("error", "Run docker compose -f compose.demo.yaml create from the repository root.");
+const cloud = args.includes("--project-name=hh-supabase-desktop");
+if ((!cloud && !args.includes("--project-name=hh-desktop")) || args.at(-1) !== "presentation") {
+  report("error", "Use compose.demo.yaml or compose.supabase.yaml from the repository root.");
   process.exit(1);
 }
 process.chdir(fileURLToPath(new URL("../../", import.meta.url)));
-process.env.HH_DESKTOP_DEMO = "1";
-const { compose, directory, gatewayPort, webPort, port, init } = await import("./runtime.mjs");
+if (!cloud) process.env.HH_DESKTOP_DEMO = "1";
+const stack = cloud ? await import("./supabase.mjs") : await import("./runtime.mjs");
+const { compose, directory, gatewayPort, webPort, init } = stack;
+const variant = cloud ? "supabase" : "demo";
+const applicationId = "com.clinic.patient_app." + variant;
 const web = `http://localhost:${webPort}/auth`;
 const sdk = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || join(homedir(), "Android/Sdk");
 const adb = join(sdk, "platform-tools/adb");
@@ -82,25 +86,22 @@ function patientApk() {
   }
   const fingerprint = hash.digest("hex");
   if (existsSync(apk) && existsSync(stamp) && readFileSync(stamp, "utf8") === fingerprint) return apk;
-  phase("Building Flutter demo APK");
+  phase("Building Flutter APK for " + variant);
   run("scripts/flutter-patient.sh", ["build", "--debug"], {
     FLUTTER_BIN: flutter.startsWith(".") ? join(process.cwd(), flutter) : flutter,
     PATIENT_APP_API_BASE_URL: `http://10.0.2.2:${gatewayPort}`,
-    ORG_GRADLE_PROJECT_hhDesktopDemo: "1",
+    ORG_GRADLE_PROJECT_hhDesktopVariant: variant,
     GRADLE_OPTS: "-Dorg.gradle.daemon=false -Dorg.gradle.workers.max=2 -Dorg.gradle.jvmargs=-Xmx1536m",
   }, 600000);
   const output = join(app, "build/app/outputs");
   const metadata = JSON.parse(readFileSync(join(output, "apk/debug/output-metadata.json")));
-  if (metadata.applicationId !== "com.clinic.patient_app.demo") throw Error("package");
+  if (metadata.applicationId !== applicationId) throw Error("package");
   copyFileSync(join(output, "flutter-apk/app-debug.apk"), apk);
   writeFileSync(stamp, fingerprint);
   return apk;
 }
 
-async function present() {
-  init();
-  // Finish Gradle before the Docker build and emulator compete for RAM.
-  const apk = patientApk();
+function startDemo() {
   phase("Checking hh-show");
   const health = () => run("npm", ["run", "demo:health"], { HH_DESKTOP_DEMO: "1" }, 60000);
   const existing = existsSync(join(directory, "identities.json")) &&
@@ -115,7 +116,16 @@ async function present() {
     phase("Checking all seven applications");
     health();
   }
-  if (port("api-gateway", 8080) !== gatewayPort || port("clinic-management-web", 5174) !== webPort) throw Error("ports");
+  if (stack.port("api-gateway", 8080) !== gatewayPort || stack.port("clinic-management-web", 5174) !== webPort) throw Error("ports");
+}
+
+async function present() {
+  phase("Validating configuration for " + variant);
+  init();
+  // Finish Gradle before the Docker build and emulator compete for RAM.
+  const apk = patientApk();
+  if (cloud) stack.start(phase);
+  else startDemo();
   for (const url of [web, `http://127.0.0.1:${gatewayPort}/health`]) {
     const response = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(10000) });
     await response.body?.cancel();
@@ -127,21 +137,22 @@ async function present() {
   phase("Installing and opening Health&Human on " + id);
   run(adb, ["-s", id, "install", "-r", apk], {}, 90000);
   const result = run(adb, ["-s", id, "shell", "am", "start", "-W", "-S", "-n",
-    "com.clinic.patient_app.demo/com.clinic.patient_app.MainActivity"]);
+    applicationId + "/com.clinic.patient_app.MainActivity"]);
   if (!result.includes("Status: ok")) throw Error("launch");
   phase("Checking Gateway from Android");
   const status = run(adb, ["-s", id, "shell",
     `printf 'GET /health HTTP/1.0\\r\\nHost: 10.0.2.2\\r\\n\\r\\n' | toybox nc -w 5 10.0.2.2 ${gatewayPort} | head -1`]);
   if (!status.includes(" 200 ")) throw Error("gateway");
-  run(adb, ["-s", id, "shell", "pidof", "com.clinic.patient_app.demo"]);
+  run(adb, ["-s", id, "shell", "pidof", applicationId]);
   report("info", "Ready: " + web + " and " + id);
 }
 
 try {
   if (args.includes("up")) await present();
   else if (args.includes("down")) {
-    phase("Stopping hh-show");
-    if (existsSync(join(directory, "fixtures.env"))) run("npm", ["run", "demo:down"], { HH_DESKTOP_DEMO: "1" }, 180000);
+    phase("Stopping " + stack.project);
+    if (cloud) compose(["down"]);
+    else if (existsSync(join(directory, "fixtures.env"))) run("npm", ["run", "demo:down"], { HH_DESKTOP_DEMO: "1" }, 180000);
   } else throw Error("action");
 } catch (error) {
   const hint = error.message === "multiple" ? "Keep a single Android emulator running."
