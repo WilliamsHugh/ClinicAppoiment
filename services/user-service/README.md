@@ -1,8 +1,14 @@
 # User Service
 
+To run Web and Flutter together, see the [project setup](../../README.md) for local demo and live Supabase, including [Android Emulator setup on Windows, Linux and macOS](../../docs/android-setup.md). The commands below are for service development and testing.
+
 Member 2 owns this service. The [refactor notes](../../docs/archive/2026-12-14-consolidation/backend-refactor.md)
 record the completed M2-USER-005 work. Dependencies include User PostgreSQL, Supabase Auth,
 Gateway caller credentials, and authenticated Doctor/Appointment patient-scope APIs.
+
+## Run the service locally
+
+Copy `services/user-service/.env.example` to `services/user-service/.env` and configure a dedicated User database, Supabase Auth and caller credentials. After `npm ci`, run `npm run dev:user` from the repository root against a migrated database. Review the [database audit](../../docs/database-audit-report.md) before applying migrations to an existing project.
 
 ## Source structure
 
