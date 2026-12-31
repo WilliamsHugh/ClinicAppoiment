@@ -9,6 +9,10 @@
     "packages/*"
   ],
   "scripts": {
+    "start:demo": "node scripts/demo/present.mjs demo",
+    "start:supabase": "node scripts/demo/present.mjs supabase",
+    "stop:demo": "node scripts/demo/present.mjs demo down",
+    "stop:supabase": "node scripts/demo/present.mjs supabase down",
     "demo:up": "npm run build -w @clinic/shared-types -w @clinic/user-service && node scripts/demo/index.mjs up",
     "demo:status": "node scripts/demo/index.mjs status",
     "demo:health": "node scripts/demo/index.mjs health",

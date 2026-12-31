@@ -73,7 +73,8 @@ export function settings() {
 }
 
 export function compose(args, capture = false, input) {
-  const env = Object.fromEntries(["PATH", "HOME", "USERPROFILE", "SystemRoot", "DOCKER_CONFIG", "XDG_RUNTIME_DIR", "TMPDIR"]
+  const env = Object.fromEntries(["PATH", "HOME", "USERPROFILE", "SystemRoot", "DOCKER_CONFIG", "XDG_RUNTIME_DIR",
+    "TMPDIR", "TEMP", "TMP", "LOCALAPPDATA", "APPDATA", "ProgramData", "PATHEXT"]
     .filter(k => process.env[k]).map(k => [k, process.env[k]]));
   return execFileSync("docker", ["compose", "-p", project, "--env-file", configFile,
     "-f", "infrastructure/compose/docker-compose.yml", "-f", "infrastructure/compose/docker-compose.demo.yml", ...args],

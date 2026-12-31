@@ -1,3 +1,4 @@
+import { loadSampleLogin } from "./modules/auth/sample-login.js";
 import { readFileSync } from "node:fs";
 import { Pool, types } from "pg";
 import { UserRepository } from "./repository.js";
@@ -48,7 +49,7 @@ export function createRuntimeApp() {
   });
 
   return createApp({ repository, sessionService, mfaService, authProvider, internalCredentials,
-    patientScope, passwordRecovery: {
+    sampleLogin: loadSampleLogin(mfaService, sessionService), patientScope, passwordRecovery: {
       mode: process.env.PASSWORD_RECOVERY_MODE || "link",
       redirectTo: process.env.PASSWORD_RECOVERY_REDIRECT_URL,
       contextKey: process.env.PASSWORD_RECOVERY_CONTEXT_KEY,

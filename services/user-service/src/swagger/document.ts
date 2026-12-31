@@ -102,6 +102,11 @@ export const swaggerDocument = {
       } } },
     } },
     "/api/v1/auth/password/change": { post: { summary: "Đổi mật khẩu trong phiên" } },
+    "/api/v1/users/settings/sample-login": {
+      get: { summary: "ADMIN kiểm tra yêu cầu nhập TOTP của tài khoản mẫu", responses: { "200": internalSuccess("SampleLoginStatus") } },
+      patch: { summary: "ADMIN bật lại hoặc tạm ngừng nhập TOTP đăng nhập trong 2 giờ",
+        responses: { "200": internalSuccess("SampleLoginStatus") } },
+    },
     "/api/v1/users": { get: { summary: "Danh sách người dùng (ADMIN)" } },
     "/api/v1/users/{id}": { get: { summary: "Xem chi tiết người dùng (ADMIN)", parameters: [uuidParameter("id")] } },
     "/api/v1/users/{id}/status": { patch: { summary: "Cập nhật trạng thái người dùng (ADMIN)", parameters: [uuidParameter("id")] } },
@@ -202,6 +207,17 @@ Object.assign(mutableDocument.components.schemas, {
     properties: { refreshToken: { type: "string", minLength: 1 } } },
   UserProfileUpdate: { type: "object", additionalProperties: false,
     properties: { fullName: { type: "string", minLength: 2, maxLength: 120 }, phone: { type: "string", nullable: true } } },
+  SampleLoginStatus: { type: "object", required: ["available", "requireTotp", "expiresAt"], properties: {
+    available: { type: "boolean" }, requireTotp: { type: "boolean" },
+    expiresAt: { type: "string", format: "date-time", nullable: true },
+  } },
+  SampleLoginUpdate: { oneOf: [
+    { type: "object", additionalProperties: false, required: ["requireTotp"], properties: { requireTotp: { type: "boolean", enum: [true] } } },
+    { type: "object", additionalProperties: false, required: ["requireTotp", "verificationProofId"], properties: {
+      requireTotp: { type: "boolean", enum: [false] },
+      verificationProofId: { type: "string", format: "uuid", description: "AUTHORIZE_SENSITIVE_OPERATION with operation PAUSE_SAMPLE_LOGIN_TOTP" },
+    } },
+  ] },
   UserStatusUpdate: { type: "object", required: ["status", "verificationProofId"], additionalProperties: false,
     properties: {
       status: { type: "string", enum: ["ACTIVE", "INACTIVE", "LOCKED"] },
@@ -297,6 +313,8 @@ const errorStatusesByOperation: Record<string, string[]> = {
   "POST /api/v1/auth/password/recovery/exchange": ["400", "429", "503"],
   "POST /api/v1/auth/password/reset": ["400", "403", "429", "503"],
   "POST /api/v1/auth/password/change": ["400", "401", "403", "429", "503"],
+  "GET /api/v1/users/settings/sample-login": ["401", "403", "503"],
+  "PATCH /api/v1/users/settings/sample-login": ["400", "401", "403", "503"],
   "GET /api/v1/users": ["400", "401", "403"],
   "GET /api/v1/users/{id}": ["400", "401", "403", "404"],
   "PATCH /api/v1/users/{id}/status": ["400", "401", "403", "404"],
@@ -350,6 +368,7 @@ const requestBodySchemas: Record<string, string> = {
   "POST /internal/v1/auth/mfa/proofs/verify": "ProofVerifyRequest",
   "POST /internal/v1/mfa/verify-proof": "ProofVerifyRequest",
   "POST /internal/v1/patients/lookup": "BatchPatientLookupRequest",
+  "PATCH /api/v1/users/settings/sample-login": "SampleLoginUpdate",
   "PATCH /api/v1/users/{id}/status": "UserStatusUpdate",
   "PATCH /api/v1/users/{id}/role": "UserRoleUpdate",
   "PATCH /api/v1/users/me": "UserProfileUpdate",

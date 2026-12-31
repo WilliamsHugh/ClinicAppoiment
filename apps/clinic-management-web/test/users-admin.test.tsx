@@ -358,6 +358,45 @@ describe("Users & Roles Admin Components (M3-WEB-021)", () => {
       expect(host.textContent).toContain("Không có quyền quản lý tài khoản");
     });
 
+    it("confirms a two-hour sample login pause with a scoped proof and restores immediately", async () => {
+      currentSession = makeSession("ADMIN");
+      const updates: unknown[] = [];
+      const settings = "/api/v1/users/settings/sample-login";
+      let requireTotp = true;
+      let context;
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+        const { pathname } = new URL(String(input));
+        const body = init?.body && JSON.parse(String(init.body));
+        if (pathname === settings) {
+          if (init?.method === "PATCH") {
+            updates.push(body);
+            requireTotp = body.requireTotp;
+          }
+          return envelope({ available: true, requireTotp, expiresAt: requireTotp ? null : new Date(Date.now() + 7200000).toISOString() });
+        }
+        if (pathname.endsWith("/challenges")) {
+          context = body.context;
+          return envelope({ challengeId: "challenge" });
+        }
+        if (pathname.endsWith("/verify")) return envelope({ authorization: { proofId: "one-use" } });
+        return envelope({ items: mockUsers });
+      });
+      const button = (text: string) => Array.from(host.querySelectorAll("button")).find(b => b.textContent?.trim() === text)!;
+      await act(async () => root.render(<UsersPanel />));
+      await act(async () => button("Tạm tắt TOTP đăng nhập").click());
+      expect(button("Tạm tắt trong 2 giờ").disabled).toBe(true);
+      await act(async () => changeInput(host.querySelector("#auth-totp")!, "123456"));
+      await act(async () => button("Tạm tắt trong 2 giờ").click());
+      expect(context).toEqual({ operation: "PAUSE_SAMPLE_LOGIN_TOTP" });
+      expect(updates).toEqual([{ requireTotp: false, verificationProofId: "one-use" }]);
+      expect(host.textContent).toContain("Tự bật TOTP lúc");
+      await act(async () => button("Bật lại TOTP đăng nhập").click());
+      expect(host.querySelector("#auth-totp")).toBeNull();
+      await act(async () => button("Bật lại TOTP").click());
+      expect(updates[1]).toEqual({ requireTotp: true });
+      expect(button("Tạm tắt TOTP đăng nhập")).toBeTruthy();
+    });
+
     it("loads and displays user list for ADMIN", async () => {
       currentSession = makeSession("ADMIN", "u-1");
 
@@ -388,7 +427,7 @@ describe("Users & Roles Admin Components (M3-WEB-021)", () => {
       const fetchedUrls: string[] = [];
       vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
         const url = new URL(String(input));
-        fetchedUrls.push(url.toString());
+        if (url.pathname === "/api/v1/users") fetchedUrls.push(url.toString());
         return envelope({ items: mockUsers }, { page: 1, limit: 10, total: 3 });
       });
 

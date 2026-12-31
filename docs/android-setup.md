@@ -1,6 +1,6 @@
 # Cài Flutter và Android Emulator trên máy mới
 
-Làm một lần trên **mỗi máy** chạy app bệnh nhân. Nếu đã có thiết bị Android trong `flutter devices`, chuyển đến [chạy app với Gateway](../apps/patient-app/README.md#chạy-flutter-với-hot-reload). Nếu đã cài Android Studio nhưng danh sách máy ảo trống, bắt đầu từ [tải các gói Android](#2-tải-các-gói-android) rồi [tạo máy ảo](#4-tạo-máy-ảo-đầu-tiên).
+Trên **Windows x64**, bạn có thể [tự cài máy ảo bằng một lệnh](#tự-cài-máy-ảo-trên-windows) sau khi chuẩn bị các công cụ ở mục 1. Nếu đã có thiết bị Android trong `flutter devices`, chuyển đến [chạy app với Gateway](../apps/patient-app/README.md#chạy-flutter-với-hot-reload). Nếu đã cài Android Studio nhưng danh sách máy ảo trống, bắt đầu từ [tải các gói Android](#2-tải-các-gói-android) rồi [tạo máy ảo](#4-tạo-máy-ảo-đầu-tiên).
 
 Cấu hình đã chạy trên Linux gồm Flutter 3.47.3 stable (Dart 3.13.3), JDK 17, Android SDK Platform 36 và máy ảo Android 15 API 35. Dùng cùng bản Flutter trên các máy để giảm chênh lệch khi build. [pubspec.lock](../apps/patient-app/pubspec.lock) hiện cần Dart từ 3.11 đến dưới 4. Flutter SDK đã kèm Dart.
 
@@ -12,7 +12,7 @@ Cấu hình đã chạy trên Linux gồm Flutter 3.47.3 stable (Dart 3.13.3), J
 2. Tải bản Windows từ [kho Flutter SDK](https://docs.flutter.dev/install/archive). Giải nén vào `C:\dev` sao cho có `C:\dev\flutter\bin\flutter.bat`. Dùng thư mục có quyền ghi, đường dẫn ngắn và không có khoảng trắng. [Hướng dẫn giải nén Flutter](https://docs.flutter.dev/install/manual).
 3. Tìm **Edit environment variables for your account** trong Start. Ở **User variables → Path → Edit → New**, thêm `C:\dev\flutter\bin`. Giữ nguyên các mục cũ. Đóng rồi mở lại PowerShell và IDE sau khi đổi biến.
 4. Cài [JDK 17](https://adoptium.net/temurin/releases/?version=17) bản JDK. Nếu dùng trình cài đặt MSI, bật tùy chọn đặt `JAVA_HOME` và thêm Java vào `Path`. Nếu đặt thủ công, `JAVA_HOME` trỏ tới thư mục JDK chứa `bin\javac.exe`, thêm `%JAVA_HOME%\bin` vào Path.
-5. Tải [Android Studio](https://developer.android.com/studio), chạy file `.exe`, chọn Android Virtual Device nếu được hỏi. Mở Studio, chọn **Standard** trong Setup Wizard, chấp nhận giấy phép và đợi tải xong. Có thể cài bổ sung máy ảo ở bước 4.
+5. **Chỉ cần khi cài thủ công** · Tải [Android Studio](https://developer.android.com/studio), chạy file `.exe`, chọn Android Virtual Device nếu được hỏi. Mở Studio, chọn **Standard** trong Setup Wizard, chấp nhận giấy phép và đợi tải xong. Có thể cài bổ sung máy ảo ở bước 4.
 
 Trong PowerShell mới, kiểm tra đúng bản SDK và Java.
 
@@ -21,6 +21,23 @@ Get-Command git, flutter, javac
 flutter --version
 javac -version
 ```
+
+### Tự cài máy ảo trên Windows
+
+Sau các bước 1–4 ở trên, cài Node.js 22.13+ và Docker Desktop dùng Linux containers. Mở PowerShell tại **gốc repo** rồi chạy
+
+```powershell
+npm.cmd run start:demo
+```
+
+Để dùng dữ liệu thật, [chuẩn bị Supabase](docker-setup.md#c-kết-nối-các-database-hiện-có) rồi chọn `npm.cmd run start:supabase`. Cả hai lệnh dùng chung bộ công cụ Android trên máy Windows.
+
+1. Script tìm SDK theo thứ tự `ANDROID_HOME`, `ANDROID_SDK_ROOT`, `%LOCALAPPDATA%\Android\Sdk`. Nếu đã cài SDK ở ổ khác, đặt `$env:ANDROID_HOME = 'D:\Android\Sdk'` theo vị trí thực tế trước khi chạy.
+2. Nếu cần công cụ mà máy chưa có, script hỏi ý kiến trước khi tải [Android Command-line Tools](https://developer.android.com/studio#command-tools) từ Google và kiểm tra SHA-256 trước khi giải nén. Đọc giấy phép và chỉ nhập `y` nếu đồng ý. [sdkmanager](https://developer.android.com/tools/sdkmanager) có thể hỏi thêm khi cài Platform-Tools, Emulator, Platform 36, Build-Tools 36.0.0 hoặc ảnh Android.
+3. Script ưu tiên máy đang chạy, sau đó chọn máy theo `HH_AVD`, máy duy nhất hoặc `HealthHuman_API_35` nếu có. Khi danh sách trống, [avdmanager](https://developer.android.com/tools/avdmanager) tạo `HealthHuman_API_35` với ảnh Android 15 Google APIs x86_64. Máy ảo hiện có được giữ nguyên. Để chạy lại, dùng cùng lệnh.
+4. Nếu Android không khởi động, [kiểm tra ảo hóa và Windows Hypervisor Platform](#khi-không-thấy-máy-ảo). Việc bật tính năng Windows có thể cần quyền quản trị và khởi động lại. Script chỉ đặt biến môi trường cho tiến trình đang chạy. Để dùng `adb` hoặc `emulator` ở terminal khác, cấu hình Path như mục 3.
+
+Khi đã thấy `Ready`, bạn có thể bỏ qua các bước cài thủ công bên dưới. Xem [cách dừng, build lại và chọn AVD](docker-setup.md#khởi-động-trên-windows).
 
 ### Linux và macOS
 

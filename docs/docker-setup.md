@@ -2,7 +2,26 @@
 
 Chạy các lệnh từ thư mục gốc. Đã kiểm tra trên Linux với Node.js 22.23.2, npm 10.9.8 và Docker Compose 5.3.1. Dùng plugin Compose hỗ trợ `include` và `!reset`. Lần đầu cần Internet để tải package và image.
 
-Trên Windows và macOS, [cài Android Emulator](android-setup.md) rồi [mở web và chạy Flutter thủ công](../apps/patient-app/README.md#chạy-flutter-với-hot-reload). Hai lệnh Compose tự mở giao diện bên dưới sử dụng `xdg-open` và script shell trên Linux.
+## Khởi động trên Windows
+
+Dùng **PowerShell của Windows 10/11 x64** tại thư mục có `package.json`. Cần [Git, Flutter và JDK 17](android-setup.md#windows-10-hoặc-11-x64), [Node.js 22.13+](https://nodejs.org/) và [Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/) dùng Linux containers. Hoàn tất màn hình thiết lập Docker Desktop lần đầu. Cần Internet và dung lượng trống để tải SDK, ảnh Android, Gradle và các image Docker. Có thể bỏ qua bước cài Android Studio khi dùng lệnh tự động.
+
+| Dữ liệu | Lệnh chạy | Web | Gateway từ Android | Lệnh dừng |
+| --- | --- | --- | --- | --- |
+| Demo cục bộ | `npm.cmd run start:demo` | [15174](http://localhost:15174/auth) | `10.0.2.2:18080` | `npm.cmd run stop:demo` |
+| Supabase thật | `npm.cmd run start:supabase` | [25174](http://localhost:25174/auth) | `10.0.2.2:28080` | `npm.cmd run stop:supabase` |
+
+**Chọn Demo khi thử trên máy mới.** Script tự chạy `npm ci` nếu thiếu thư mục `node_modules`. Xem [mật khẩu và MFA của bộ mẫu](#bộ-mẫu-phân-công-theo-khoa). Supabase cần [cấu hình và chứng chỉ](#c-kết-nối-các-database-hiện-có) trước khi chạy. Các thao tác và worker của bản này dùng dữ liệu thật. Tránh mở nhiều bộ worker cùng kết nối tới các database đó.
+
+Mỗi lần chạy, script kiểm tra Docker Desktop và khởi động nếu cần, [chuẩn bị Android](android-setup.md#tự-cài-máy-ảo-trên-windows), build hoặc dùng lại APK. Sau khi container và Gateway sẵn sàng, script mở trình duyệt, khởi động máy ảo, cài app rồi kiểm tra kết nối từ Android. Chờ đến dòng `Ready`. Hai bản có tên app, cổng và phiên đăng nhập riêng.
+
+- **Nhiều máy ảo** · Mở sẵn đúng một máy hoặc đặt `$env:HH_AVD = 'Pixel_API_35'` theo tên thực tế rồi chạy lại. Bỏ lựa chọn bằng `Remove-Item Env:HH_AVD`.
+- **Cần build lại backend hoặc web** · Đặt `$env:HH_REBUILD = '1'`, chạy lại lệnh đã chọn, sau đó dùng `Remove-Item Env:HH_REBUILD`. Nếu đổi dependency, chạy `npm.cmd ci` trước.
+- **Không mở được Docker** · Kiểm tra `docker info` và `docker compose version`. Nếu thấy Windows containers, chuyển Docker Desktop sang Linux containers. Để xem trạng thái chạy `docker compose -p hh-show ps` hoặc `docker compose -p hh-supabase ps`.
+- **Android không khởi động** · [Kiểm tra ảo hóa, ADB và SDK](android-setup.md#khi-không-thấy-máy-ảo). Nếu build lỗi, chạy `flutter doctor -v` rồi kiểm tra JDK và giấy phép.
+- **Dừng** · Lệnh dừng gỡ các container của đúng bản đã chọn. **Các thay đổi trong PostgreSQL tạm của Demo sẽ mất.** Dữ liệu trên Supabase được giữ nguyên. Đóng tab trình duyệt và cửa sổ máy ảo khi dùng xong.
+
+Trên macOS hoặc khi cần hot reload, [mở web và chạy Flutter thủ công](../apps/patient-app/README.md#chạy-flutter-với-hot-reload).
 
 ## Demo trên desktop Linux
 
@@ -72,6 +91,14 @@ Trên máy trình diễn, hai bản được khởi tạo với 12 tài khoản,
 **Khôi phục.** Database demo dùng bộ nhớ tạm. Trên máy trình diễn, lần khởi động mới nạp lại bộ mẫu đã lưu tại trường `data` trong `.local-demo/desktop/reception.json`. Ngày hẹn trong bản lưu cố định. Trên máy mới, lệnh desktop tạo bộ mẫu theo ngày khởi động với mật khẩu ngẫu nhiên `M2_E2E_TEST_PASSWORD` trong `.local-demo/desktop/fixtures.env`. Nếu có bản lưu cũ `samples.json` và thiếu `reception.json`, hệ thống giữ đường khôi phục cũ, admin cần phân khoa cho STAFF sau khi đăng nhập. Môi trường kiểm thử `hh-demo` cổng 8080 vẫn dùng bộ bốn tài khoản riêng.
 
 Để đối chiếu các bảng nghiệp vụ gồm phân công khi cả hai bản đang chạy, dùng `node scripts/demo/check-samples.mjs`. Lệnh chỉ đọc, in số lượng và trả mã 0 nếu khớp, 1 nếu khác, 2 nếu không kiểm tra được. Không so sánh bí mật, phiên đăng nhập, hàng đợi đang xử lý hoặc mã xác thực.
+
+### TOTP đăng nhập khi kiểm thử
+
+Ở [Web Supabase → Tài khoản](http://localhost:25174/users), đăng nhập bằng **ADMIN**. Chọn **Tạm tắt TOTP đăng nhập**, nhập mã mới của ADMIN và chọn **Tạm tắt trong 2 giờ**. Web hiển thị thời điểm tự bật lại theo giờ Việt Nam. Chọn **Bật lại TOTP đăng nhập** để kết thúc sớm. Khởi động lại User Service cũng khôi phục yêu cầu nhập mã. Phiên đã mở giữ nguyên hạn.
+
+Chỉ áp dụng trên máy chạy bản `hh-supabase` có đủ 8 tài khoản mẫu web ở bảng trên. Trình khởi động tự ghép `docker-compose.sample-login.yml` khi có `.local-demo/supabase/reception-logins.json` và gắn file riêng tư ở chế độ chỉ đọc vào User Service. Giữ file ngoài Git. Bản Demo cục bộ và Compose thông thường không bật tính năng này. Nếu đang dùng image cũ, build lại Web và User Service với `HH_REBUILD=1` theo hướng dẫn của hệ điều hành.
+
+Trong thời gian kiểm thử, bất kỳ ai truy cập được bản web này và biết mật khẩu mẫu đều có thể đăng nhập tài khoản mẫu, kể cả ADMIN. Chỉ dùng trên máy kiểm thử, giữ cổng ở loopback. Dữ liệu vẫn ghi vào Supabase. User Service dùng mã riêng của từng tài khoản để xác minh nên quyền theo khoa và quyền truy cập bệnh án vẫn được kiểm tra. Nếu đăng nhập lại cùng tài khoản trong cùng chu kỳ 30 giây, mã đã dùng sẽ bị từ chối. Hãy chờ mã mới và đăng nhập lại. Khôi phục mật khẩu, mở khóa và thay đổi quyền vẫn cần nhập mã.
 
 ## Chạy Supabase khi mở Flutter thủ công
 

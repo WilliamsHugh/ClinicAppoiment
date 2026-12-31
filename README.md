@@ -4,9 +4,20 @@ Hệ thống đặt lịch khám gồm ứng dụng Flutter cho bệnh nhân và
 
 ## Chạy lần đầu trên Windows, Linux hoặc macOS
 
-1. [Cài Flutter, Android Studio và Android Emulator](docs/android-setup.md). Nếu đã có SDK nhưng `flutter emulators` trống, [tải ảnh Android và tạo máy ảo](docs/android-setup.md#4-tạo-máy-ảo-đầu-tiên).
-2. **Windows PowerShell và macOS** · [Mở backend và web bằng Docker rồi chạy Flutter](apps/patient-app/README.md#chạy-flutter-với-hot-reload). Hướng dẫn có lệnh riêng cho từng hệ điều hành. Trên Linux có thể dùng cách này hoặc một lệnh Compose bên dưới.
-3. Nếu `flutter devices` chỉ thấy Chrome hoặc máy tính, [kiểm tra ADB, máy ảo và ảo hóa phần cứng](docs/android-setup.md#khi-không-thấy-máy-ảo). Có thể [dùng điện thoại Android qua USB](apps/patient-app/README.md#điện-thoại-android-qua-usb).
+- **Windows 10/11 x64** · Dùng lệnh PowerShell dưới đây để tự cài Android Emulator và mở cả hai giao diện.
+- **Linux** · [Chuẩn bị máy ảo](docs/android-setup.md) rồi dùng [một lệnh Compose](#mở-web-và-flutter-cùng-lúc-trên-linux).
+- **macOS hoặc cần hot reload** · [Mở web và chạy Flutter trong terminal](apps/patient-app/README.md#chạy-flutter-với-hot-reload).
+
+## Mở Web và Flutter cùng lúc trên Windows
+
+Cài [Git, Flutter và JDK 17](docs/android-setup.md#windows-10-hoặc-11-x64), Node.js 22.13+ kèm npm và Docker Desktop dùng Linux containers. Mở **PowerShell tại thư mục gốc repo** và chọn một lệnh.
+
+| Môi trường | Mở Docker, web và app | Web quản lý | Dừng container |
+| --- | --- | --- | --- |
+| Demo cục bộ | `npm.cmd run start:demo` | [15174](http://localhost:15174/auth) | `npm.cmd run stop:demo` |
+| Supabase thật | `npm.cmd run start:supabase` | [25174](http://localhost:25174/auth) | `npm.cmd run stop:supabase` |
+
+Lần đầu, script tải các gói Android còn thiếu và tạo máy ảo nếu chưa có. Đọc và xác nhận giấy phép Google khi được hỏi. [Xem cách chọn máy ảo, bật ảo hóa và build lại](docs/docker-setup.md#khởi-động-trên-windows). **Dừng Demo sẽ mất thay đổi trong database tạm.** Bản Supabase cần [`.env` và CA](docs/docker-setup.md#c-kết-nối-các-database-hiện-có) và ghi lên database thật.
 
 ## Mở Web và Flutter cùng lúc trên Linux
 

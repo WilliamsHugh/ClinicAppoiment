@@ -1,3 +1,4 @@
+import type { SampleLogin } from "./sample-login.js";
 import express from "express";
 import type { SessionService } from "../../session-service.js";
 import type { SessionRecord } from "../../repository.js";
@@ -17,7 +18,7 @@ const logoutSchema = z.object({
 }).strict();
 
 export function createAuthenticationRouter(provider: AuthProvider | null, repository: Pick<UserRepository, "findUserByAuthId" | "createUser">,
-  sessions: Pick<SessionService, "createSessionForUser" | "getSessionByRefreshToken" | "rotateRefreshToken" | "revokeAllUserSessions" | "revokeSession" | "getSession"> | null) {
+  sessions: Pick<SessionService, "createSessionForUser" | "getSessionByRefreshToken" | "rotateRefreshToken" | "revokeAllUserSessions" | "revokeSession" | "getSession"> | null, sampleLogin?: SampleLogin) {
   const router = express.Router();
   // POST /api/v1/auth/login
   router.post("/login", async (req, res) => {
@@ -42,6 +43,7 @@ export function createAuthenticationRouter(provider: AuthProvider | null, reposi
           undefined,
           tokens.providerSessionId,
         );
+        if (sampleLogin) sessionRecord = await sampleLogin.complete(profile, sessionRecord);
       }
 
       return res.json(ok(sessionPayload(tokens, profile, sessionRecord)));
