@@ -72,7 +72,7 @@ void main() {
     });
 
     testWidgets(
-        'T1.2 Tab 1 Bác sĩ: lọc chuyên khoa, tìm bác sĩ, ẩn/hiện phân trang theo total > limit, chi tiết chỉ hiện lịch isActive=true',
+        'T1.2 Lọc chuyên khoa, tìm bác sĩ, phân trang và xem khung giờ trống',
         (tester) async {
       final (:gateway, session: _) = await pumpAuthenticatedApp(tester);
 
@@ -109,7 +109,7 @@ void main() {
       );
       expect(find.text('BS. Nguyễn Văn An'), findsOneWidget);
 
-      // Mở chi tiết bác sĩ: chỉ hiện schedule isActive=true (09:00–12:00), ẩn isActive=false (13:00–17:00)
+      // PATIENT sees bookable slots. Recurring shifts belong to the clinic.
       await tapVisible(tester, find.text('BS. Nguyễn Văn An'));
       expect(find.byType(DoctorDetailPage), findsOneWidget);
       final detailScroll = find
@@ -119,12 +119,15 @@ void main() {
           )
           .first;
       await tester.scrollUntilVisible(
-        find.text('09:00–12:00 · 30 phút/lượt'),
+        find.text('Chọn khung giờ khám'),
         180,
         scrollable: detailScroll,
       );
-      expect(find.text('09:00–12:00 · 30 phút/lượt'), findsOneWidget);
-      expect(find.text('13:00–17:00 · 30 phút/lượt'), findsNothing);
+      expect(
+          gateway.requestsTo('/api/v1/doctors/doctor-1/available-slots',
+              method: 'GET'),
+          isNotEmpty);
+      expect(find.text('Lịch làm việc tuần'), findsNothing);
       expect(gateway.forbiddenHits, isEmpty);
 
       // Kiểm chứng hiện PaginationControls khi total > limit (tuần tự chuyên khoa ở đầu và bác sĩ ở cuối)

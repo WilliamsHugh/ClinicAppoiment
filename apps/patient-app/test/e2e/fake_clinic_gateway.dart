@@ -161,7 +161,6 @@ class FakeClinicGateway {
 
   final List<Map<String, dynamic>> specialties = [];
   final List<Map<String, dynamic>> doctors = [];
-  final Map<String, List<Map<String, dynamic>>> schedulesByDoctor = {};
   final Map<String, List<Map<String, String>>> slotsByDoctorDate = {};
   final Set<String> occupiedSlotKeys = {};
   final List<Map<String, dynamic>> appointments = [];
@@ -218,38 +217,6 @@ class FakeClinicGateway {
         'updatedAt': '2026-01-01T00:00:00.000Z',
       },
     ]);
-
-    schedulesByDoctor['doctor-1'] = [
-      {
-        'id': 'sched-1-active',
-        'doctorId': 'doctor-1',
-        'weekday': 1,
-        'startTime': '09:00',
-        'endTime': '12:00',
-        'slotDurationMinutes': 30,
-        'isActive': true,
-      },
-      {
-        'id': 'sched-1-inactive',
-        'doctorId': 'doctor-1',
-        'weekday': 2,
-        'startTime': '13:00',
-        'endTime': '17:00',
-        'slotDurationMinutes': 30,
-        'isActive': false,
-      },
-    ];
-    schedulesByDoctor['doctor-2'] = [
-      {
-        'id': 'sched-2-active',
-        'doctorId': 'doctor-2',
-        'weekday': 3,
-        'startTime': '08:00',
-        'endTime': '11:30',
-        'slotDurationMinutes': 30,
-        'isActive': true,
-      },
-    ];
 
     final d1 = clinicDay(1);
     final d2 = clinicDay(2);
@@ -575,7 +542,8 @@ class FakeClinicGateway {
     );
 
     // Chặn tuyệt đối các endpoint bị cấm theo API Contract v2
-    if (path.contains('/time-offs') ||
+    if (path.contains('/schedules') ||
+        path.contains('/time-offs') ||
         path == '/api/v1/appointments/summary' ||
         path.contains('/auth/password/')) {
       forbiddenHits.add('$method $path');
@@ -679,19 +647,6 @@ class FakeClinicGateway {
         return jsonError(404, 'DOCTOR_NOT_FOUND', 'Không tìm thấy bác sĩ');
       }
       return jsonOk(found);
-    }
-
-    final schedulesMatch =
-        RegExp(r'^/api/v1/doctors/([^/]+)/schedules$').firstMatch(path);
-    if (method == 'GET' && schedulesMatch != null) {
-      final doctorId = schedulesMatch.group(1)!;
-      final items = schedulesByDoctor[doctorId] ?? <Map<String, dynamic>>[];
-      return jsonOk({
-        'items': items,
-        'page': 1,
-        'limit': 100,
-        'total': items.length,
-      });
     }
 
     final slotsMatch =

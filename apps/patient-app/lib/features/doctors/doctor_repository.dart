@@ -119,22 +119,6 @@ class DoctorRepository {
     }
   }
 
-  Future<List<DoctorSchedule>> schedules(String id,
-      {RequestCancellation? cancellation}) async {
-    final data = await _all(
-        '/api/v1/doctors/${Uri.encodeComponent(id)}/schedules',
-        cancellation: cancellation);
-    final items = data.map(DoctorSchedule.fromJson).toList();
-    if (items.any((item) => item.doctorId != id)) {
-      throw const FormatException('Mismatched schedule');
-    }
-    return items.where((item) => item.isActive).toList()
-      ..sort((a, b) {
-        final day = ((a.weekday + 6) % 7).compareTo((b.weekday + 6) % 7);
-        return day != 0 ? day : a.startTime.compareTo(b.startTime);
-      });
-  }
-
   Future<String?> specialtyName(String id,
       {RequestCancellation? cancellation}) async {
     final cached = _specialtyNames[id];

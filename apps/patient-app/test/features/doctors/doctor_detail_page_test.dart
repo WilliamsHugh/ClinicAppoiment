@@ -80,24 +80,19 @@ void main() {
   setUp(() => WidgetController.hitTestWarningShouldBeFatal = true);
   tearDown(() => WidgetController.hitTestWarningShouldBeFatal = false);
   testWidgets(
-      'detail shows biography, specialty and active weekly sessions without private endpoints',
+      'patient detail requests only the doctor profile and available slots',
       (tester) async {
     final requests = <http.Request>[];
     await showDetail(tester, requests: requests);
     expect(find.text('Bác sĩ An'), findsOneWidget);
     expect(find.text('Chuyên khoa: Tim mạch'), findsOneWidget);
     expect(find.text('Tư vấn và chăm sóc sức khỏe tim mạch.'), findsOneWidget);
-    expect(find.text('Lịch làm việc tuần'), findsOneWidget);
-    await tester.scrollUntilVisible(
-        find.text('09:00–12:00 · 30 phút/lượt'), 180,
-        scrollable: _scroll);
-    expect(find.text('09:00–12:00 · 30 phút/lượt'), findsOneWidget);
-    expect(
-        requests.every((request) =>
-            request.method == 'GET' &&
-            !request.url.path.contains('time-offs') &&
-            !request.url.path.contains('patients')),
-        isTrue);
+    expect(find.text('Chọn khung giờ khám'), findsOneWidget);
+    expect(find.text('Lịch làm việc tuần'), findsNothing);
+    expect(requests.map((r) => '${r.method} ${r.url.path}'), [
+      'GET /api/v1/doctors/doctor-1',
+      'GET /api/v1/doctors/doctor-1/available-slots',
+    ]);
   });
 
   testWidgets(
@@ -145,21 +140,15 @@ void main() {
     expect(find.text('Bác sĩ An'), findsOneWidget);
   });
 
-  testWidgets(
-      'schedule failure has its own retry and does not erase the doctor or available slots',
+  testWidgets('changing dates never requests a private shift or time off',
       (tester) async {
-    var fail = true;
-    await showDetail(tester,
-        override: (request) async =>
-            request.url.path.endsWith('/schedules') && fail
-                ? failure('DEPENDENCY_UNAVAILABLE', 503)
-                : null);
-    expect(find.text('Bác sĩ An'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('Thử lại'), 180,
-        scrollable: _scroll);
-    fail = false;
-    await tapVisible(tester, find.text('Thử lại'));
-    expect(find.text('09:00–12:00 · 30 phút/lượt'), findsOneWidget);
+    final requests = <http.Request>[];
+    await showDetail(tester, requests: requests);
+    await nextDay(tester);
+    expect(requests.skip(1).map((r) => r.url.path),
+        everyElement('/api/v1/doctors/doctor-1/available-slots'));
+    expect(requests.last.url.queryParameters['date'], dayAfter(1));
+    expect(find.text('Thử lại'), findsNothing);
   });
 
   testWidgets('slot service failure cannot be mistaken for a fully booked day',
