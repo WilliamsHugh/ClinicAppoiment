@@ -7,7 +7,10 @@ import '../api/clinic_api_client.dart';
 import 'session.dart';
 
 class GatewaySessionProvider
-    implements SessionProvider, CredentialSessionProvider {
+    implements
+        SessionProvider,
+        CredentialSessionProvider,
+        PasswordRecoveryProvider {
   GatewaySessionProvider({
     http.Client? transport,
     FlutterSecureStorage? storage,
@@ -88,6 +91,30 @@ class GatewaySessionProvider
     });
     if (data['requiresEmailConfirmation'] == true) return null;
     return _saveSession(data);
+  }
+
+  @override
+  Future<void> requestPasswordRecovery(String email) async {
+    final data = await _post('/api/v1/auth/password/forgot', {'email': email});
+    if (data['accepted'] != true) {
+      throw const SessionException('Chưa thể gửi email. Vui lòng thử lại.');
+    }
+  }
+
+  @override
+  Future<void> resetPassword(String tokenHash, String newPassword) async {
+    final data = await _post('/api/v1/auth/password/recovery/exchange', {
+      'tokenHash': tokenHash,
+    });
+    final id = data['recoveryContextId'];
+    if (id is! String || !RegExp(r'^[\w-]{43}$').hasMatch(id)) {
+      throw const SessionException('Không thể xác minh mật khẩu tạm thời.');
+    }
+    await _post(
+      '/api/v1/auth/password/reset',
+      {'recoveryContextId': id, 'newPassword': newPassword},
+      requireNullData: true,
+    );
   }
 
   @override
@@ -178,6 +205,7 @@ class GatewaySessionProvider
     Map<String, Object?> body, {
     String? accessToken,
     bool allowNullData = false,
+    bool requireNullData = false,
   }) async {
     final uri = _baseUri.resolve(path);
     late http.Response response;
@@ -209,7 +237,10 @@ class GatewaySessionProvider
     if (decoded is! Map<String, dynamic>) {
       throw const SessionException('Phản hồi từ hệ thống không hợp lệ.');
     }
-    if (response.statusCode < 200 || response.statusCode >= 300) {
+    if (response.statusCode < 200 ||
+        response.statusCode >= 300 ||
+        (path.startsWith('/api/v1/auth/password/') &&
+            decoded['success'] != true)) {
       final error = decoded['error'];
       final message =
           error is Map<String, dynamic> ? error['message']?.toString() : null;
@@ -222,6 +253,12 @@ class GatewaySessionProvider
       );
     }
     final data = decoded['data'];
+    if (requireNullData) {
+      if (!decoded.containsKey('data') || data != null) {
+        throw const SessionException('Phản hồi xác thực không hợp lệ.');
+      }
+      return {};
+    }
     if (allowNullData && data == null) return {};
     if (data is! Map<String, dynamic>) {
       throw const SessionException('Phản hồi xác thực không hợp lệ.');

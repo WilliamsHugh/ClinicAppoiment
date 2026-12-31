@@ -22,7 +22,8 @@ String? validateAuthPassword(String? value) {
 }
 
 class LoginForm extends StatefulWidget {
-  const LoginForm({required this.onSubmit, super.key});
+  const LoginForm({required this.onSubmit, required this.onRecover, super.key});
+  final Future<String?> Function() onRecover;
   final Future<void> Function(String email, String password) onSubmit;
 
   @override
@@ -30,12 +31,26 @@ class LoginForm extends StatefulWidget {
 }
 
 class _LoginFormState extends State<LoginForm> {
-  final _formKey = GlobalKey<FormState>();
+  var _formKey = GlobalKey<FormState>();
   final _email = TextEditingController();
   final _pass = TextEditingController();
   bool _obscure = true;
   bool _loading = false;
   String? _errorMessage;
+
+  Future<void> _recover() async {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _errorMessage = null;
+      _obscure = true;
+    });
+    final email = await widget.onRecover();
+    if (mounted && email != null) {
+      _email.text = email;
+      _pass.clear();
+      setState(() => _formKey = GlobalKey<FormState>());
+    }
+  }
 
   @override
   void dispose() {
@@ -105,7 +120,15 @@ class _LoginFormState extends State<LoginForm> {
             const SizedBox(height: 16),
             _AuthErrorMessage(key: const Key('login-error'), message: message),
           ],
-          const SizedBox(height: 28),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              onPressed: _loading ? null : _recover,
+              child: const Text('Quên mật khẩu?'),
+            ),
+          ),
+          const SizedBox(height: 8),
           AuthPrimaryButton(
             label: 'Đăng nhập',
             loading: _loading,

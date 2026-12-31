@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { authBaseUrl, authRequest } from "./auth-request";
 import { ApiClientError } from "../api/client";
 import { isClinicManagementRole, unauthenticatedSession, type MfaEnrollmentInfo, type Session, type SessionIdentity, type SessionStatus } from "./session";
 
@@ -74,24 +75,6 @@ function readAuthSession(value: unknown, previousIdentity?: SessionIdentity): St
   });
 }
 
-async function authRequest(baseUrl: string, path: string, body: unknown, accessToken?: string) {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 10_000);
-  try {
-    const response = await fetch(`${baseUrl}/api/v1/auth/${path}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}) },
-      body: JSON.stringify(body),
-      signal: controller.signal,
-      cache: "no-store",
-    });
-    const payload: unknown = await response.json().catch(() => null);
-    return { response, payload: isRecord(payload) ? payload : null };
-  } finally {
-    clearTimeout(timeout);
-  }
-}
-
 const SessionContext = createContext<Session>(unauthenticatedSession);
 
 export function SessionProvider({ children, session: overrideSession }: { children: ReactNode; session?: Session }) {
@@ -109,7 +92,7 @@ function RealSessionProvider({ children }: { children: ReactNode }) {
   const blocked = useRef(false);
   const refreshInFlight = useRef<Promise<string | null> | null>(null);
   const generation = useRef(0);
-  const baseUrl = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8080").replace(/\/$/, "");
+  const baseUrl = authBaseUrl();
 
   const clearLocalSession = useCallback(() => {
     generation.current += 1;

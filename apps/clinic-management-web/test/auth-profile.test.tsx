@@ -79,6 +79,80 @@ describe("Auth & Profile Pages (M3-WEB-030)", () => {
   });
 
   describe("AuthPage (/auth)", () => {
+    async function click(label: string) {
+      const button = Array.from(host.querySelectorAll("button")).find(item => item.textContent === label);
+      expect(button).toBeTruthy();
+      await act(async () => button!.click());
+    }
+
+    async function fill(name: string, text: string) {
+      await act(async () => changeInput(host.querySelector<HTMLInputElement>(`input[name="${name}"]`)!, text));
+    }
+
+    it("requires an email, validates both passwords locally and exchanges a one-time credential before resetting", async () => {
+      currentSession = makeSession();
+      const context = "a".repeat(43);
+      const fetcher = vi.spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce(envelope({ accepted: true }))
+        .mockResolvedValueOnce(envelope({ recoveryContextId: context }))
+        .mockResolvedValueOnce(envelope(null));
+      await act(async () => root.render(<AuthPage />));
+      await click("Quên mật khẩu?");
+      await click("Gửi mật khẩu tạm thời");
+      expect(host.textContent).toContain("Nhập email hợp lệ");
+      expect(fetcher).not.toHaveBeenCalled();
+      await fill("email", "test@example.org");
+      await click("Gửi mật khẩu tạm thời");
+      expect(host.querySelectorAll('input[type="password"]')).toHaveLength(3);
+      await fill("temporary", "test-code");
+      await fill("password", "example password");
+      await fill("confirmation", "wrong");
+      await click("Đặt lại mật khẩu");
+      expect(host.textContent).toContain("Nhập lại đúng mật khẩu mới.");
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      await fill("confirmation", "example password");
+      await click("Đặt lại mật khẩu");
+      expect(fetcher.mock.calls.map(([url, init]) => [
+        String(url).split("/password/")[1], JSON.parse(String(init?.body)),
+      ])).toEqual([
+        ["forgot", { email: "test@example.org" }],
+        ["recovery/exchange", { tokenHash: "test-code" }],
+        ["reset", { recoveryContextId: context, newPassword: "example password" }],
+      ]);
+      expect(host.textContent).toContain("Đã đặt lại mật khẩu");
+      expect(host.querySelector("input")).toBeNull();
+      await click("Quay lại đăng nhập");
+      expect(host.querySelector<HTMLInputElement>("#auth-email")?.value).toBe("test@example.org");
+      expect(mockSignIn).not.toHaveBeenCalled();
+    });
+
+    it("stays on email if unavailable and preserves new passwords after a rejected code and resend", async () => {
+      currentSession = makeSession();
+      const failure = (code: string, status: number) => new Response(JSON.stringify({ success: false, error: { code } }), { status });
+      const fetcher = vi.spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce(failure("AUTH_PASSWORD_RECOVERY_NOT_CONFIGURED", 503))
+        .mockResolvedValueOnce(envelope({ accepted: true }))
+        .mockResolvedValueOnce(failure("AUTH_RECOVERY_INVALID", 400))
+        .mockResolvedValueOnce(envelope({ accepted: true }));
+      await act(async () => root.render(<AuthPage />));
+      await click("Quên mật khẩu?");
+      await fill("email", "test@example.org");
+      await click("Gửi mật khẩu tạm thời");
+      expect(host.textContent).toContain("chưa được cấu hình");
+      await click("Gửi mật khẩu tạm thời");
+      await fill("temporary", "expired");
+      await fill("password", "example password");
+      await fill("confirmation", "example password");
+      await click("Đặt lại mật khẩu");
+      expect(host.textContent).toContain("đã hết hạn");
+      expect(fetcher).toHaveBeenCalledTimes(3);
+      await click("Gửi lại email");
+      expect(host.querySelector<HTMLInputElement>("#reset-temporary")?.value).toBe("");
+      expect(host.querySelector<HTMLInputElement>("#reset-password")?.value).toBe("example password");
+      await click("Đổi email");
+      expect(host.querySelector<HTMLInputElement>("[name=email]")?.value).toBe("test@example.org");
+    });
+
     it("renders unauthenticated form with Health&Human branding and inputs", async () => {
       currentSession = makeSession();
 
