@@ -11,7 +11,8 @@ const web = `http://localhost:${webPort}`;
 const services = ["user", "doctor", "appointment", "medical-record", "notification"];
 
 export function compose(args, input) {
-  const env = Object.fromEntries(["PATH", "HOME", "USERPROFILE", "SystemRoot", "DOCKER_CONFIG", "XDG_RUNTIME_DIR", "TMPDIR"]
+  const env = Object.fromEntries(["PATH", "HOME", "USERPROFILE", "SystemRoot", "DOCKER_CONFIG", "XDG_RUNTIME_DIR",
+    "TMPDIR", "TEMP", "TMP", "LOCALAPPDATA", "APPDATA", "ProgramData", "PATHEXT"]
     .filter(key => process.env[key]).map(key => [key, process.env[key]]));
   Object.assign(env, {
     GATEWAY_PORT: gatewayPort, GATEWAY_BIND_HOST: "127.0.0.1", AUTH_DEV_MODE: "false",
