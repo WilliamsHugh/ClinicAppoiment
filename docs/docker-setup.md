@@ -92,6 +92,14 @@ Trên máy trình diễn, hai bản được khởi tạo với 12 tài khoản,
 
 Để đối chiếu các bảng nghiệp vụ gồm phân công khi cả hai bản đang chạy, dùng `node scripts/demo/check-samples.mjs`. Lệnh chỉ đọc, in số lượng và trả mã 0 nếu khớp, 1 nếu khác, 2 nếu không kiểm tra được. Không so sánh bí mật, phiên đăng nhập, hàng đợi đang xử lý hoặc mã xác thực.
 
+### TOTP đăng nhập khi kiểm thử
+
+Ở [Web Supabase → Tài khoản](http://localhost:25174/users), đăng nhập bằng **ADMIN**. Chọn **Tạm tắt TOTP đăng nhập**, nhập mã mới của ADMIN và chọn **Tạm tắt trong 2 giờ**. Web hiển thị thời điểm tự bật lại theo giờ Việt Nam. Chọn **Bật lại TOTP đăng nhập** để kết thúc sớm. Khởi động lại User Service cũng khôi phục yêu cầu nhập mã. Phiên đã mở giữ nguyên hạn.
+
+Chỉ áp dụng trên máy chạy bản `hh-supabase` có đủ 8 tài khoản mẫu web ở bảng trên. Trình khởi động tự ghép `docker-compose.sample-login.yml` khi có `.local-demo/supabase/reception-logins.json` và gắn file riêng tư ở chế độ chỉ đọc vào User Service. Giữ file ngoài Git. Bản Demo cục bộ và Compose thông thường không bật tính năng này. Nếu đang dùng image cũ, build lại Web và User Service với `HH_REBUILD=1` theo hướng dẫn của hệ điều hành.
+
+Trong thời gian kiểm thử, bất kỳ ai truy cập được bản web này và biết mật khẩu mẫu đều có thể đăng nhập tài khoản mẫu, kể cả ADMIN. Chỉ dùng trên máy kiểm thử, giữ cổng ở loopback. Dữ liệu vẫn ghi vào Supabase. User Service dùng mã riêng của từng tài khoản để xác minh nên quyền theo khoa và quyền truy cập bệnh án vẫn được kiểm tra. Nếu đăng nhập lại cùng tài khoản trong cùng chu kỳ 30 giây, mã đã dùng sẽ bị từ chối. Hãy chờ mã mới và đăng nhập lại. Khôi phục mật khẩu, mở khóa và thay đổi quyền vẫn cần nhập mã.
+
 ## Chạy Supabase khi mở Flutter thủ công
 
 Trên PowerShell, Bash hoặc Zsh, mở terminal ở gốc repo với Node.js 22 và Docker đang chạy. Hoàn tất các bước 1–3 ở [phần C](#c-kết-nối-các-database-hiện-có). Tránh chạy đồng thời các worker trỏ tới cùng database trên nhiều máy. **Bản này dùng dữ liệu thật**, kể cả khi worker thực hiện tác vụ nền.

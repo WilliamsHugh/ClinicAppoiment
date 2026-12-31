@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 
 export const directory = resolve(".local-demo/supabase");
@@ -20,8 +20,10 @@ export function compose(args, input) {
     NEXT_PUBLIC_API_BASE_URL: gateway, CLINIC_MANAGEMENT_WEB_URL: web,
     CORS_ORIGINS: web + `,http://127.0.0.1:${webPort}`,
   });
+  const samples = existsSync(resolve(directory, "reception-logins.json"))
+    ? ["-f", "infrastructure/compose/docker-compose.sample-login.yml"] : [];
   return execFileSync("docker", ["compose", "-p", project, "--env-file", ".env",
-    "-f", "infrastructure/compose/docker-compose.yml", "-f", "infrastructure/compose/docker-compose.supabase.yml", ...args],
+    "-f", "infrastructure/compose/docker-compose.yml", "-f", "infrastructure/compose/docker-compose.supabase.yml", ...samples, ...args],
     { env, input, encoding: "utf8", stdio: "pipe", timeout: 1200000, maxBuffer: 16 * 1024 * 1024 }).trim();
 }
 

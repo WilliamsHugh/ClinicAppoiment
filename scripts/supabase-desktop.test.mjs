@@ -12,13 +12,28 @@ test("the two provider projects are separate and the cloud stack has no local da
   const provider = config(["compose.supabase.yaml"]);
   assert.equal(provider.name, "hh-supabase-desktop");
   assert.equal(provider.services.presentation.provider.type, "./scripts/demo/present.mjs");
-  const model = config(["infrastructure/compose/docker-compose.yml", "infrastructure/compose/docker-compose.supabase.yml"], {
+  const files = ["infrastructure/compose/docker-compose.yml", "infrastructure/compose/docker-compose.supabase.yml"];
+  const env = {
     COMPOSE_PROJECT_NAME: project, GATEWAY_PORT: gatewayPort, CLINIC_MANAGEMENT_WEB_PORT: webPort,
     NEXT_PUBLIC_API_BASE_URL: "http://localhost:" + gatewayPort, SUPABASE_URL: "https://test.supabase.co",
     ...Object.fromEntries(["USER", "DOCTOR", "APPOINTMENT", "MEDICAL_RECORD", "NOTIFICATION"]
       .map(name => [name + "_DATABASE_URL", "postgresql://db." + name.toLowerCase() + ".supabase.co/postgres"])),
-  });
+  };
+  const model = config(files, env);
   const apps = validateCloud(model);
+  assert.equal(apps["user-service"].environment.HH_SAMPLE_LOGIN, undefined);
+  const testApps = validateCloud(config([...files, "infrastructure/compose/docker-compose.sample-login.yml"], env));
+  for (const [name, app] of Object.entries(testApps)) {
+    const fixture = app.volumes?.find(volume => volume.target === "/run/clinic/supabase-sample-logins.json");
+    if (name === "user-service") {
+      assert.equal(app.environment.HH_SAMPLE_LOGIN, "1");
+      assert.equal(fixture?.read_only, true);
+      assert.ok(fixture.source.replaceAll("\\", "/").endsWith("/.local-demo/supabase/reception-logins.json"));
+    } else {
+      assert.equal(fixture, undefined);
+      assert.equal(app.environment.HH_SAMPLE_LOGIN, undefined);
+    }
+  }
   assert.equal(Object.keys(apps).length, 7);
   for (const service of Object.values(apps)) assert.equal(service.restart, "no");
   const doctor = apps["doctor-service"].environment;

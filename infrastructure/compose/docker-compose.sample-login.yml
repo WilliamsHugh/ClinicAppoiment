@@ -1,0 +1,13 @@
+# Applied only by the loopback Supabase desktop launcher with its private fixtures.
+# Loading the roster makes the ADMIN control available. TOTP starts enabled.
+services:
+  user-service:
+    environment:
+      HH_SAMPLE_LOGIN: "1"
+    volumes:
+      - type: bind
+        source: ../../.local-demo/supabase/reception-logins.json
+        target: /run/clinic/supabase-sample-logins.json
+        read_only: true
+        bind:
+          create_host_path: false
