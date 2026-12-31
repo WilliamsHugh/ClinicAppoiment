@@ -58,6 +58,9 @@ class _PatientAppState extends State<PatientApp> {
               apiClient: widget.apiClient,
             ),
           SessionStatus.unauthenticated => AuthPage(
+              recovery: widget.sessionProvider is PasswordRecoveryProvider
+                  ? widget.sessionProvider as PasswordRecoveryProvider
+                  : null,
               onLogin: _sessionController.signIn,
               onRegister: _sessionController.signUp,
             ),

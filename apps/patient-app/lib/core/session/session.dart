@@ -34,6 +34,11 @@ abstract interface class CredentialSessionProvider {
   Future<void> signOut();
 }
 
+abstract interface class PasswordRecoveryProvider {
+  Future<void> requestPasswordRecovery(String email);
+  Future<void> resetPassword(String tokenHash, String newPassword);
+}
+
 class SessionException implements Exception {
   const SessionException(
     this.message, {

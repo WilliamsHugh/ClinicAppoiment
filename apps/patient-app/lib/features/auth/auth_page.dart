@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../core/session/session.dart';
 import '../../core/theme/app_theme.dart';
+import 'password_recovery_page.dart';
 import 'widgets/auth_header.dart';
 import 'widgets/login_form.dart';
 import 'widgets/register_form.dart';
@@ -15,10 +17,12 @@ class AuthPage extends StatefulWidget {
   const AuthPage({
     required this.onLogin,
     required this.onRegister,
+    this.recovery,
     super.key,
   });
 
   final Future<void> Function(String email, String password) onLogin;
+  final PasswordRecoveryProvider? recovery;
   final Future<bool> Function(String name, String email, String password)
       onRegister;
 
@@ -121,6 +125,14 @@ class _AuthPageState extends State<AuthPage> {
                                   : LoginForm(
                                       key: const ValueKey('login-form'),
                                       onSubmit: widget.onLogin,
+                                      onRecover: () => Navigator.push<String>(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (_) => PasswordRecoveryPage(
+                                            provider: widget.recovery,
+                                          ),
+                                        ),
+                                      ),
                                     ),
                             ),
                             const SizedBox(height: 22),
