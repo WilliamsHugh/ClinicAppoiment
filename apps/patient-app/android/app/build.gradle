@@ -20,6 +20,9 @@ android {
 
     defaultConfig {
         applicationId = "com.clinic.patient_app"
+        if (project.hasProperty("hhDesktopDemo")) {
+            applicationIdSuffix = ".demo"
+        }
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode

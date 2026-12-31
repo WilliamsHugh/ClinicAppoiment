@@ -1,6 +1,7 @@
 # Health&Human Patient App
 
-Flutter Android shell for the patient-facing clinic application.
+Flutter Android client for PATIENT accounts. Start the isolated stack with
+`npm run demo:up` from the repository root. See the [demo guide](../../docs/demo-scenarios.md).
 
 ## Runtime configuration
 
@@ -11,22 +12,20 @@ default to `http://10.0.2.2:8080`.
 flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8080
 ```
 
-The current Android toolchain uses Gradle 9.3.1, Android Gradle Plugin 9.1.0,
-Kotlin 2.4.0, and JDK 17. On this workstation, set
-`JAVA_HOME=/home/Williams/.local/opt/temurin-17` for Android builds.
+For Android builds point `JAVA_HOME` to a local JDK 17 installation.
 
 ## Integration points
 
-- `lib/core/session/session.dart` defines `SessionProvider`, `TokenProvider`,
-  the three session states, and trusted profile roles. The default provider is
-  unauthenticated. The auth implementation should replace the provider without
-  adding a development identity to runtime code.
+- `lib/main.dart` injects `GatewaySessionProvider`. All authentication requests
+  go through the Gateway. Credentials for Supabase and the business databases
+  stay on the backend.
 - `lib/core/api/clinic_api_client.dart` accepts a `TokenProvider` and an
   injectable HTTP transport. It supports GET, POST, PATCH, query parameters,
   idempotency keys, cancellation, timeout, request IDs, structured errors, and
   pagination metadata. It never sends client-provided identity or role headers.
 - `lib/app/app_routes.dart` registers the patient routes and role metadata.
-  Domain teams can replace each placeholder without changing the shell.
+  Booking reads `available-slots` for the selected clinic date. Recurring shifts
+  and time off are restricted to the management Web client.
 
 | Route | Module owner |
 | --- | --- |
@@ -41,5 +40,8 @@ Kotlin 2.4.0, and JDK 17. On this workstation, set
 ```sh
 flutter analyze
 flutter test
-JAVA_HOME=/home/Williams/.local/opt/temurin-17 flutter build apk --debug
+flutter build apk --debug --dart-define=API_BASE_URL=http://10.0.2.2:8080
 ```
+
+From the repository root, `npm run demo:patient` runs the four opt-in tests
+against the local Gateway with generated accounts.

@@ -1,0 +1,7 @@
+# Run with "docker compose -f compose.demo.yaml create" from the repo root.
+# Compose calls this provider on the desktop, outside the isolated hh-show stack.
+name: hh-desktop
+services:
+  presentation:
+    provider:
+      type: ./scripts/demo/present.mjs
