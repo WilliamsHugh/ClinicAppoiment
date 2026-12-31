@@ -44,8 +44,9 @@ Gateway luôn xóa `X-User-Id`, `X-Role`, `X-Supabase-Auth-User-Id` và `X-Inter
 do client gửi, sau đó chỉ thêm `X-User-Id` và `X-Role` từ danh tính đã xác minh.
 Supabase Auth user ID và credential nội bộ không được chuyển sang service nghiệp vụ.
 
-Mặc định mọi nhóm nghiệp vụ yêu cầu đăng nhập. Ngoại lệ public hiện chỉ gồm `GET /health`, tài liệu
-Gateway và `POST /api/v1/auth/login|register|refresh`; logout cần access token và refresh token.
+Mặc định mọi nhóm nghiệp vụ yêu cầu đăng nhập. Ngoại lệ public gồm `GET /health`, tài liệu
+Gateway và các lệnh POST dưới `/api/v1/auth` cho `login`, `register`, `refresh`, `password/forgot`,
+`password/recovery/exchange` và `password/reset`. Logout cần access token và refresh token.
 Gateway yêu cầu User Service xác minh token, đồng thời áp dụng CORS, rate limit, request ID và
 kiểm tra trạng thái upstream. Service kiểm tra role,
 quyền sở hữu tài nguyên, validation, state transition và chỉ truy cập database mình sở hữu.
@@ -223,6 +224,9 @@ Trong bảng dưới, “đã scaffold” chỉ nói route hiện có trong mã 
 | `POST` | `/api/v1/auth/register` | Public | Gateway proxy; User Service đăng ký PATIENT qua Supabase Auth | Có |
 | `POST` | `/api/v1/auth/login` | Public | Gateway proxy; User Service xác thực và trả session | Có |
 | `POST` | `/api/v1/auth/refresh` | Public, cần refresh token | Gateway proxy; User Service làm mới session | Có |
+| `POST` | `/api/v1/auth/password/forgot` | Public | Yêu cầu email khôi phục | Có |
+| `POST` | `/api/v1/auth/password/recovery/exchange` | Public, chế độ link | Đổi token trong liên kết lấy context một lần | Có |
+| `POST` | `/api/v1/auth/password/reset` | Public, cần thông tin khôi phục | [Đặt lại mật khẩu theo vai trò](password-recovery.md) và thu hồi phiên | Có |
 | `POST` | `/api/v1/auth/logout` | Đã đăng nhập | Gateway proxy; User Service thu hồi session | Có |
 | `GET` | `/api/v1/auth/me` | Bất kỳ role đã đăng nhập | Profile nghiệp vụ tương ứng với Supabase Auth user | Có |
 | `GET` | `/api/v1/users/me` | Bất kỳ role đã đăng nhập | Lấy profile của actor hiện tại | Có |

@@ -12,6 +12,7 @@ Trên Windows và macOS, làm theo hai dòng đầu. Trên Linux, hai lệnh Com
 | Supabase thật · Web 25174 · Gateway 28080 | [`docker compose -f compose.supabase.yaml create`](docker-setup.md#supabase-trên-desktop-linux) |
 | Chạy Flutter riêng, chọn máy ảo, hot reload, dùng điện thoại | [README Flutter](../apps/patient-app/README.md) |
 | Đăng nhập theo vai trò trên trình duyệt | [README Web](../apps/clinic-management-web/README.md) |
+| Gửi mật khẩu tạm qua email và xác minh Authenticator theo vai trò | [API và cấu hình khôi phục mật khẩu](password-recovery.md) |
 | Tài khoản, MFA và dữ liệu sau khi dừng Docker | [Bộ mẫu trên máy trình diễn](docker-setup.md#bộ-mẫu-tại-thời-điểm-gộp) |
 | Kiểm thử với Web 5174 và Gateway 8080 | [Môi trường hh-demo](docker-setup.md#a-demo-độc-lập) · [Kịch bản kiểm thử](demo-scenarios.md) |
 
