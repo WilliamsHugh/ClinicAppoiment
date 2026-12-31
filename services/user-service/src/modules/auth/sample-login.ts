@@ -19,12 +19,16 @@ const sampleRoles = new Map([
 ]);
 const fixtures = z.array(z.object({ email: z.string(), role: z.string(), totpSecret: z.string().optional() }));
 
-// Only the local hh-supabase overlay provides this file. Fail closed if the
-// roster is incomplete or ambiguous. Never derive test codes from the database.
+// The two desktop stacks use separate rosters. Only the disposable stack
+// can opt in at startup. A hosted project always starts with the prompt on.
 export function loadSampleLogin(mfa: MfaService, sessions: SessionService) {
   const file = "/run/clinic/supabase-sample-logins.json";
-  if (process.env.HH_SAMPLE_LOGIN !== "1" || process.env.DATABASE_SSL !== "true" ||
-      !/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(process.env.SUPABASE_URL ?? "")) return;
+  const hosted = process.env.HH_SAMPLE_LOGIN === "1" && process.env.DATABASE_SSL === "true" &&
+    /^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(process.env.SUPABASE_URL ?? "");
+  const demo = process.env.HH_SAMPLE_LOGIN === "hh-show-auto" && process.env.DATABASE_SSL === "false" &&
+    process.env.SUPABASE_URL === "http://demo-supabase:9999" &&
+    /^postgresql:\/\/hh_user:[0-9a-f]{64}@demo-postgres:5432\/user_service_test$/.test(process.env.DATABASE_URL ?? "");
+  if (!hosted && !demo) return;
   try {
     const rows = fixtures.parse(JSON.parse(readFileSync(file, "utf8")));
     const keys = new Map<string, string>();
@@ -35,23 +39,27 @@ export function loadSampleLogin(mfa: MfaService, sessions: SessionService) {
       keys.set(email, row.totpSecret);
     }
     if (new Set(keys.values()).size !== sampleRoles.size) return;
-    return new SampleLogin(keys, mfa, sessions);
+    return new SampleLogin(keys, mfa, sessions, demo);
   } catch {
     logServiceEvent("user-service", "warn", "sample_login.unavailable", {});
   }
 }
 
 export class SampleLogin {
-  private until = 0;
+  private until: number;
   constructor(
     private readonly keys: ReadonlyMap<string, string>,
     private readonly mfa: Pick<MfaService, "listFactors" | "createChallenge" | "verifyChallenge">,
     private readonly sessions: Pick<SessionService, "activateMfaLogin">,
-  ) {}
+    autoVerifyDemoLogin = false,
+  ) {
+    this.until = autoVerifyDemoLogin ? Infinity : 0;
+  }
 
   status() {
     const paused = this.until > Date.now();
-    return { available: true, requireTotp: !paused, expiresAt: paused ? new Date(this.until).toISOString() : null };
+    const expiresAt = paused && Number.isFinite(this.until) ? new Date(this.until).toISOString() : null;
+    return { available: true, requireTotp: !paused, expiresAt };
   }
 
   setRequired(required: boolean) {
