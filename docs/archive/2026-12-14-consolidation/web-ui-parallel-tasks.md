@@ -1,6 +1,6 @@
 # Phân công chỉnh sửa Web UI song song
 
-**Ngày:** 15/11/2026. **Base:** `b1d3113bd595be6a46071ec20f3d086e369a8e5e`, nhánh tích hợp `feat/m3-ui-acceptance-integrated`. Đây là kế hoạch đang sử dụng, thay các kế hoạch/handoff trong [archive](archive/m3-2026-11-15/README.md).
+**Ngày:** 15/11/2026. **Base:** `b1d3113bd595be6a46071ec20f3d086e369a8e5e`, nhánh tích hợp `feat/m3-ui-acceptance-integrated`. Đây là kế hoạch đang sử dụng, thay các kế hoạch/handoff trong [archive](../m3-2026-11-15/README.md).
 
 **Trạng thái: ĐÃ HOÀN TẤT TÍCH HỢP THEO MỤC 6 CỦA BÀN GIAO.** Ba checkpoint của agent (TV2, TV3, TV4) và các thay đổi checkout chính (TV1) đã được commit và cherry-pick tuần tự vào nhánh `feat/m3-ui-acceptance-integrated`. Đã hoàn tất nối dây auth/recovery, vượt qua toàn bộ 279 tests, typecheck, next build và đã chụp kiểm chứng UI trực tiếp.
 

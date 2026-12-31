@@ -9,6 +9,23 @@
     "packages/*"
   ],
   "scripts": {
+    "demo:up": "npm run build -w @clinic/shared-types -w @clinic/user-service && node scripts/demo/index.mjs up",
+    "demo:status": "node scripts/demo/index.mjs status",
+    "demo:health": "node scripts/demo/index.mjs health",
+    "demo:openapi": "node scripts/demo/index.mjs openapi",
+    "demo:test": "node scripts/demo/index.mjs test",
+    "demo:web": "node scripts/demo/index.mjs web",
+    "demo:patient": "node scripts/demo/index.mjs patient",
+    "demo:resilience": "node scripts/demo/index.mjs resilience",
+    "demo:down": "node scripts/demo/index.mjs down",
+    "db:audit": "node scripts/demo/audit.mjs",
+    "docker:up": "docker compose up --build -d --wait --wait-timeout 180",
+    "docker:status": "docker compose ps",
+    "docker:health": "docker compose exec -T api-gateway node --input-type=module - < scripts/demo/health.mjs",
+    "docker:logs": "docker compose logs --tail 50 --follow",
+    "docker:down": "docker compose down",
+    "test:postgres": "npm run build -w @clinic/shared-types -w services && node scripts/demo/postgres-tests.mjs",
+    "test:scripts": "node --test scripts/*.test.mjs",
     "dev:gateway": "node scripts/with-env.mjs gateway/api-gateway/.env npm run dev -w @clinic/api-gateway",
     "dev:patient": "scripts/with-env.sh scripts/flutter-patient.sh run",
     "build:patient": "scripts/with-env.sh scripts/flutter-patient.sh build",
@@ -31,6 +48,7 @@
     "test": "npm run test --workspaces --if-present"
   },
   "devDependencies": {
+    "pg": "^8.23.1",
     "typescript": "^5.9.3"
   },
   "dependencies": {

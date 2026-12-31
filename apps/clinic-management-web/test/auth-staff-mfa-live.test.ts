@@ -7,6 +7,10 @@ const ADMIN_EMAIL = process.env.M2_E2E_ADMIN_EMAIL ?? "";
 const PASSWORD = process.env.M2_E2E_TEST_PASSWORD ?? "";
 const TOTP_SECRET = process.env.M2_E2E_TEST_TOTP_SECRET ?? "";
 const liveEnabled = process.env.M2_E2E_RUN_LIVE === "1";
+const targetUserId = process.env.M2_E2E_STAFF_USER_ID;
+if (liveEnabled && (!targetUserId || !["localhost", "127.0.0.1", "[::1]"].includes(new URL(GATEWAY_URL).hostname))) {
+  throw new Error("Live MFA tests require a loopback Gateway and a provisioned test staff ID");
+}
 
 function generateTotp(secret: string): string {
   const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
@@ -50,7 +54,6 @@ describe.skipIf(!liveEnabled)("M2-INTEGRATION-006: Staff/Admin Live Auth, MFA & 
     expect(loginData.data.session.state).toBe("PENDING_MFA");
 
     const pendingToken = loginData.data.accessToken;
-    const staffRefreshToken = loginData.data.refreshToken;
     const staffSessionId = loginData.data.session.sessionId;
     expect(staffSessionId).toBeTruthy();
 
@@ -159,32 +162,14 @@ describe.skipIf(!liveEnabled)("M2-INTEGRATION-006: Staff/Admin Live Auth, MFA & 
     const revokeData = await revokeRes.json();
     expect(revokeData.data.revoked).toBe(true);
 
-    // 9. Verify session is no longer active in sessions list
+    // Revoking this device must invalidate the current bearer immediately.
     const afterRevokeListRes = await fetch(`${GATEWAY_URL}/api/v1/auth/sessions`, {
       headers: {
         Authorization: `Bearer ${pendingToken}`,
         Accept: "application/json",
       },
     });
-    expect(afterRevokeListRes.status).toBe(200);
-    const afterRevokeListData = await afterRevokeListRes.json();
-    const stillActive = afterRevokeListData.data.items.some(
-      (s: any) => s.sessionId === staffSessionId
-    );
-    expect(stillActive).toBe(false);
-
-    // 10. Clean logout via Gateway
-    const logoutRes = await fetch(`${GATEWAY_URL}/api/v1/auth/logout`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${pendingToken}`,
-      },
-      body: JSON.stringify({ refreshToken: staffRefreshToken }),
-    });
-    expect(logoutRes.status).toBe(200);
-
-    // 11. Verify server-side session invalidation: logged out token is rejected
+    expect(afterRevokeListRes.status).toBe(401);
     const invalidatedRes = await fetch(`${GATEWAY_URL}/api/v1/users/me`, {
       headers: {
         Authorization: `Bearer ${pendingToken}`,
@@ -223,8 +208,9 @@ describe.skipIf(!liveEnabled)("M2-INTEGRATION-006: Staff/Admin Live Auth, MFA & 
       throw new Error(`Admin challenge failed (${adminChRes.status})`);
     }
     expect(adminChRes.status).toBe(201);
+    const adminCounter = Math.floor(Date.now() / 30000);
     const adminTotp = generateTotp(TOTP_SECRET);
-    await fetch(`${GATEWAY_URL}/api/v1/auth/mfa/verify`, {
+    const adminVerify = await fetch(`${GATEWAY_URL}/api/v1/auth/mfa/verify`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -237,8 +223,8 @@ describe.skipIf(!liveEnabled)("M2-INTEGRATION-006: Staff/Admin Live Auth, MFA & 
       }),
     });
 
+    expect(adminVerify.status).toBe(200);
     // 2. Attempt sensitive operation WITHOUT proof -> rejected
-    const targetUserId = "5b1dea91-1d79-4d5e-95ab-e0a5dc925241"; // Staff user
     const directPatchRes = await fetch(
       `${GATEWAY_URL}/api/v1/users/${targetUserId}/status`,
       {
@@ -275,6 +261,8 @@ describe.skipIf(!liveEnabled)("M2-INTEGRATION-006: Staff/Admin Live Auth, MFA & 
     const stepUpChallengeId = stepUpChData.data.challengeId;
 
     // 4. Verify TOTP code for step-up proof
+    const remaining = (adminCounter + 1) * 30000 - Date.now() + 250;
+    if (remaining > 0) await new Promise(resolve => setTimeout(resolve, remaining));
     const stepUpTotp = generateTotp(TOTP_SECRET);
     const stepUpVerifyRes = await fetch(`${GATEWAY_URL}/api/v1/auth/mfa/verify`, {
       method: "POST",
@@ -328,5 +316,15 @@ describe.skipIf(!liveEnabled)("M2-INTEGRATION-006: Staff/Admin Live Auth, MFA & 
       }
     );
     expect(replayPatchRes.status).toBe(403); // STEP_UP_MFA_REQUIRED: already consumed
-  }, 30000);
+    const logout = await fetch(`${GATEWAY_URL}/api/v1/auth/logout`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({ refreshToken: adminLoginData.data.refreshToken }),
+    });
+    expect(logout.status).toBe(200);
+    const profile = await fetch(`${GATEWAY_URL}/api/v1/users/me`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    expect(profile.status).toBe(401);
+  }, 50000);
 });

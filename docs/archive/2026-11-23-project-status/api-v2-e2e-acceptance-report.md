@@ -1,4 +1,4 @@
-> **ARCHIVED 23/11/2026:** Snapshot lịch sử, không dùng làm trạng thái release hiện tại. Xem [báo cáo giai đoạn](../../project-stage-and-deployment-readiness-2026-11-23.md).
+> **ARCHIVED 23/11/2026:** Snapshot lịch sử, không dùng làm trạng thái release hiện tại. Xem [báo cáo giai đoạn](../2026-12-14-consolidation/project-stage-and-deployment-readiness-2026-11-23.md).
 
 # Báo cáo trạng thái nghiệm thu API v2 và E2E
 
@@ -41,4 +41,4 @@ Báo cáo cũ ghi frontend `bbd251a`; repo frontend đang có thay đổi chưa 
 4. Ghi kết quả cho từng hành trình, không suy diễn PASS từ mock/harness hoặc test service đơn lẻ.
 5. Chạy lại regression Web/Flutter và kiểm tra không làm lệch UI đã duyệt.
 
-Task thực hiện phần còn thiếu được ghi tại [`m2-integration-006-live-e2e-task.md`](../../m2-integration-006-live-e2e-task.md). Bản báo cáo nghiệm thu trước khi hiệu chỉnh được lưu trong [`archive/m2-2026-11-17`](../m2-2026-11-17/README.md).
+Task thực hiện phần còn thiếu được ghi tại [`m2-integration-006-live-e2e-task.md`](../2026-12-14-consolidation/m2-integration-006-live-e2e-task.md). Bản báo cáo nghiệm thu trước khi hiệu chỉnh được lưu trong [`archive/m2-2026-11-17`](../m2-2026-11-17/README.md).

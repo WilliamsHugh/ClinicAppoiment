@@ -9,6 +9,8 @@ import { Eye, EyeOff } from "lucide-react";
 import { useSession } from "../../lib/session/session-context";
 import { sessionDisplayName, type MfaEnrollmentInfo } from "../../lib/session/session";
 import { Alert, Button, ConfirmModal, Input } from "../../components/ui";
+import { PasswordRecovery } from "./password-recovery";
+import { TotpInput } from "./totp-input";
 import styles from "./auth-form.module.css";
 
 const REMEMBERED_EMAIL_KEY = "clinic_remembered_email";
@@ -23,6 +25,7 @@ export function AuthForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [rememberEmail, setRememberEmail] = useState(false);
+  const [recovering, setRecovering] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [enrollingMfa, setEnrollingMfa] = useState(false);
@@ -229,20 +232,7 @@ export function AuthForm() {
               </div>
             )}
             <form onSubmit={handleMfaSubmit} noValidate aria-label="Xác thực TOTP" className={styles.form}>
-              <Input
-                ref={totpRef}
-                id="auth-totp"
-                label="Mã TOTP 6 số"
-                type="text"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                maxLength={6}
-                placeholder="000000"
-                value={totpCode}
-                onChange={(event) => setTotpCode(event.target.value.replace(/\D/g, ""))}
-                required
-                disabled={disabled || enrollingMfa}
-              />
+              <TotpInput ref={totpRef} value={totpCode} onChange={setTotpCode} disabled={disabled || enrollingMfa} />
               <Button type="submit" loading={loading} disabled={disabled || enrollingMfa || totpCode.length !== 6} fullWidth>
                 {mfaPending.enrollment ? "Kích hoạt Authenticator" : "Xác nhận đăng nhập"}
               </Button>
@@ -274,6 +264,11 @@ export function AuthForm() {
               </Button>
             </form>
           </>
+        ) : recovering ? (
+          <PasswordRecovery onBack={(recoveredEmail) => {
+            if (recoveredEmail) setEmail(recoveredEmail);
+            setRecovering(false);
+          }} />
         ) : (
           <>
             <div className={styles.titleArea}>
@@ -299,11 +294,23 @@ export function AuthForm() {
                   {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
                 </Button>
               </div>
-              <label htmlFor="auth-remember-me" className={styles.rememberLabel}>
-                <input type="checkbox" id="auth-remember-me" checked={rememberEmail}
-                  onChange={(event) => setRememberEmail(event.target.checked)} disabled={disabled} />
-                <span>Ghi nhớ email</span>
-              </label>
+              <div className={styles.loginOptions}>
+                <label htmlFor="auth-remember-me" className={styles.rememberLabel}>
+                  <input type="checkbox" id="auth-remember-me" checked={rememberEmail}
+                    onChange={(event) => setRememberEmail(event.target.checked)} disabled={disabled} />
+                  <span>Ghi nhớ email</span>
+                </label>
+                <Button type="button" variant="ghost" className={styles.textButton} disabled={disabled}
+                  onClick={() => {
+                    setPassword("");
+                    setShowPassword(false);
+                    setFieldErrors({});
+                    setErrorMessage(null);
+                    setRecovering(true);
+                  }}>
+                  Quên mật khẩu?
+                </Button>
+              </div>
               {session.status === "loading" && !loading && <p className={styles.subtitle} role="status">Đang kiểm tra phiên đăng nhập…</p>}
               <Button type="submit" loading={loading} disabled={disabled} fullWidth>Đăng nhập</Button>
             </form>

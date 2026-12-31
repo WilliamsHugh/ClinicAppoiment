@@ -34,8 +34,7 @@ void main() {
     expect(() => addClinicDays('2030-02-30', 1), throwsFormatException);
   });
 
-  test('Specialty and DoctorSchedule parse optional and strict fields safely',
-      () {
+  test('Specialty parses optional fields safely', () {
     final minimal = Specialty.fromJson({'id': 'sp-1', 'name': 'Tim mạch'});
     expect(minimal.description, isNull);
     expect(minimal.isActive, isTrue);
@@ -48,18 +47,5 @@ void main() {
     });
     expect(full.description, 'Khám trẻ em');
     expect(full.isActive, isFalse);
-
-    expect(
-      () => DoctorSchedule.fromJson({
-        'id': 'sch-1',
-        'doctorId': 'doc-1',
-        'weekday': 1,
-        'startTime': '09:00',
-        'endTime': '12:00',
-        'slotDurationMinutes': 30,
-        'isActive': 'true',
-      }),
-      throwsFormatException,
-    );
   });
 }

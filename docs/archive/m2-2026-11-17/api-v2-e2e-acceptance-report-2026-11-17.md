@@ -59,7 +59,7 @@
 
 ## 4. Chi Tiết Kết Quả 27 PostgreSQL Live Integration Tests
 
-Thực thi trên container `clinic-test-pg` (port 5433) theo đúng hướng dẫn [`LIVE-SMOKE-GUIDE.md`](../packages/openapi-contract-tests/LIVE-SMOKE-GUIDE.md):
+Thực thi trên container `clinic-test-pg` (port 5433) theo đúng hướng dẫn [`LIVE-SMOKE-GUIDE.md`](../2026-12-14-consolidation/LIVE-SMOKE-GUIDE.md):
 
 1. **Appointment Service (`test/postgres.integration.test.ts`): 13/13 PASS**
    - Persists idempotent create, history and occupancy across repository instances (PASS)

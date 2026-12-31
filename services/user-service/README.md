@@ -1,9 +1,14 @@
 # User Service
 
-Refactor assignment: TV2 / M2-USER-005, base `2603b5d`, branch
-`feat/m2-integration-006-backend-api-v2`. Scope: `services/user-service/**`.
-Dependencies remain the existing User PostgreSQL database, Supabase Auth,
+To run Web and Flutter together, see the [project setup](../../README.md) for local demo and live Supabase, including [Android Emulator setup on Windows, Linux and macOS](../../docs/android-setup.md). The commands below are for service development and testing.
+
+Member 2 owns this service. The [refactor notes](../../docs/archive/2026-12-14-consolidation/backend-refactor.md)
+record the completed M2-USER-005 work. Dependencies include User PostgreSQL, Supabase Auth,
 Gateway caller credentials, and authenticated Doctor/Appointment patient-scope APIs.
+
+## Run the service locally
+
+Copy `services/user-service/.env.example` to `services/user-service/.env` and configure a dedicated User database, Supabase Auth and caller credentials. After `npm ci`, run `npm run dev:user` from the repository root against a migrated database. Review the [database audit](../../docs/database-audit-report.md) before applying migrations to an existing project.
 
 ## Source structure
 
@@ -46,8 +51,9 @@ policies, response envelopes, and existing error mappings are preserved.
 - Run `npm run db:migrate:user` with the User Service database selected before starting the new User Service. Migration `005_session_and_mfa_binding` adds the provider session binding, the TOTP counter, and the password recovery context table. Sessions created before this migration require a fresh login. Existing verified TOTP enrollments still work.
 - Set `RECORD_USER_INTERNAL_API_TOKEN` to the same distinct secret in User and Medical Record. Set `MEDICAL_RECORD_SERVICE_URL` in User to the private Record address. A doctor opens the assigned, checked-in encounter and sends its grant as `X-Clinical-Grant` when reading the patient profile through Gateway.
 - Use the next six-digit TOTP after using one to enroll, open an encounter, or authorize a separate operation. A TOTP time step can succeed once per factor, even across different challenges.
-- For password recovery, set `PASSWORD_RECOVERY_REDIRECT_URL` to an HTTPS recovery page on the release client and allowlist it in Supabase Auth. Configure the recovery email to send the token hash to that page. The client exchanges the hash through Gateway and sends the returned context to `/api/v1/auth/password/reset`. Configure SMTP and store `PASSWORD_RECOVERY_CONTEXT_KEY` as a random 32-byte secret encoded as 64 hex characters. The recovery context expires after five minutes and can be taken once. New passwords in change/reset must contain 8–128 characters. Password changes by doctors, staff and admins require an `AUTHORIZE_SENSITIVE_OPERATION` proof with context `{ "operation": "CHANGE_PASSWORD", "targetUserId": "<actor-user-id>" }`.
-- Verify SMTP delivery and the recovery callback in staging, then confirm an old client session is rejected after reset. See [Supabase Auth password recovery](https://supabase.com/docs/guides/auth/passwords).
+- For [email recovery](../../docs/password-recovery.md), configure Supabase SMTP and the Reset Password email template, then set `PASSWORD_RECOVERY_MODE=email_otp`. PATIENT requests email directly. DOCTOR, STAFF and ADMIN supply `otp` when requesting the email. Only successful TOTP verification permits delivery and returns a single-use `recoveryRequestId` to include in reset within five minutes.
+- The default `link` mode uses `PASSWORD_RECOVERY_REDIRECT_URL` and `PASSWORD_RECOVERY_CONTEXT_KEY`. The same pre-send TOTP check and `recoveryRequestId` apply to privileged roles. An authenticated password change still requires an `AUTHORIZE_SENSITIVE_OPERATION` proof for these roles with context `{ "operation": "CHANGE_PASSWORD", "targetUserId": "<actor-user-id>" }`.
+- Verify SMTP delivery in staging and confirm that old client sessions are rejected after reset. See [Supabase Auth password recovery](https://supabase.com/docs/guides/auth/passwords).
 
 ## Verification
 

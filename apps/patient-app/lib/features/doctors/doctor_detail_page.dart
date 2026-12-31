@@ -33,25 +33,20 @@ class _DoctorDetailPageState extends State<DoctorDetailPage> {
   Doctor? _doctor;
   String? _specialtyName;
   String? _detailError;
-  String? _scheduleError;
   String? _specialtyError;
   String? _slotError;
-  List<DoctorSchedule> _schedules = const [];
   List<DoctorSlot> _slots = const [];
   final Map<String, Map<String, DoctorSlot>> _seen = {};
   String _date = clinicTodayDate();
   bool _loadingDetail = true;
-  bool _loadingSchedule = true;
   bool _loadingSpecialty = false;
   bool _loadingSlots = true;
   bool _confirming = false;
   bool _returning = false;
   int _detailRequest = 0;
-  int _scheduleRequest = 0;
   int _slotRequest = 0;
   int _specialtyRequest = 0;
   RequestCancellation? _detailCancellation;
-  RequestCancellation? _scheduleCancellation;
   RequestCancellation? _slotCancellation;
   RequestCancellation? _specialtyCancellation;
 
@@ -66,7 +61,6 @@ class _DoctorDetailPageState extends State<DoctorDetailPage> {
   @override
   void dispose() {
     _detailCancellation?.cancel();
-    _scheduleCancellation?.cancel();
     _slotCancellation?.cancel();
     _specialtyCancellation?.cancel();
     super.dispose();
@@ -74,12 +68,10 @@ class _DoctorDetailPageState extends State<DoctorDetailPage> {
 
   Future<void> _loadDoctor() async {
     _detailCancellation?.cancel();
-    _scheduleCancellation?.cancel();
     _slotCancellation?.cancel();
     _specialtyCancellation?.cancel();
     final cancellation = _detailCancellation = RequestCancellation();
     final request = ++_detailRequest;
-    ++_scheduleRequest;
     ++_slotRequest;
     ++_specialtyRequest;
     setState(() {
@@ -94,17 +86,11 @@ class _DoctorDetailPageState extends State<DoctorDetailPage> {
       if (!mounted || request != _detailRequest) return;
       setState(() => _doctor = doctor);
       if (!doctor.isActive) {
-        setState(() {
-          _loadingSchedule = false;
-          _loadingSlots = false;
-        });
+        setState(() => _loadingSlots = false);
         return;
       }
-      await Future.wait([
-        _loadSchedules(),
-        _loadSlots(),
-        if (_specialtyName == null) _loadSpecialty()
-      ]);
+      await Future.wait(
+          [_loadSlots(), if (_specialtyName == null) _loadSpecialty()]);
     } catch (error) {
       if (mounted && request == _detailRequest) {
         setState(() {
@@ -115,31 +101,6 @@ class _DoctorDetailPageState extends State<DoctorDetailPage> {
     } finally {
       if (mounted && request == _detailRequest) {
         setState(() => _loadingDetail = false);
-      }
-    }
-  }
-
-  Future<void> _loadSchedules() async {
-    _scheduleCancellation?.cancel();
-    final cancellation = _scheduleCancellation = RequestCancellation();
-    final request = ++_scheduleRequest;
-    setState(() {
-      _loadingSchedule = true;
-      _scheduleError = null;
-    });
-    try {
-      final values = await _repository.schedules(widget.doctorId,
-          cancellation: cancellation);
-      if (mounted && request == _scheduleRequest) {
-        setState(() => _schedules = values);
-      }
-    } catch (error) {
-      if (mounted && request == _scheduleRequest) {
-        setState(() => _scheduleError = doctorError(error));
-      }
-    } finally {
-      if (mounted && request == _scheduleRequest) {
-        setState(() => _loadingSchedule = false);
       }
     }
   }
@@ -495,70 +456,6 @@ class _DoctorDetailPageState extends State<DoctorDetailPage> {
     );
   }
 
-  Widget _weeklySchedule() {
-    if (_loadingSchedule) return _skeleton('Đang tải lịch làm việc');
-    if (_scheduleError != null) {
-      return AppErrorState(message: _scheduleError!, onRetry: _loadSchedules);
-    }
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      if (_schedules.isEmpty)
-        const Padding(
-          padding: EdgeInsets.only(bottom: 8),
-          child: Text(
-            'Bác sĩ chưa công bố lịch làm việc tuần.',
-            style: TextStyle(color: ClinicColors.muted),
-          ),
-        ),
-      ...[1, 2, 3, 4, 5, 6, 0].map((day) {
-        final sessions =
-            _schedules.where((item) => item.weekday == day).toList();
-        final active = sessions.isNotEmpty;
-        return Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(vertical: 7),
-          decoration: const BoxDecoration(
-            border: Border(
-              bottom: BorderSide(color: ClinicColors.border, width: 0.75),
-            ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                clinicWeekdays[day],
-                style: TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w700,
-                  color: active ? ClinicColors.ink : ClinicColors.muted,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                sessions.isEmpty
-                    ? 'Không có lịch định kỳ'
-                    : sessions
-                        .map((item) =>
-                            '${item.startTime}–${item.endTime} · ${item.slotDurationMinutes} phút/lượt')
-                        .join('\n'),
-                style: TextStyle(
-                  fontSize: 13,
-                  height: 1.35,
-                  color: active ? ClinicColors.primaryDark : ClinicColors.muted,
-                  fontWeight: active ? FontWeight.w600 : FontWeight.w400,
-                ),
-              ),
-            ],
-          ),
-        );
-      }),
-      const SizedBox(height: 4),
-      const Text(
-        'Lịch tuần là lịch định kỳ. Khung giờ trống bên dưới được cập nhật riêng theo ngày.',
-        style: TextStyle(fontSize: 12.5, height: 1.4, color: ClinicColors.muted),
-      ),
-    ]);
-  }
-
   @override
   Widget build(BuildContext context) {
     final doctor = _doctor;
@@ -645,12 +542,6 @@ class _DoctorDetailPageState extends State<DoctorDetailPage> {
                           ),
                         ),
                       ] else ...[
-                        const SizedBox(height: 16),
-                        _sectionCard(
-                          title: 'Lịch làm việc tuần',
-                          icon: Icons.calendar_view_week_outlined,
-                          child: _weeklySchedule(),
-                        ),
                         const SizedBox(height: 16),
                         _sectionCard(
                           title: 'Chọn khung giờ khám',

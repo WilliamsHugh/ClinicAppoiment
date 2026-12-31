@@ -7,41 +7,16 @@ import 'package:http/http.dart' as http;
 import 'doctor_test_fixtures.dart';
 
 void main() {
-  test(
-      'schedule pagination includes all active sessions and sorts Monday through Sunday',
-      () async {
+  test('patient slot request carries the selected date and session', () async {
     final requests = <http.Request>[];
-    final client = doctorClient(
-        requests: requests,
-        override: (request) async {
-          if (!request.url.path.endsWith('/schedules')) return null;
-          final firstPage = request.url.queryParameters['page'] == '1';
-          return success(pageData(
-              firstPage
-                  ? List.generate(
-                      100,
-                      (index) => {
-                            ...scheduleData,
-                            'id': 'schedule-$index',
-                            'weekday': 0,
-                          })
-                  : [
-                      {...scheduleData, 'id': 'monday', 'weekday': 1},
-                      {...scheduleData, 'id': 'inactive', 'isActive': false}
-                    ],
-              page: firstPage ? 1 : 2,
-              total: 102));
-        });
-    final schedules = await DoctorRepository(client).schedules('doctor-1');
-    expect(schedules.length, 101);
-    expect(schedules.first.weekday, 1);
-    expect(schedules.last.weekday, 0);
-    expect(requests.map((request) => request.url.queryParameters['page']),
-        ['1', '2']);
-    expect(
-        requests.every((request) =>
-            request.headers['Authorization'] == 'Bearer synthetic-token'),
-        isTrue);
+    final client = doctorClient(requests: requests);
+    final date = dayAfter(1);
+    final slots = await DoctorRepository(client).slots('doctor-1', date);
+    expect(slots, hasLength(2));
+    final request = requests.single;
+    expect(request.url.path, '/api/v1/doctors/doctor-1/available-slots');
+    expect(request.url.queryParameters, {'date': date});
+    expect(request.headers['Authorization'], 'Bearer synthetic-token');
   });
   test('specialty resolution finds a doctor specialty outside the first page',
       () async {
@@ -62,22 +37,10 @@ void main() {
     expect(await DoctorRepository(client).specialtyName('specialty-1'),
         'Tim mạch');
   });
-  test('rejects malformed clocks, foreign schedules and malformed pagination',
-      () async {
-    expect(() => DoctorSchedule.fromJson({...scheduleData, 'weekday': 7}),
-        throwsFormatException);
-    expect(
-        () => DoctorSchedule.fromJson({...scheduleData, 'startTime': '25:00'}),
-        throwsFormatException);
-    final foreign = doctorClient(
-        override: (_) async => success(pageData([
-              {...scheduleData, 'doctorId': 'other-doctor'}
-            ])));
-    await expectLater(
-        DoctorRepository(foreign).schedules('doctor-1'), throwsFormatException);
+  test('rejects malformed specialty pagination', () async {
     final incomplete =
         doctorClient(override: (_) async => success(pageData([], total: 101)));
-    await expectLater(DoctorRepository(incomplete).schedules('doctor-1'),
+    await expectLater(DoctorRepository(incomplete).specialtyName('missing'),
         throwsFormatException);
   });
   test(

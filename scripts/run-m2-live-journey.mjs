@@ -8,10 +8,8 @@ import { generateTotpCode, getTotpCounter } from "../services/user-service/dist/
 import { assertDatabaseIdentity, readM2E2EAccounts, readM2E2EConfig } from "./m2-e2e-config.mjs";
 
 // ============================================================================
-// Live E2E Cross-Service Clinical Journey Runner (Nhịp 2 & Nhịp 3)
-// Member 1 (TV1): M2-INTEGRATION-006
-// Gateway: http://127.0.0.1:8080
-// Real Services: 3001-3005 on Disposable PostgreSQL Container (port 5433)
+// Member 1 (TV1) M2-INTEGRATION-006 / M2-INTEGRATION-008
+// All business requests go through the Gateway. SQL checks only read local test databases.
 // ============================================================================
 
 const GATEWAY_BASE = "http://127.0.0.1:8080";
@@ -20,7 +18,7 @@ if (process.env.M2_E2E_RUN_LIVE !== "1") {
 }
 const config = readM2E2EConfig({ requireDatabaseWrites: true });
 const credentials = readM2E2EAccounts();
-const manifest = JSON.parse(readFileSync(resolve(".m2-e2e-seed-manifest.json"), "utf8"));
+const manifest = JSON.parse(readFileSync(resolve(process.env.M2_E2E_SEED_MANIFEST ?? ".m2-e2e-seed-manifest.json"), "utf8"));
 const pools = Object.fromEntries(Object.entries(config.databases).map(([service, database]) => [
   service,
   new pg.Pool({ connectionString: database.connectionString, application_name: "clinic-m2-e2e-journey" }),
@@ -68,6 +66,7 @@ async function requestGateway(path, options = {}) {
   const response = await fetch(url, {
     method: options.method || "GET",
     headers,
+    signal: AbortSignal.timeout(25000),
     body: options.body ? JSON.stringify(options.body) : undefined
   });
 
@@ -103,7 +102,15 @@ async function loginUser(email, password) {
   };
 }
 
+async function nextTotpWindow() {
+  await wait((getTotpCounter() + 1) * 30_000 - Date.now() + 300);
+}
+
 async function elevateMfaSession(token, totpSecret, factorId) {
+  const { rows } = await pools.user.query(
+    "SELECT last_totp_counter FROM user_service.mfa_factors WHERE id = $1", [factorId]
+  );
+  if (Number(rows[0]?.last_totp_counter) >= getTotpCounter()) await nextTotpWindow();
   const chalRes = await requestGateway("/api/v1/auth/mfa/challenges", {
     method: "POST",
     headers: { Authorization: `Bearer ${token}` },
@@ -122,51 +129,14 @@ async function elevateMfaSession(token, totpSecret, factorId) {
   return verRes.data.data;
 }
 
-async function cleanPreviousTestArtifacts() {
-  const patientId = FIXTURES.patient.expectedPatientId;
-  const doctorId = FIXTURES.doctor.expectedDoctorId;
-  const appts = await pools.appointment.query(
-    "SELECT id FROM appointment_service.appointments WHERE patient_id = $1 AND doctor_id = $2",
-    [patientId, doctorId]
-  );
-  for (const row of appts.rows) {
-    const id = row.id;
-    const recs = await pools.record.query(
-      "SELECT id FROM medical_record_service.medical_records WHERE appointment_id = $1",
-      [id]
-    );
-    for (const r of recs.rows) {
-      await pools.record.query("DELETE FROM medical_record_service.idempotency_requests WHERE record_id = $1", [r.id]);
-      await pools.record.query("DELETE FROM medical_record_service.outbox_events WHERE aggregate_id = $1", [r.id]);
-      await pools.record.query("DELETE FROM medical_record_service.medical_record_audit_logs WHERE medical_record_id = $1", [r.id]);
-      await pools.record.query("DELETE FROM medical_record_service.medical_records WHERE id = $1", [r.id]);
-    }
-    await pools.record.query("DELETE FROM medical_record_service.finalization_contexts WHERE appointment_id = $1", [id]);
-    await pools.record.query("DELETE FROM medical_record_service.consumed_grant_proofs WHERE grant_id IN (SELECT id FROM medical_record_service.clinical_grants WHERE appointment_id = $1)", [id]);
-    await pools.record.query("DELETE FROM medical_record_service.clinical_grants WHERE appointment_id = $1", [id]);
-    await pools.appointment.query("DELETE FROM appointment_service.idempotency_requests WHERE appointment_id = $1", [id]);
-    await pools.appointment.query("DELETE FROM appointment_service.appointment_completions WHERE appointment_id = $1", [id]);
-    await pools.appointment.query("DELETE FROM appointment_service.appointment_status_history WHERE appointment_id = $1", [id]);
-    await pools.appointment.query("DELETE FROM appointment_service.appointment_outbox_events WHERE aggregate_id = $1", [id]);
-    await pools.appointment.query("DELETE FROM appointment_service.appointments WHERE id = $1", [id]);
-  }
-  await pools.notification.query(
-    "DELETE FROM notification_service.notifications WHERE recipient_user_id = $1",
-    [FIXTURES.patient.expectedUserId]
-  );
-}
-
 async function runLiveJourney() {
   console.log("Starting Live E2E Cross-Service Clinical Journey...");
-  console.log(`Target Gateway: ${GATEWAY_BASE}`);
+
   console.log("Database targets: five explicitly configured loopback test databases.");
 
   for (const [service, database] of Object.entries(config.databases)) {
     await assertDatabaseIdentity(pools[service], database.expectedName);
   }
-
-  // Clean previous synthetic run artifacts for deterministic state
-  await cleanPreviousTestArtifacts();
 
   // --------------------------------------------------------------------------
   // STEP 1: Verify Health of Gateway and 5 Real Services
@@ -176,12 +146,18 @@ async function runLiveJourney() {
   assert.equal(gwHealth.status, 200, "Gateway /health check failed");
   recordPass("API Gateway is alive and healthy (200 OK)");
 
-  const ports = [3001, 3002, 3003, 3004, 3005];
-  for (const port of ports) {
-    const res = await fetch(`http://127.0.0.1:${port}/health`);
-    assert.equal(res.status, 200, `Service on port ${port} health check failed`);
-  }
-  recordPass("All 5 real business services (ports 3001-3005) are healthy (200 OK)");
+  // Business ports are private in Compose. Check the authenticated aggregate through the Gateway.
+  const adminAuth = await loginUser(credentials.admin.email, credentials.admin.password);
+  assert.equal(adminAuth.state, "PENDING_MFA");
+  await elevateMfaSession(adminAuth.token, credentials.admin.totpSecret, manifest.admin.factorId);
+  const health = await requestGateway("/api/v1/system/health", {
+    headers: { Authorization: `Bearer ${adminAuth.token}` }
+  });
+  assert.equal(health.status, 200);
+  assert.equal(health.data.data.status, "ok");
+  assert.equal(Object.keys(health.data.data.services).length, 5);
+  assert.ok(Object.values(health.data.data.services).every(value => value === "ok"));
+  recordPass("ADMIN verified Gateway and all five private services");
 
   // --------------------------------------------------------------------------
   // STEP 2: Authenticate PATIENT via Gateway
@@ -215,7 +191,7 @@ async function runLiveJourney() {
   assert.ok(Array.isArray(slotsRes.data.data), "Slots data is not an array");
   assert.ok(slotsRes.data.data.length > 0, "No available slots returned for doctor");
   const chosenSlot = slotsRes.data.data[0];
-  console.log(`  Selected slot: ${chosenSlot.startAt} -> ${chosenSlot.endAt}`);
+
   recordPass(`PATIENT retrieved ${slotsRes.data.data.length} available slots via Gateway`);
 
   // --------------------------------------------------------------------------
@@ -243,7 +219,7 @@ async function runLiveJourney() {
   assert.ok(appointmentId, "Appointment ID missing in response");
   assert.equal(bookRes.data.data.status, "PENDING");
   assert.equal(bookRes.data.data.doctorId, FIXTURES.doctor.expectedDoctorId);
-  recordPass(`PATIENT booked appointment ${appointmentId} (status: PENDING)`);
+  recordPass(`PATIENT booked appointment (status: PENDING)`);
 
   // DB Assertion: appointment_service_test.appointments
   const apptDb = await pools.appointment.query(
@@ -276,16 +252,24 @@ async function runLiveJourney() {
     },
     body: bookingPayload
   });
-  assert.ok(replayBookRes.status === 200 || replayBookRes.status === 201, "Replay request failed");
+  assert.equal(replayBookRes.status, 200, responseFailure(replayBookRes));
   assert.equal(replayBookRes.data.data.id, appointmentId, "Replay returned different appointment ID");
   recordPass("Idempotent replay returned existing appointment without duplicate");
+  const changedBooking = await requestGateway("/api/v1/appointments", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${patientAuth.token}`, "Idempotency-Key": idempotencyKey },
+    body: { ...bookingPayload, reason: "Different synthetic booking request" },
+  });
+  assert.equal(changedBooking.status, 409, responseFailure(changedBooking));
+  assert.equal(changedBooking.data.error?.code, "IDEMPOTENCY_KEY_REUSED");
+  recordPass("Reusing a booking key with a different payload is rejected (409)");
 
   const apptCountDb = await pools.appointment.query(
-    "SELECT count(*) FROM appointment_service.appointments WHERE doctor_id = $1 AND scheduled_start_at = $2",
+    "SELECT count(*) FROM appointment_service.appointments WHERE doctor_id = $1 AND scheduled_start_at = $2 AND status IN ('PENDING', 'CONFIRMED', 'CHECKED_IN')",
     [FIXTURES.doctor.expectedDoctorId, chosenSlot.startAt]
   );
   assert.equal(Number(apptCountDb.rows[0].count), 1, "Duplicate appointment was created in DB!");
-  recordPass("DB Assertion: Exactly 1 appointment row exists for this slot (no duplicate)");
+  recordPass("DB Assertion: Exactly 1 active appointment row exists for this slot (no duplicate)");
 
   // --------------------------------------------------------------------------
   // STEP 6: Authenticate STAFF via Gateway & Verify MFA Enforcement
@@ -294,20 +278,17 @@ async function runLiveJourney() {
   const staffAuth = await loginUser(FIXTURES.staff.email, FIXTURES.staff.password);
   assert.equal(staffAuth.role, "STAFF");
 
-  // If pending MFA, operational request must be rejected with 403
-  if (staffAuth.state === "PENDING_MFA") {
-    const unverifiedOp = await requestGateway(`/api/v1/appointments/${appointmentId}`, {
-      headers: { Authorization: `Bearer ${staffAuth.token}` }
-    });
-    assert.equal(unverifiedOp.status, 403, "Gateway allowed operational request without MFA!");
-    assert.equal(unverifiedOp.data.error?.code, "MFA_VERIFICATION_REQUIRED");
-    recordPass("Gateway strictly blocked operational access for PENDING_MFA session (403 MFA_VERIFICATION_REQUIRED)");
+  // Before MFA the gateway must reject operational requests.
+  assert.equal(staffAuth.state, "PENDING_MFA");
+  const unverifiedOp = await requestGateway(`/api/v1/appointments/${appointmentId}`, {
+    headers: { Authorization: `Bearer ${staffAuth.token}` }
+  });
+  assert.equal(unverifiedOp.status, 403, "Gateway allowed operational request without MFA!");
+  assert.equal(unverifiedOp.data.error?.code, "MFA_VERIFICATION_REQUIRED");
+  recordPass("Gateway strictly blocked operational access for PENDING_MFA session (403 MFA_VERIFICATION_REQUIRED)");
 
   await elevateMfaSession(staffAuth.token, FIXTURES.staff.totpSecret, FIXTURES.staff.factorId);
-    recordPass("STAFF completed TOTP challenge verification -> session elevated to ACTIVE");
-  } else {
-    recordPass("STAFF session is already ACTIVE");
-  }
+  recordPass("STAFF completed TOTP challenge verification -> session elevated to ACTIVE");
 
   // --------------------------------------------------------------------------
   // STEP 7: STAFF Confirms Appointment via Gateway
@@ -323,7 +304,7 @@ async function runLiveJourney() {
   });
   assert.equal(confirmRes.status, 200, `Confirm failed: ${responseFailure(confirmRes)}`);
   assert.equal(confirmRes.data.data.status, "CONFIRMED");
-  recordPass(`STAFF confirmed appointment ${appointmentId} (status: CONFIRMED)`);
+  recordPass(`STAFF confirmed appointment (status: CONFIRMED)`);
 
   // DB Assertion: status = 'CONFIRMED' in appointments & status_history
   const apptConfirmedDb = await pools.appointment.query(
@@ -352,7 +333,7 @@ async function runLiveJourney() {
   });
   assert.equal(checkInRes.status, 200, `Check-in failed: ${responseFailure(checkInRes)}`);
   assert.equal(checkInRes.data.data.status, "CHECKED_IN");
-  recordPass(`STAFF checked in patient for appointment ${appointmentId} (status: CHECKED_IN)`);
+  recordPass(`STAFF checked in patient for appointment (status: CHECKED_IN)`);
 
   // DB Assertion: status = 'CHECKED_IN' in appointments & status_history
   const apptCheckedInDb = await pools.appointment.query(
@@ -385,12 +366,9 @@ async function runLiveJourney() {
   const doctorAuth = await loginUser(FIXTURES.doctor.email, FIXTURES.doctor.password);
   assert.equal(doctorAuth.role, "DOCTOR");
 
-  if (doctorAuth.state === "PENDING_MFA") {
-    await elevateMfaSession(doctorAuth.token, FIXTURES.doctor.totpSecret, FIXTURES.doctor.factorId);
-    recordPass("DOCTOR completed TOTP MFA login elevation -> session ACTIVE");
-  } else {
-    recordPass("DOCTOR session is already ACTIVE");
-  }
+  assert.equal(doctorAuth.state, "PENDING_MFA");
+  await elevateMfaSession(doctorAuth.token, FIXTURES.doctor.totpSecret, FIXTURES.doctor.factorId);
+  recordPass("DOCTOR completed TOTP MFA login elevation -> session ACTIVE");
 
   const doctorDirectComplete = await requestGateway(`/api/v1/appointments/${appointmentId}/complete`, {
     method: "PATCH",
@@ -422,6 +400,7 @@ async function runLiveJourney() {
   const grantChallengeId = grantChallengeRes.data.data.challengeId;
 
   // 2. Verify MFA Challenge to obtain proofId
+  await nextTotpWindow();
   const grantCounter = getTotpCounter();
   const grantCode = generateTotpCode(FIXTURES.doctor.totpSecret, grantCounter);
   const grantVerifyRes = await requestGateway("/api/v1/auth/mfa/verify", {
@@ -432,7 +411,7 @@ async function runLiveJourney() {
   assert.equal(grantVerifyRes.status, 200, `Failed to verify grant challenge: ${responseFailure(grantVerifyRes)}`);
   const grantProofId = grantVerifyRes.data.data.authorization?.proofId;
   assert.ok(grantProofId, "Verification proofId missing for clinical grant");
-  recordPass(`DOCTOR verified TOTP proof ${grantProofId} for OPEN_CLINICAL_RECORDS`);
+  recordPass(`DOCTOR verified TOTP proof for OPEN_CLINICAL_RECORDS`);
 
   // 3. Issue clinical grant via Gateway
   const grantRes = await requestGateway("/api/v1/medical-records/access-grants", {
@@ -448,7 +427,7 @@ async function runLiveJourney() {
   assert.equal(grantRes.status, 201, `Failed to create clinical grant: ${responseFailure(grantRes)}`);
   const grantId = grantRes.data.data.grantId;
   assert.ok(grantId, "Clinical grant ID missing");
-  recordPass(`DOCTOR issued clinical grant ${grantId} for CURRENT_ENCOUNTER`);
+  recordPass(`DOCTOR issued clinical grant for CURRENT_ENCOUNTER`);
 
   // DB Assertion: medical_record_service_test.clinical_grants
   const grantDb = await pools.record.query(
@@ -497,7 +476,7 @@ async function runLiveJourney() {
   assert.ok(recordId, "Record ID missing");
   assert.equal(createRecRes.data.data.status, "DRAFT");
   assert.equal(createRecRes.data.data.version, 1);
-  recordPass(`DOCTOR created DRAFT medical record ${recordId} (version: 1)`);
+  recordPass(`DOCTOR created DRAFT medical record (version: 1)`);
 
   // DB Assertion: medical_record_service_test.medical_records
   const recDb = await pools.record.query(
@@ -546,7 +525,7 @@ async function runLiveJourney() {
   const contentDigest = contextRes.data.data.contentDigest;
   assert.ok(contextId, "Context ID missing");
   assert.ok(contentDigest, "Content digest missing");
-  recordPass(`DOCTOR obtained finalization context ${contextId} (SHA-256 digest: ${contentDigest.slice(0, 16)}...)`);
+  recordPass(`DOCTOR obtained finalization context`);
 
   // DB Assertion: finalization_contexts
   const ctxDb = await pools.record.query(
@@ -587,7 +566,7 @@ async function runLiveJourney() {
   assert.equal(finalVerifyRes.status, 200, `Failed to verify finalization challenge: ${responseFailure(finalVerifyRes)}`);
   const finalProofId = finalVerifyRes.data.data.authorization?.proofId;
   assert.ok(finalProofId, "Finalization proofId missing");
-  recordPass(`DOCTOR verified TOTP proof ${finalProofId} for FINALIZE_MEDICAL_RECORD`);
+  recordPass(`DOCTOR verified TOTP proof for FINALIZE_MEDICAL_RECORD`);
 
   // --------------------------------------------------------------------------
   // STEP 16: DOCTOR Finalizes Medical Record via Gateway
@@ -617,7 +596,7 @@ async function runLiveJourney() {
   assert.equal(finalizeRes.status, 200, `Finalize failed: ${responseFailure(finalizeRes)}`);
   assert.equal(finalizeRes.data.data.status, "FINAL");
   assert.equal(finalizeRes.data.data.version, 2);
-  recordPass(`DOCTOR finalized medical record ${recordId} (status: FINAL, version: 2)`);
+  recordPass(`DOCTOR finalized medical record (status: FINAL, version: 2)`);
 
   // DB Assertion: medical_records status is FINAL, version = 2
   const finalRecDb = await pools.record.query(
@@ -658,7 +637,7 @@ async function runLiveJourney() {
     }
   }
   assert.ok(apptCompleted, "Appointment was not transitioned to COMPLETED by outbox worker");
-  recordPass(`Outbox worker successfully delivered completion -> Appointment ${appointmentId} is COMPLETED`);
+  recordPass(`Outbox worker successfully delivered completion -> Appointment is COMPLETED`);
 
   // DB Assertion: appointment_completions & status_history
   const completionDb = await pools.appointment.query(
@@ -701,21 +680,18 @@ async function runLiveJourney() {
   // STEP 19: PATIENT Retrieves & Acknowledges Notification via Gateway
   // --------------------------------------------------------------------------
   logStep(19, "PATIENT Notification Retrieval & Acknowledgment via Gateway");
-  let notifList = [];
-  for (let attempt = 0; attempt < 10; attempt++) {
+  let recordNotif;
+  for (let attempt = 0; attempt < 30; attempt++) {
     const notifRes = await requestGateway("/api/v1/notifications", {
       headers: { Authorization: `Bearer ${patientAuth.token}` }
     });
-    if (notifRes.status === 200 && notifRes.data.data?.items?.length > 0) {
-      notifList = notifRes.data.data.items;
-      break;
-    }
-    await new Promise(r => setTimeout(r, 500));
+    assert.equal(notifRes.status, 200, responseFailure(notifRes));
+    recordNotif = notifRes.data.data.items.find(n => n.payload?.recordId === recordId);
+    if (recordNotif) break;
+    await wait(500);
   }
-  assert.ok(notifList.length > 0, "No notifications received for patient");
-  const recordNotif = notifList.find(n => n.payload?.recordId === recordId || n.payload?.appointmentId === appointmentId);
-  assert.ok(recordNotif, "Notification for clinical encounter record/appointment missing");
-  recordPass(`PATIENT retrieved notification ${recordNotif.id} for completed encounter`);
+  assert.ok(recordNotif, "Notification for finalized record missing");
+  recordPass(`PATIENT retrieved notification for completed encounter`);
 
   // Acknowledge notification via Gateway
   const readRes = await requestGateway(`/api/v1/notifications/${recordNotif.id}/read`, {
@@ -724,7 +700,7 @@ async function runLiveJourney() {
   });
   assert.equal(readRes.status, 200, "Failed to mark notification as read");
   assert.ok(readRes.data.data.readAt, "Notification readAt not populated");
-  recordPass(`PATIENT marked notification ${recordNotif.id} as read via Gateway`);
+  recordPass(`PATIENT marked notification as read via Gateway`);
 
   // DB Assertion: notifications table
   const notifDb = await pools.notification.query(
@@ -745,6 +721,14 @@ async function runLiveJourney() {
   assert.equal(unauthRes.status, 401);
   assert.equal(unauthRes.data.error?.code, "AUTH_TOKEN_MISSING");
   recordPass("Security: Unauthenticated request rejected (401 AUTH_TOKEN_MISSING)");
+
+  for (const path of ["/api/v1/system/health", `/api/v1/doctors/${FIXTURES.doctor.expectedDoctorId}/schedules`]) {
+    const denied = await requestGateway(path, {
+      headers: { Authorization: `Bearer ${patientAuth.token}` },
+    });
+    assert.equal(denied.status, 403, responseFailure(denied));
+  }
+  recordPass("PATIENT cannot read aggregate health or clinic shifts (403)");
 
   // 2. Direct internal route access via Gateway -> 404/403 blocked
   const internalRouteRes = await requestGateway("/internal/v1/auth/verify", {
@@ -788,14 +772,15 @@ async function runLiveJourney() {
   assert.equal(alreadyFinalRes.status, 409);
   recordPass("Integrity: Finalizing already-final record rejected (409 MEDICAL_RECORD_FINAL / CONFLICT)");
 
-  // 5. Patient cannot cancel COMPLETED appointment -> 409/422 state machine rejection
+  // 5. Patient cannot cancel COMPLETED appointment -> 409 state machine rejection
   const invalidCancel = await requestGateway(`/api/v1/appointments/${appointmentId}/cancel`, {
     method: "PATCH",
-    headers: { Authorization: `Bearer ${patientAuth.token}` },
+    headers: { Authorization: `Bearer ${patientAuth.token}`, "Idempotency-Key": crypto.randomUUID() },
     body: { reason: "Cannot cancel completed appointment" }
   });
-  assert.ok(invalidCancel.status === 409 || invalidCancel.status === 422, "Invalid state transition allowed!");
-  recordPass("State Machine: Cancelling COMPLETED appointment strictly rejected (409/422)");
+  assert.equal(invalidCancel.status, 409, responseFailure(invalidCancel));
+  assert.equal(invalidCancel.data.error?.code, "APPOINTMENT_INVALID_STATUS_TRANSITION");
+  recordPass("State Machine: Cancelling COMPLETED appointment strictly rejected (409)");
 
   console.log("\n==================================================================");
   console.log(`LIVE E2E CROSS-SERVICE JOURNEY COMPLETED: ${passedAssertions} ASSERTIONS PASSED`);
@@ -810,6 +795,10 @@ runLiveJourney()
     process.exit(0);
   })
   .catch((err) => {
+    if (err?.code === "ERR_ASSERTION") {
+      const line = err.stack?.match(/run-m2-live-journey\.mjs:(\d+):/)?.[1];
+      console.error("Assertion failed at line", line, err.message?.match(/status=\d+(?: code=[A-Z_]+)?/)?.[0] || "");
+    }
     const code = typeof err?.code === "string" ? err.code : "RUN_FAILED";
     console.error(`\n[m2-e2e] Live journey failed (${code}); details suppressed to avoid leaking credentials or patient data.`);
     Promise.all(Object.values(pools).map(p => p.end())).finally(() => {

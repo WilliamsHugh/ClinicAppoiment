@@ -44,7 +44,7 @@ Chuỗi refactor local: Gateway `9eb1542`, User `fbbbb45`, Doctor `4b1c143`, App
 | OpenAPI contract | 103 | 0 |
 | Tổng không cộng lặp | 471 | 27 |
 
-Đây là kết quả đã ghi ở [báo cáo refactor](backend-module-structure.md), không phải các lệnh vừa chạy trong lượt lập báo cáo này. Các test skip phụ thuộc PostgreSQL disposable, HTTP provider hoặc cấu hình User provider. Chưa có kết quả runtime Windows hoặc build/chạy image ở lần rà soát này.
+Đây là kết quả đã ghi ở [báo cáo refactor](../../backend-module-structure.md), không phải các lệnh vừa chạy trong lượt lập báo cáo này. Các test skip phụ thuộc PostgreSQL disposable, HTTP provider hoặc cấu hình User provider. Chưa có kết quả runtime Windows hoặc build/chạy image ở lần rà soát này.
 
 Người dùng đã kiểm tra thủ công: phiên ADMIN/STAFF pending MFA bị chặn trước Appointment, sau TOTP request đến Appointment. Kết quả này có ích cho happy path nhưng chưa bao phủ nhiều phiên, enrollment lại, thu hồi, proof sai context hoặc replay.
 
@@ -54,7 +54,7 @@ Người dùng đã kiểm tra thủ công: phiên ADMIN/STAFF pending MFA bị 
 
 ### SEC-01 — Token chưa được ràng buộc đúng application session — P0
 
-**Bằng chứng:** [internal-verify.ts](../services/user-service/src/modules/auth/internal-verify.ts) xác minh token ra user, lấy `listActiveSessions(profile.id)` rồi chọn `activeSessions[0]`. Nếu không tìm thấy session, handler fallback trả profile với trạng thái tài khoản. Provider verify hiện chỉ trả user ID.
+**Bằng chứng:** [internal-verify.ts](../../../services/user-service/src/modules/auth/internal-verify.ts) xác minh token ra user, lấy `listActiveSessions(profile.id)` rồi chọn `activeSessions[0]`. Nếu không tìm thấy session, handler fallback trả profile với trạng thái tài khoản. Provider verify hiện chỉ trả user ID.
 
 **Ảnh hưởng:** trạng thái một phiên có thể bị dùng để đánh giá token của phiên khác; account ACTIVE có thể bị hiểu thành session ACTIVE khi không tìm được session ứng dụng. Các bảo đảm MFA, logout current và revoke theo thiết bị vì vậy chưa được chứng minh đầy đủ.
 
@@ -64,7 +64,7 @@ Người dùng đã kiểm tra thủ công: phiên ADMIN/STAFF pending MFA bị 
 
 ### SEC-02 — Enrollment MFA chưa bảo vệ tài khoản đã có factor verified — P0
 
-**Bằng chứng:** [MFA routes](../services/user-service/src/modules/mfa/routes.ts) cho enroll sau resolve actor; [MfaService](../services/user-service/src/mfa-service.ts) tạo factor mới mà không kiểm tra factor verified hiện có. Gateway cho phép enroll khi PENDING_MFA.
+**Bằng chứng:** [MFA routes](../../../services/user-service/src/modules/mfa/routes.ts) cho enroll sau resolve actor; [MfaService](../../../services/user-service/src/mfa-service.ts) tạo factor mới mà không kiểm tra factor verified hiện có. Gateway cho phép enroll khi PENDING_MFA.
 
 **Ảnh hưởng:** theo đường mã hiện có, người biết mật khẩu có thể có cơ hội đăng ký factor mới của mình thay vì chứng minh sở hữu factor hiện tại. Đây là nguy cơ vượt ý nghĩa lớp bảo vệ thứ hai; chưa thực hiện tấn công thử trong lượt này.
 
@@ -74,7 +74,7 @@ Người dùng đã kiểm tra thủ công: phiên ADMIN/STAFF pending MFA bị 
 
 ### SEC-03 — Proof quản trị chưa bắt buộc đủ context/session và chưa nguyên tử — P0
 
-**Bằng chứng:** [User routes](../services/user-service/src/modules/users/routes.ts) verify proof với purpose + actor, không truyền session; chỉ so sánh operation/target/status/role nếu field tồn tại. `consumeProof` thực hiện trước `updateUser`, không nằm trong cùng transaction nghiệp vụ trong đường xử lý này.
+**Bằng chứng:** [User routes](../../../services/user-service/src/modules/users/routes.ts) verify proof với purpose + actor, không truyền session; chỉ so sánh operation/target/status/role nếu field tồn tại. `consumeProof` thực hiện trước `updateUser`, không nằm trong cùng transaction nghiệp vụ trong đường xử lý này.
 
 **Ảnh hưởng:** context thiếu trường có thể không bị từ chối, proof chưa gắn chặt thao tác cụ thể. Lỗi sau khi consume có thể làm mất proof mà chưa đổi dữ liệu, gây retry không nhất quán.
 
@@ -94,7 +94,7 @@ Người dùng đã kiểm tra thủ công: phiên ADMIN/STAFF pending MFA bị 
 
 ### DEP-01 — Runtime image thiếu workspace package — P0 đối với deploy container
 
-[Node Dockerfile](../infrastructure/docker/node-service.Dockerfile) copy `node_modules` vào runner nhưng không copy `packages/`. Local npm workspace `@clinic/request-logging` là symlink tới `../../packages/request-logging`; package này được runtime import. Image vì vậy có nguy cơ lỗi module-not-found dù build stage thành công.
+[Node Dockerfile](../../../infrastructure/docker/node-service.Dockerfile) copy `node_modules` vào runner nhưng không copy `packages/`. Local npm workspace `@clinic/request-logging` là symlink tới `../../packages/request-logging`; package này được runtime import. Image vì vậy có nguy cơ lỗi module-not-found dù build stage thành công.
 
 Cần đóng gói đúng vị trí workspace hoặc tạo artifact runtime đã bundle đầy đủ, dùng dependency install từ lockfile và kiểm tra cả sáu image trên môi trường sạch. Không dựa vào `node_modules` trên máy lập trình viên.
 
@@ -106,7 +106,7 @@ Cần một migration job có đủ artifact/đường dẫn, chạy trên đún
 
 ### DEP-03 — Network debug chưa chỉ bind loopback — P1
 
-[Debug Compose](../infrastructure/compose/docker-compose.debug.yml) chỉ Doctor bind `127.0.0.1`; User/Appointment/Record/Notification publish cổng không có host bind. Base Compose dùng expose cho domain services là hướng đúng.
+[Debug Compose](../../../infrastructure/compose/docker-compose.debug.yml) chỉ Doctor bind `127.0.0.1`; User/Appointment/Record/Notification publish cổng không có host bind. Base Compose dùng expose cho domain services là hướng đúng.
 
 Cần bind tất cả debug ports về loopback; production không bật debug override, chỉ public Gateway và Web qua HTTPS. Domain guards hiện dùng forwarded identity ở một số route; phải xác nhận trust boundary từ Gateway, không dựa vào client tự gửi `X-Role`/`X-User-Id`. Network riêng bổ sung cho xác thực, không thay thế nó.
 
@@ -124,8 +124,8 @@ CI có thể làm sau staging nội bộ nếu quy trình thủ công có kiểm
 
 ## 6. Khoảng trống tính năng và tài liệu
 
-- Password forgot/recovery exchange/reset/change hiện trả `503 AUTH_PASSWORD_RECOVERY_NOT_CONFIGURED` trong [auth routes](../services/user-service/src/modules/auth/routes.ts). Cần triển khai hoặc chính thức loại khỏi release và ghi rõ trên client; chưa được ghi là API hoạt động 100%.
-- Supabase provider hiện `signOut({scope:"global"})` trong [provider](../services/user-service/src/modules/auth/provider.ts). Cần kiểm tra lại logout current so với all theo contract và ảnh hưởng trên thiết bị khác.
+- Password forgot/recovery exchange/reset/change hiện trả `503 AUTH_PASSWORD_RECOVERY_NOT_CONFIGURED` trong [auth routes](../../../services/user-service/src/modules/auth/routes.ts). Cần triển khai hoặc chính thức loại khỏi release và ghi rõ trên client; chưa được ghi là API hoạt động 100%.
+- Supabase provider hiện `signOut({scope:"global"})` trong [provider](../../../services/user-service/src/modules/auth/provider.ts). Cần kiểm tra lại logout current so với all theo contract và ảnh hưởng trên thiết bị khác.
 - Contract v2 chưa có trong backend checkout; bản tại repo frontend đang có thay đổi chưa commit. Phải chốt snapshot hợp đồng vào nơi được version-control và thống nhất authority trước release; OpenAPI hiện có không tự chứng minh mọi semantics v2 đã khớp.
 - Web/App mới cần chọn SHA release tương thích, không mặc định frontend cũ nằm trong backend branch là UI đã duyệt. Build/deploy phải lấy đúng artifact frontend.
 - Chỉ cam kết notification IN_APP và các mốc reminder đã triển khai. Không coi push, email recovery hoặc các extension tùy chọn là hoàn thành vì UI có nút hoặc có endpoint placeholder.
@@ -174,6 +174,6 @@ Staging nội bộ cô lập có thể được dựng trước để xác minh 
 
 Báo cáo này là điểm vào trạng thái giai đoạn hiện hành. Contract/kiến trúc/Swagger vẫn là nguồn mô tả API và thiết kế; không dùng báo cáo để âm thầm sửa hợp đồng.
 
-Các kế hoạch/PR readiness/matrix/handoff cũ được lưu tại [archive 23/11/2026](archive/2026-11-23-project-status/README.md). Nội dung ACCEPTED trong archive chỉ là phát biểu của snapshot lịch sử, không phải xác nhận hiện tại.
+Các kế hoạch/PR readiness/matrix/handoff cũ được lưu tại [archive 23/11/2026](../2026-11-23-project-status/README.md). Nội dung ACCEPTED trong archive chỉ là phát biểu của snapshot lịch sử, không phải xác nhận hiện tại.
 
-Task và report M2-006 còn ở thư mục active vì live acceptance chưa hoàn tất; giữ env example và [LIVE-SMOKE-GUIDE](../packages/openapi-contract-tests/LIVE-SMOKE-GUIDE.md) để thực thi. Các baseline/branch cũ trong đó phải được cập nhật cho lần chạy mới; không tái sử dụng số liệu lịch sử làm kết quả mới.
+Task và report M2-006 còn ở thư mục active vì live acceptance chưa hoàn tất; giữ env example và [LIVE-SMOKE-GUIDE](LIVE-SMOKE-GUIDE.md) để thực thi. Các baseline/branch cũ trong đó phải được cập nhật cho lần chạy mới; không tái sử dụng số liệu lịch sử làm kết quả mới.

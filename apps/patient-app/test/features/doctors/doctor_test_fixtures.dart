@@ -17,15 +17,6 @@ const doctorData = <String, dynamic>{
   'bio': 'Tư vấn và chăm sóc sức khỏe tim mạch.',
   'isActive': true
 };
-const scheduleData = <String, dynamic>{
-  'id': 'schedule-1',
-  'doctorId': 'doctor-1',
-  'weekday': 1,
-  'startTime': '09:00',
-  'endTime': '12:00',
-  'slotDurationMinutes': 30,
-  'isActive': true
-};
 String dayAfter(int days) =>
     clinicDate(DateTime.now().add(Duration(days: days)));
 http.Response success(Object? data) =>
@@ -68,7 +59,7 @@ ClinicApiClient doctorClient(
         }
         if (path == '/api/v1/doctors/doctor-1') return success(doctorData);
         if (path.endsWith('/schedules')) {
-          return success(pageData([scheduleData]));
+          return failure('ACCESS_DENIED', 403);
         }
         if (path.endsWith('/available-slots')) {
           final date = request.url.queryParameters['date'];

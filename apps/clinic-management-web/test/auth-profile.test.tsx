@@ -79,6 +79,96 @@ describe("Auth & Profile Pages (M3-WEB-030)", () => {
   });
 
   describe("AuthPage (/auth)", () => {
+    async function click(label: string) {
+      const button = Array.from(host.querySelectorAll("button")).find(item => item.textContent === label);
+      expect(button).toBeTruthy();
+      await act(async () => button!.click());
+    }
+
+    async function fill(name: string, text: string) {
+      await act(async () => changeInput(host.querySelector<HTMLInputElement>(`input[name="${name}"]`)!, text));
+    }
+
+    it("waits for TOTP before sending email, then confirms both passwords without requesting TOTP again", async () => {
+      currentSession = makeSession();
+      const context = "a".repeat(43);
+      const fetcher = vi.spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce(envelope({ accepted: true, mode: "email_otp", recoveryRequestId: context }))
+        .mockResolvedValueOnce(envelope(null));
+      await act(async () => root.render(<AuthPage />));
+      await click("Quên mật khẩu?");
+      await click("Tiếp tục");
+      expect(host.textContent).toContain("Nhập email hợp lệ");
+      expect(fetcher).not.toHaveBeenCalled();
+      await fill("email", "test@example.org");
+      await click("Tiếp tục");
+      expect(host.querySelector("#auth-totp")).toBeTruthy();
+      await fill("otp", "123");
+      await click("Xác thực và gửi email");
+      expect(host.textContent).toContain("Nhập đủ 6 chữ số");
+      expect(fetcher).not.toHaveBeenCalled();
+      await fill("otp", "012345");
+      await click("Xác thực và gửi email");
+      expect(host.querySelectorAll('input[type="password"]')).toHaveLength(3);
+      expect(host.querySelector("#auth-totp")).toBeNull();
+      await fill("temporary", "000789");
+      await fill("password", "example password");
+      await fill("confirmation", "wrong");
+      await click("Đặt lại mật khẩu");
+      expect(host.textContent).toContain("Nhập lại đúng mật khẩu mới.");
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      await fill("confirmation", "example password");
+      await click("Đặt lại mật khẩu");
+      expect(fetcher.mock.calls.map(([url, init]) => [
+        String(url).split("/password/")[1], JSON.parse(String(init?.body)),
+      ])).toEqual([
+        ["forgot", { email: "test@example.org", otp: "012345" }],
+        ["reset", { email: "test@example.org", temporaryPassword: "000789", newPassword: "example password",
+          confirmPassword: "example password", recoveryRequestId: context }],
+      ]);
+      expect(host.textContent).toContain("Đã đặt lại mật khẩu");
+      expect(host.querySelector("input")).toBeNull();
+      await click("Quay lại đăng nhập");
+      expect(host.querySelector<HTMLInputElement>("#auth-email")?.value).toBe("test@example.org");
+      expect(mockSignIn).not.toHaveBeenCalled();
+    });
+
+    it("stays on invalid TOTP and preserves passwords when reauthorizing a link-mode resend", async () => {
+      currentSession = makeSession();
+      const failure = (code: string, status: number) => new Response(JSON.stringify({ success: false, error: { code } }), { status });
+      const fetcher = vi.spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce(failure("MFA_CODE_INVALID", 403))
+        .mockResolvedValueOnce(envelope({ accepted: true, mode: "link", recoveryRequestId: "a".repeat(43) }))
+        .mockResolvedValueOnce(failure("AUTH_RECOVERY_INVALID", 400))
+        .mockResolvedValueOnce(envelope({ accepted: true, mode: "link", recoveryRequestId: "b".repeat(43) }));
+      await act(async () => root.render(<AuthPage />));
+      await click("Quên mật khẩu?");
+      await fill("email", "test@example.org");
+      await click("Tiếp tục");
+      await fill("otp", "012345");
+      await click("Xác thực và gửi email");
+      expect(host.textContent).toContain("Kiểm tra lại email");
+      expect(host.querySelector("#reset-temporary")).toBeNull();
+      await fill("otp", "123456");
+      await click("Xác thực và gửi email");
+      await fill("temporary", "expired");
+      await fill("password", "example password");
+      await fill("confirmation", "example password");
+      await click("Đặt lại mật khẩu");
+      expect(host.textContent).toContain("đã hết hạn");
+      expect(fetcher).toHaveBeenCalledTimes(3);
+      await click("Gửi lại email");
+      expect(fetcher).toHaveBeenCalledTimes(3);
+      expect(host.querySelector<HTMLInputElement>("#auth-totp")?.value).toBe("");
+      await fill("otp", "654321");
+      await click("Xác thực và gửi email");
+      expect(fetcher).toHaveBeenCalledTimes(4);
+      expect(host.querySelector<HTMLInputElement>("#reset-temporary")?.value).toBe("");
+      expect(host.querySelector<HTMLInputElement>("#reset-password")?.value).toBe("example password");
+      await click("Đổi email");
+      expect(host.querySelector<HTMLInputElement>("[name=email]")?.value).toBe("test@example.org");
+    });
+
     it("renders unauthenticated form with Health&Human branding and inputs", async () => {
       currentSession = makeSession();
 

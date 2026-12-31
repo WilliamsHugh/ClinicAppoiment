@@ -196,6 +196,6 @@ Với điện thoại thật, `10.0.2.2` không dùng được: cần dùng đ�
 
 ## 10. Tham chiếu
 
-- [API Contract v2](api-contract-v2.md)
+- [API Contract v2](../../api-contract-v2.md)
 - Backend worktree: `docs/m2-integration-006-e2e.env.example` và `docs/m2-integration-006-live-e2e-report.md` cho môi trường disposable/live E2E.
 - Root `README.md` trong repository mô tả lệnh chạy local và cổng mặc định.

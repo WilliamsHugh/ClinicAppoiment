@@ -49,6 +49,7 @@ export function createRuntimeApp() {
 
   return createApp({ repository, sessionService, mfaService, authProvider, internalCredentials,
     patientScope, passwordRecovery: {
+      mode: process.env.PASSWORD_RECOVERY_MODE || "link",
       redirectTo: process.env.PASSWORD_RECOVERY_REDIRECT_URL,
       contextKey: process.env.PASSWORD_RECOVERY_CONTEXT_KEY,
     }, checkDatabase: () => pool.query("SELECT 1") });

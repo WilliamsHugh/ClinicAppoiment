@@ -104,12 +104,6 @@ void main() {
               'displayName': 'Bác sĩ An',
               'isActive': true,
             },
-          '/api/v1/doctors/doctor-1/schedules' => {
-              'items': <Object>[],
-              'page': 1,
-              'limit': 100,
-              'total': 0,
-            },
           '/api/v1/doctors/doctor-1/available-slots' => [
               {
                 'startAt':

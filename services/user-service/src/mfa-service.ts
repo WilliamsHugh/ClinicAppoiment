@@ -38,6 +38,21 @@ export class MfaService {
     }));
   }
 
+  // Verify the enrolled factor before sending recovery mail. This server-created
+  // challenge has no login session, so it cannot issue a reusable login proof.
+  async verifyRecoveryTotp(userId: string, code: string): Promise<boolean> {
+    const factor = (await this.listFactors(userId)).find(item => item.status === "verified" && item.type === "totp");
+    if (!factor) return false;
+    const challenge = await this.createChallenge({
+      userId, factorId: factor.factorId, purpose: "AUTHORIZE_SENSITIVE_OPERATION",
+      context: { operation: "RESET_PASSWORD", targetUserId: userId },
+    });
+    const verified = await this.verifyChallenge({
+      challengeId: challenge.challengeId, userId, code, allowedPurposes: ["AUTHORIZE_SENSITIVE_OPERATION"],
+    });
+    return verified.success;
+  }
+
   async createChallenge(input: {
     factorId: string;
     userId: string;

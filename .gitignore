@@ -10,3 +10,7 @@ coverage
 .tools
 .m2-e2e-seed-manifest.json
 document/
+
+# Isolated local demo only
+/.local-demo/
+**/supabase/.temp/

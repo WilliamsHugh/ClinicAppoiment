@@ -7,7 +7,7 @@ COPY packages/shared-types/package.json packages/shared-types/package.json
 COPY ${APP_PATH}/package.json ${APP_PATH}/package.json
 
 FROM manifests AS build
-RUN npm ci --include-workspace-root --workspace "./${APP_PATH}" \
+RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund --include-workspace-root --workspace "./${APP_PATH}" \
     --workspace @clinic/request-logging --workspace @clinic/shared-types
 COPY packages/request-logging ./packages/request-logging
 COPY packages/shared-config ./packages/shared-config
@@ -28,7 +28,7 @@ RUN set -eu; \
     fi
 
 FROM manifests AS production-deps
-RUN npm ci --omit=dev --workspace "./${APP_PATH}" \
+RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund --omit=dev --workspace "./${APP_PATH}" \
     --workspace @clinic/request-logging --workspace @clinic/shared-types
 
 FROM node:22-alpine AS runner

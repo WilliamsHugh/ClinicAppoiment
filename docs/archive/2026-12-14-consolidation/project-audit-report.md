@@ -1,6 +1,6 @@
 # Báo Cáo Rà Soát Kiến Trúc, Nghiệp Vụ Và Độ Tương Thích FE–BE (Clinic Appointment System)
 
-**Mục đích tài liệu:** Làm cơ sở phân tích kỹ thuật trước khi rà soát, chốt quyết định nghiệp vụ và cập nhật [`docs/api-contract.md`](api-contract.md) cho giai đoạn phát triển song song Frontend – Backend. Tài liệu này **không tự ý thay đổi hợp đồng API** hiện hành.
+**Mục đích tài liệu:** Làm cơ sở phân tích kỹ thuật trước khi rà soát, chốt quyết định nghiệp vụ và cập nhật [`docs/api-contract.md`](../../api-contract.md) cho giai đoạn phát triển song song Frontend – Backend. Tài liệu này **không tự ý thay đổi hợp đồng API** hiện hành.
 
 ---
 
@@ -218,7 +218,7 @@ Do đó, khi báo cáo nói “contract cũ”, nội dung đó chỉ phạm vi 
    - `Appointment Service` sử dụng PostgreSQL exclusion constraint (không trùng khung giờ active cùng bác sĩ), `Idempotency-Key` chống nhấn đúp khi mạng lag (được nối chuẩn từ `BookingConfirmationSheet` của Flutter), kiểm tra chéo với `Doctor Service` trước khi tạo/đổi lịch và khi thay đổi `schedule`/`time-off`.
    - `Appointment Service` và `Medical Record Service` đều dùng transactional outbox; `Notification Service` deduplicate theo `eventId`, đối chiếu `reminder-context` để không tạo nhắc lịch ma hoặc gửi thông báo lỗi thời.
 3. **Chuẩn hóa OpenAPI, Logging và Kiểm thử hợp đồng (`dad4f96`):**
-   - Trên nhánh `dad4f96`, cả API Gateway và **cả 5 domain service (bao gồm `services/user-service/src/openapi.ts` mới bổ sung)** đều đã có OpenAPI spec, phục vụ `/openapi.json`, `/docs` và `/api-docs`, đi kèm `@clinic/openapi-contract-tests` (18/18 tests tĩnh pass) và `@clinic/request-logging` + [`docs/logging-contract.md`](logging-contract.md).
+   - Trên nhánh `dad4f96`, cả API Gateway và **cả 5 domain service (bao gồm `services/user-service/src/openapi.ts` mới bổ sung)** đều đã có OpenAPI spec, phục vụ `/openapi.json`, `/docs` và `/api-docs`, đi kèm `@clinic/openapi-contract-tests` (18/18 tests tĩnh pass) và `@clinic/request-logging` + [`docs/logging-contract.md`](../../logging-contract.md).
 4. **Cải thiện chất lượng UX & An toàn dữ liệu lâm sàng phía Web/App (`b1d3113`):**
    - `AppointmentsPanel` đã có lọc ngày UTC+7 (`from`/`to`), lọc trạng thái, chuyển trang (`totalCount > 20`) và `ConfirmModal` cho `confirm`/`check-in`.
    - `QueueBoard` + `queue-api.ts` lấy toàn bộ các trang trong ngày chọn (`limit=100` lặp page), chủ động loại `CANCELLED`/`NO_SHOW` khỏi lượt tra cứu bệnh nhân của `DOCTOR` (`#L119`), tích hợp `PatientLookupDrawer`.

@@ -1,30 +1,44 @@
-# Tài liệu dự án Health&Human
+# Tài liệu Health&Human
 
-## Trạng thái và công việc hiện hành
+## Chạy dự án
 
-- [Quản lý Git và quy trình tích hợp](git-workflow.md).
+Trên Windows và macOS, làm theo hai dòng đầu. Trên Linux, hai lệnh Compose chạy từ gốc repo có thể mở cả Web quản lý và app Android cho bệnh nhân.
 
-- [Báo cáo giai đoạn và điều kiện deploy — 23/11/2026](project-stage-and-deployment-readiness-2026-11-23.md): trạng thái thực tế, phát hiện mã nguồn, ưu tiên sửa và các cổng nghiệm thu.
-- [Task live E2E M2-006](m2-integration-006-live-e2e-task.md): công việc nghiệm thu chưa hoàn tất; baseline cũ cần cập nhật khi chạy.
-- [Báo cáo live E2E M2-006](m2-integration-006-live-e2e-report.md): có hiệu chỉnh kết quả lịch sử; trạng thái LIVE ACCEPTANCE PENDING.
-- [Env mẫu E2E](m2-integration-006-e2e.env.example) và [hướng dẫn live smoke](../packages/openapi-contract-tests/LIVE-SMOKE-GUIDE.md).
+| Mục đích | Lệnh hoặc hướng dẫn |
+| --- | --- |
+| Cài Flutter, Android Studio, tải ảnh Android và tạo máy ảo | [Windows, Linux và macOS](android-setup.md) · [Lỗi không thấy máy](android-setup.md#khi-không-thấy-máy-ảo) |
+| Mở Web và chạy Flutter thủ công | [PowerShell, Bash và Zsh](../apps/patient-app/README.md#chạy-flutter-với-hot-reload) |
+| Demo cục bộ · Web 15174 · Gateway 18080 | [`docker compose -f compose.demo.yaml create`](docker-setup.md#demo-trên-desktop-linux) |
+| Supabase thật · Web 25174 · Gateway 28080 | [`docker compose -f compose.supabase.yaml create`](docker-setup.md#supabase-trên-desktop-linux) |
+| Chạy Flutter riêng, chọn máy ảo, hot reload, dùng điện thoại | [README Flutter](../apps/patient-app/README.md) |
+| Đăng nhập theo vai trò trên trình duyệt | [README Web](../apps/clinic-management-web/README.md) |
+| Gửi mật khẩu tạm qua email và xác minh Authenticator theo vai trò | [API và cấu hình khôi phục mật khẩu](password-recovery.md) |
+| Tài khoản, MFA và dữ liệu sau khi dừng Docker | [Bộ mẫu trên máy trình diễn](docker-setup.md#bộ-mẫu-tại-thời-điểm-gộp) |
+| Kiểm thử với Web 5174 và Gateway 8080 | [Môi trường hh-demo](docker-setup.md#a-demo-độc-lập) · [Kịch bản kiểm thử](demo-scenarios.md) |
 
-## Contract và kiến trúc
+Bản Supabase có thể ghi lên dữ liệu thật. Để thử quy trình từ đầu, dùng Demo cục bộ. Xem [chuẩn bị và dừng từng bản](../README.md).
 
-- [API contract trong backend](api-contract.md).
-- [Thiết kế hệ thống](system-design.md).
-- [Cấu trúc module backend và kết quả refactor](backend-module-structure.md).
-- [Logging contract](logging-contract.md).
-- [User Service API](user-service-api.md).
-- [UI design contract](ui-design-contract.md).
+## Kiến trúc và bằng chứng
 
-- [API đích v2](api-contract-v2.md).
-- [Web rendering contract](web-rendering-contract.md).
-- [Thiết kế cache](backend-cache-design.md).
+| Cần biết | Đọc |
+| --- | --- |
+| Vì sao hệ thống chia thành năm miền, vai trò từng ứng dụng | [Thiết kế hệ thống](system-design.md) |
+| Sơ đồ container, quyền sở hữu dữ liệu, nơi đọc mã | [Kiến trúc microservice](microservices-architecture.md) |
+| API nào chạy đồng bộ, sự kiện nào xử lý sau khi ghi | [Giao tiếp dịch vụ](service-communication.md) |
+| Chống trùng lịch, retry, deduplication và giới hạn | [Khả năng chịu lỗi](fault-tolerance.md) |
+| Phần đã kiểm chứng, phần cần xử lý tiếp | [Rà soát kiến trúc](microservices-audit-report.md) |
+| Khác biệt giữa migration sạch và năm database đã resume | [Rà soát database](database-audit-report.md) |
+| Kiểm thử theo vai trò và tương tác giữa các service | [6 luồng và 33 ca](business-test-plan.md) · [Phiếu kết quả CSV](business-test-runs.csv) |
+| Lệnh và kết quả, phạm vi test thật và test giả lập | [Báo cáo tích hợp](integration-test-report.md) |
+
+## Tài liệu dùng khi thay đổi mã
+
+- [Quy tắc repo](../.agents/rules.md), [quy trình Git](git-workflow.md) và [cấu trúc module backend](backend-module-structure.md).
+- [API v1](api-contract.md) và [thiết kế v2](api-contract-v2.md). Phiên bản tài liệu v2 vẫn dùng prefix HTTP `/api/v1`.
+- [Tra cứu User nội bộ](../services/user-service/INTERNAL-LOOKUP-CONTRACT.md) và [phạm vi bệnh nhân trong Appointment](../services/appointment-service/USER-PATIENT-SCOPE-CONTRACT.md).
+- [Quy ước logging](logging-contract.md), [thiết kế cache](backend-cache-design.md) và [kiểm thử OpenAPI](../packages/openapi-contract-tests/LIVE-SMOKE-GUIDE.md).
+- [Hợp đồng giao diện](ui-design-contract.md), [quy ước render Web](web-rendering-contract.md) và [Flutter Android](../apps/patient-app/README.md).
 
 ## Lịch sử
 
-- [Archive tài liệu giai đoạn 23/11/2026](archive/2026-11-23-project-status/README.md).
-- [Archive M2 ngày 17/11/2026](archive/m2-2026-11-17/README.md).
-
-Archive phục vụ truy nguyên quyết định và bằng chứng, không dùng như danh sách công việc hoặc trạng thái nghiệm thu hiện hành.
+[Kho lưu trữ theo đợt](archive/README.md) giữ các kế hoạch đã dùng, báo cáo cũ, ảnh review, thiết kế ban đầu và trình tự hợp nhất các nhánh. Đọc báo cáo tích hợp ở trên khi cần tình trạng hiện tại.

@@ -11,5 +11,5 @@ Các tài liệu được di chuyển nguyên nội dung nghiệp vụ, thêm nh
 | doctor-pr-readiness.md | Trạng thái PR 30/09 của nhánh Doctor cũ |
 | m2-booking-003-tv4-contract.md | Đề xuất tích hợp cũ; API contract và service source hiện hành là nguồn đối chiếu |
 
-Điểm vào trạng thái mới: [báo cáo giai đoạn và deploy readiness](../../project-stage-and-deployment-readiness-2026-11-23.md).
+Điểm vào trạng thái mới: [báo cáo giai đoạn và deploy readiness](../2026-12-14-consolidation/project-stage-and-deployment-readiness-2026-11-23.md).
 Task và report M2-006 vẫn được giữ active vì chưa hoàn tất live acceptance.

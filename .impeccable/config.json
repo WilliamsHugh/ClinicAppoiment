@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "createdAt": "2026-11-15T10:11:03.950Z",
+        "reason": "Repository AGENTS.md requires the existing Inter font stack for Web UI"
+      }
+    ]
+  }
+}

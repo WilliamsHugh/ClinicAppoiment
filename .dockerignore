@@ -1,8 +1,24 @@
-.git
+# Only inputs used by the Web and service Dockerfiles belong in the build context.
+**
+!package.json
+!package-lock.json
+!gateway/api-gateway/**
+!services/*/package.json
+!services/*/tsconfig.json
+!services/*/src/**
+!services/*/migrations/**
+!infrastructure/supabase/**
+!packages/request-logging/**
+!packages/shared-types/**
+!packages/shared-config/**
+!apps/clinic-management-web/**
 **/.env
 **/.env.*
 **/.local-certs
 **/node_modules
 **/dist
 **/.next
+**/coverage
+**/*.tsbuildinfo
+**/test
 **/.m2-e2e-seed-manifest.json

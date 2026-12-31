@@ -78,6 +78,22 @@
 .rememberLabel input { width: 20px; height: 20px; min-height: 0; margin: 0; accent-color: var(--brand); }
 .actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 12px; }
 .card button { min-height: 44px; }
+.loginOptions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0 8px; }
+.card .textButton { padding: 8px 4px; color: var(--primary-text); background: transparent; border: none; }
+.card .textButton:hover:not(:disabled) { background: var(--primary-light); color: var(--brand-dark); }
+.recoveryStep { font-size: 0.8125rem; font-weight: 600; color: var(--primary-text); }
+.recoveryForm input:not([aria-invalid="true"]) { border-color: var(--muted-light) !important; }
+.recoveryForm .passwordToggle {
+  top: 20px;
+  right: 0;
+  width: 44px;
+  height: 44px;
+  color: var(--muted);
+}
+.recoveryForm .passwordToggle:hover:not(:disabled) {
+  background: var(--surface-subtle) !important;
+  color: var(--ink) !important;
+}
 
 .enrollBox {
   display: grid;

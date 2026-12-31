@@ -1,5 +1,7 @@
 # Doctor Service
 
+To run Web and Flutter together, see the [project setup](../../README.md) for local demo and live Supabase, including [Android Emulator setup on Windows, Linux and macOS](../../docs/android-setup.md). The commands below are for service development and testing.
+
 Doctor Service owns a separate PostgreSQL database (a separate Supabase project in the shared deployment). Within that database it owns the `doctor_service` schema. Its repository never queries another service's database.
 
 ## Local setup
@@ -7,7 +9,7 @@ Doctor Service owns a separate PostgreSQL database (a separate Supabase project 
 Copy `services/doctor-service/.env.example` to the ignored `services/doctor-service/.env` file. Set `DATABASE_URL` to the **Doctor project** PostgreSQL connection string and configure SSL for that database. From the repository root, run:
 
 ```bash
-npm install
+npm ci
 npm run db:migrate:doctor
 npm run dev:doctor
 ```

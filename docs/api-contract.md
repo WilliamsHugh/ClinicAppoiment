@@ -44,8 +44,9 @@ Gateway luôn xóa `X-User-Id`, `X-Role`, `X-Supabase-Auth-User-Id` và `X-Inter
 do client gửi, sau đó chỉ thêm `X-User-Id` và `X-Role` từ danh tính đã xác minh.
 Supabase Auth user ID và credential nội bộ không được chuyển sang service nghiệp vụ.
 
-Mặc định mọi nhóm nghiệp vụ yêu cầu đăng nhập. Ngoại lệ public hiện chỉ gồm `GET /health`, tài liệu
-Gateway và `POST /api/v1/auth/login|register|refresh`; logout cần access token và refresh token.
+Mặc định mọi nhóm nghiệp vụ yêu cầu đăng nhập. Ngoại lệ public gồm `GET /health`, tài liệu
+Gateway và các lệnh POST dưới `/api/v1/auth` cho `login`, `register`, `refresh`, `password/forgot`,
+`password/recovery/exchange` và `password/reset`. Logout cần access token và refresh token.
 Gateway yêu cầu User Service xác minh token, đồng thời áp dụng CORS, rate limit, request ID và
 kiểm tra trạng thái upstream. Service kiểm tra role,
 quyền sở hữu tài nguyên, validation, state transition và chỉ truy cập database mình sở hữu.
@@ -223,6 +224,9 @@ Trong bảng dưới, “đã scaffold” chỉ nói route hiện có trong mã 
 | `POST` | `/api/v1/auth/register` | Public | Gateway proxy; User Service đăng ký PATIENT qua Supabase Auth | Có |
 | `POST` | `/api/v1/auth/login` | Public | Gateway proxy; User Service xác thực và trả session | Có |
 | `POST` | `/api/v1/auth/refresh` | Public, cần refresh token | Gateway proxy; User Service làm mới session | Có |
+| `POST` | `/api/v1/auth/password/forgot` | Public | Web xác minh TOTP trước khi gửi thư, Flutter chỉ gửi email cho PATIENT | Có |
+| `POST` | `/api/v1/auth/password/recovery/exchange` | Public, chế độ link | Đổi token trong liên kết lấy context một lần | Có |
+| `POST` | `/api/v1/auth/password/reset` | Public, cần thông tin khôi phục | [Đặt lại mật khẩu theo vai trò](password-recovery.md) và thu hồi phiên | Có |
 | `POST` | `/api/v1/auth/logout` | Đã đăng nhập | Gateway proxy; User Service thu hồi session | Có |
 | `GET` | `/api/v1/auth/me` | Bất kỳ role đã đăng nhập | Profile nghiệp vụ tương ứng với Supabase Auth user | Có |
 | `GET` | `/api/v1/users/me` | Bất kỳ role đã đăng nhập | Lấy profile của actor hiện tại | Có |
@@ -482,21 +486,11 @@ event thông báo kết quả được gửi. Worker dùng `eventId` cố địn
 
 Gateway chịu trách nhiệm xác thực, rate limit, request ID, CORS, routing và error normalization ở biên. Gateway không thực hiện nghiệp vụ, không đọc schema nghiệp vụ và không ghi database.
 
-## 9. Các Sai Khác Cần Xử Lý Khi Triển Khai
+## 9. Đối chiếu hợp đồng với mã đang chạy
 
-Các mục dưới đây là gap giữa scaffold hiện tại và contract; không phải ngoại lệ của contract:
+Các mô tả v1 cần đọc cùng [chính sách phiên, MFA và quyền lâm sàng v2](api-contract-v2.md). Prefix HTTP vẫn là `/api/v1`. Khi có khác biệt, đối chiếu OpenAPI và test của service sở hữu, giữ nguyên kiểm soát quyền và thống nhất với cả bên gọi lẫn bên cung cấp.
 
-- Doctor và Appointment Service trên nhánh PR #14 đã dùng PostgreSQL; Appointment dùng
-  transaction và exclusion constraint để chặn các khoảng giờ active chồng lấn. Cần smoke
-  qua Gateway trên cây tích hợp trước nghiệm thu.
-- Notification Service đã deduplicate event theo `eventId`; receiver và reminder worker
-  còn cần tích hợp xác thực caller và internal Appointment lookup trên cây mã chung.
-- Medical Record completion còn cần dùng internal Appointment command có xác thực trên
-  cây mã chung; không tự dựng `X-User-Id`/`X-Role` để gọi endpoint public.
-- Các internal User/Patient lookup còn cần service identity và caller authorization theo M2.
-- OpenAPI của một số service chưa mô tả đầy đủ request, response, error và security.
-- Một số route được liệt kê trong `system-design.md` chưa được code. Triển khai route theo bảng trong tài liệu này và bổ sung Swagger/OpenAPI.
-- Patient App lấy danh tính actor từ phiên do Gateway cấp và không gửi `patientId` cố định khi bệnh nhân tự đặt lịch.
+[Báo cáo kiến trúc](microservices-audit-report.md) ghi nhận các khoảng trống. [Báo cáo tích hợp](integration-test-report.md) phân biệt kiểm thử với dữ liệu giả lập, PostgreSQL cục bộ và đối chiếu metadata Supabase.
 
 ## 10. Quy Trình Thay Đổi Contract
 
@@ -505,17 +499,13 @@ Các mục dưới đây là gap giữa scaffold hiện tại và contract; khô
 3. Breaking change phải tăng version prefix ở phase sau; không đổi âm thầm API `/api/v1`.
 4. Bên gọi và bên sở hữu service cùng review trước khi merge.
 
-## 11. Thứ Tự Áp Dụng Cho Nhóm
+## 11. Trách nhiệm khi thay đổi API
 
-1. **Member 1 / Gateway:** chốt và triển khai auth, role, error, request ID, health và Swagger theo contract.
-2. **Member 2 / User:** dùng `UserProfile`/`PatientProfile`, Auth user mapping và quyền theo contract.
-3. **Member 3 / Doctor + Appointment:** triển khai endpoint và state machine; bắt buộc transaction/constraint cho slot.
-4. **Member 4 / Medical Record + Notification:** triển khai hai service, internal event và giao diện domain sau khi thiết kế được duyệt.
-5. **Cả nhóm:** chạy contract/integration test, build và Docker Compose; rà soát không có truy vấn xuyên schema.
+Áp dụng [quy tắc phân công](../.agents/rules.md) và [quy trình Git](git-workflow.md). Mỗi service quản lý route, OpenAPI, quyền truy cập và migration của miền mình. Mọi thay đổi cần được kiểm thử từ Gateway.
 
 ## 12. Contract Test Checklist
 
-OpenAPI contract test commands:
+Với môi trường Docker demo đang chạy, dùng `npm run demo:health` để kiểm tra nội bộ mà không mở cổng dịch vụ. Khi chạy sáu tiến trình backend trực tiếp trên máy, dùng các lệnh sau.
 
 ```sh
 npm test --workspace=@clinic/openapi-contract-tests

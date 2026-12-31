@@ -7,7 +7,7 @@ Mục tiêu là làm rõ công việc của phòng khám trên từng trang và 
 ## 1. Căn cứ và giới hạn đánh giá
 
 - Frontend: nhánh `feat/m3-ui-acceptance-integrated`, HEAD `b1d3113bd595be6a46071ec20f3d086e369a8e5e`. Backend đối chiếu: `dad4f96aa8d2524c6ce31bee12e6421a5ba44946` trong checkout `backend-openapi`; không merge hay sửa hai nhánh.
-- Tài liệu: [API hiện hành](api-contract.md), [API đích v2](api-contract-v2.md), [audit FE–BE](project-audit-report.md), [thiết kế UI được duyệt](ui-design-contract.md), [hợp đồng render/loading](web-rendering-contract.md) và source của các feature liên quan.
+- Tài liệu: [API hiện hành](../../api-contract.md), [API đích v2](../../api-contract-v2.md), [audit FE–BE](project-audit-report.md), [thiết kế UI được duyệt](../../ui-design-contract.md), [hợp đồng render/loading](../../web-rendering-contract.md) và source của các feature liên quan.
 - Áp dụng Impeccable để rà tác vụ, thứ bậc thông tin và trạng thái; áp dụng Taste để kiểm tra bố cục, nội dung và ảnh render. Các chỉ dẫn về font, khoảng trống hay chuyển động cho trang quảng bá không thay thế hợp đồng UI của phần mềm phòng khám.
 - Chụp giao diện desktop 1440px và mobile 390px bằng Chrome qua script của Taste. `/` và `/auth` chạy frontend thật; các trang bảo vệ dùng dữ liệu mô phỏng, request ghi bị từ chối. Xem [bằng chứng và phạm vi từng ảnh](reviews/2026-11-15-web-ui/README.md).
 - Hai lượt rà độc lập bổ sung kiểm tra source và đọc ảnh. Detector Impeccable báo 7 warning, 0 error; hai warning về Inter không áp dụng vì Inter đã được duyệt. Năm warning về viền màu có ngữ nghĩa trạng thái/chưa đọc, không đủ căn cứ để xóa tự động.

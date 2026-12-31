@@ -4,13 +4,13 @@
 
 **Phần nghiệp vụ đã chốt:** chính sách phiên và bảo mật của cả bốn role: PATIENT; DOCTOR với TOTP lâm sàng; STAFF/ADMIN với MFA đầu phiên, giới hạn ca làm việc và xác minh thao tác nhạy cảm. Các API bổ sung từ audit được đặc tả như thiết kế đích; tính năng mở rộng và tham số chưa chốt được ghi riêng.
 
-**Trạng thái triển khai:** yêu cầu thiết kế, chưa triển khai và chưa nghiệm thu.
+Đây là hợp đồng đích tại thời điểm thiết kế. Các nhãn trạng thái và SHA bên dưới thuộc lần đối chiếu tháng 11. Xem [kiểm thử tích hợp](integration-test-report.md) và [các khoảng trống hiện tại](microservices-audit-report.md) để biết những phần đã có bằng chứng chạy.
 
 ## 1. Phạm vi và quan hệ với contract hiện tại
 
 Tài liệu hợp nhất yêu cầu đã chốt, danh mục nghiệp vụ v1 và các khoảng trống trong audit thành hợp đồng đích. Số phiên bản tài liệu `v2` không tự đổi prefix HTTP thành `/api/v2`; các route ở đây vẫn dùng `/api/v1`.
 
-Nguồn đối chiếu: [contract v1](api-contract.md) và frontend tại `b1d3113bd595be6a46071ec20f3d086e369a8e5e`; backend/OpenAPI tại `dad4f96aa8d2524c6ce31bee12e6421a5ba44946`; [báo cáo audit](project-audit-report.md). Snapshot backend bổ sung cache/logging/test vào v1 nhưng chưa giải quyết mọi mâu thuẫn domain. Trong thiết kế đích, nội dung v2 thay thế những mục v1 được nêu rõ là khác; chưa tuyên bố runtime đã áp dụng v2.
+Nguồn đối chiếu: [contract v1](api-contract.md) và frontend tại `b1d3113bd595be6a46071ec20f3d086e369a8e5e`; backend/OpenAPI tại `dad4f96aa8d2524c6ce31bee12e6421a5ba44946`; [báo cáo audit](archive/2026-12-14-consolidation/project-audit-report.md). Snapshot backend bổ sung cache/logging/test vào v1 nhưng chưa giải quyết mọi mâu thuẫn domain. Trong thiết kế đích, nội dung v2 thay thế những mục v1 được nêu rõ là khác; chưa tuyên bố runtime đã áp dụng v2.
 
 | Nhãn | Ý nghĩa |
 |---|---|
@@ -590,9 +590,9 @@ Proof là ID opaque, được backend kiểm chứng và ràng buộc audience s
 
 | Method | Path | Quyền / request / kết quả | Trạng thái |
 |---|---|---|---|
-| `POST` | `/api/v1/auth/password/forgot` | Public `{email}` -> `200 {accepted:true}` như nhau dù tài khoản có tồn tại; rate limit | `MỚI` |
-| `POST` | `/api/v1/auth/password/recovery/exchange` | Public credential khôi phục từ email `{tokenHash}` -> context chỉ cho reset, không phải phiên nghiệp vụ | `MỚI` |
-| `POST` | `/api/v1/auth/password/reset` | `{recoveryContextId,newPassword}` -> `200 data:null`; context ngắn hạn dùng một lần | `MỚI` |
+| `POST` | `/api/v1/auth/password/forgot` | Flutter gửi `{email}`. Web gửi `{email,otp}` và chỉ gửi thư sau khi TOTP hợp lệ. Trả `accepted`, `mode` và trên Web có thêm `recoveryRequestId` dùng một lần trong 5 phút | `THAY_ĐỔI` |
+| `POST` | `/api/v1/auth/password/recovery/exchange` | Chỉ ở chế độ `link`. Đổi `{tokenHash}` lấy context dùng một lần trong 5 phút | `MỚI` |
+| `POST` | `/api/v1/auth/password/reset` | [Chế độ email_otp](password-recovery.md) dùng `{email,temporaryPassword,newPassword,confirmPassword}`. Chế độ `link` dùng `{recoveryContextId,newPassword}`. Cả hai yêu cầu thêm `recoveryRequestId` cho DOCTOR, STAFF và ADMIN. Thành công trả `200 data:null` và thu hồi phiên | `THAY_ĐỔI` |
 | `POST` | `/api/v1/auth/password/change` | Phiên ACTIVE `{currentPassword,newPassword,verificationProofId?}`; step-up theo policy -> `200 data:null` | `MỚI` |
 
 User Service gửi email và xác minh recovery qua provider, dùng redirect allowlist; frontend không giữ Supabase key/URL để tự xác thực. Recovery context không cho đọc bệnh án hoặc bỏ MFA. Đổi/reset thành công thu hồi phiên cũ theo policy bảo mật và yêu cầu login đầy đủ; timeout không giả vờ đổi thành công. Enrollment lại/mất factor cần quy trình khôi phục danh tính riêng trước bật tính năng tương ứng.

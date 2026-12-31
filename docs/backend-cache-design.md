@@ -2,7 +2,9 @@
 
 **Ngày:** 14/11/2026. **Phạm vi:** kỹ thuật thực thi yêu cầu tại [API Contract v2](api-contract-v2.md). Tài liệu này không thay đổi thời hạn phiên hoặc quyền nghiệp vụ đã chốt.
 
-## 1. Snapshot và trạng thái
+## 1. Ảnh chụp tại thời điểm thiết kế tháng 11
+
+Đối chiếu hành vi hiện tại tại [báo cáo kiến trúc](microservices-audit-report.md).
 
 Đối chiếu backend `dad4f96aa8d2524c6ce31bee12e6421a5ba44946`, đặc biệt `gateway/api-gateway/src/auth.ts`. Triển khai hiện tại đã có cache identity trong RAM; quản lý phiên theo role, MFA/grant và invalidation đầy đủ dưới đây là thiết kế cần triển khai.
 

@@ -4,7 +4,7 @@ import { Client } from "pg";
 import { readFileSync } from "node:fs";
 
 const GATEWAY_URL = process.env.GATEWAY_URL || "http://127.0.0.1:8080";
-const liveEnabled = process.env.M2_E2E_RUN_LIVE === "1";
+const liveEnabled = process.env.M2_E2E_RUN_LIVE === "1" && process.env.M2_E2E_ALLOW_DATABASE_WRITES === "1";
 const databaseUrl = process.env.M2_E2E_DATABASE_URL_APPOINTMENT;
 const testPassword = process.env.M2_E2E_TEST_PASSWORD ?? "";
 const manifestPath = process.env.M2_E2E_SEED_MANIFEST;
@@ -64,6 +64,18 @@ describe.skipIf(!liveEnabled)("E2E-STAFF-APPT: Staff Appointment Operations via 
   let patientToken: string;
   let staffActiveToken: string;
 
+  async function nextSlot(offset: number) {
+    const date = getNextWeekday(offset);
+    const response = await fetch(
+      `${GATEWAY_URL}/api/v1/doctors/${CREDENTIALS.doctor.doctorId}/available-slots?date=${date}`,
+      { headers: { Authorization: `Bearer ${patientToken}` } }
+    );
+    expect(response.status).toBe(200);
+    const slots = (await response.json()).data;
+    expect(slots.length).toBeGreaterThan(0);
+    return slots.at(-1);
+  }
+
   beforeAll(async () => {
     // 1. Connect to PostgreSQL appointment_service_test
     if (!databaseUrl) throw new Error("M2_E2E_DATABASE_URL_APPOINTMENT is required for live DB assertions");
@@ -73,7 +85,7 @@ describe.skipIf(!liveEnabled)("E2E-STAFF-APPT: Staff Appointment Operations via 
       throw new Error("Live E2E requests are restricted to a loopback API Gateway");
     }
     const parsedDatabaseUrl = new URL(databaseUrl);
-    if (!['localhost', '127.0.0.1', '[::1]'].includes(parsedDatabaseUrl.hostname) || parsedDatabaseUrl.pathname !== '/appointment_service_test') {
+    if (!['localhost', '127.0.0.1', '[::1]'].includes(parsedDatabaseUrl.hostname) || parsedDatabaseUrl.search || parsedDatabaseUrl.pathname !== '/appointment_service_test') {
       throw new Error("Live DB assertions require the loopback appointment_service_test database");
     }
     pgClient = new Client({ connectionString: databaseUrl });
@@ -96,7 +108,7 @@ describe.skipIf(!liveEnabled)("E2E-STAFF-APPT: Staff Appointment Operations via 
     patientToken = patData.data.accessToken;
 
     // 3. Authenticate Staff via Gateway -> MFA challenge & verify -> Refresh to ACTIVE
-    async function loginAndVerifyStaff(): Promise<string> {
+    async function loginAndVerifyStaff(retried = false): Promise<string> {
       const staffLoginRes = await fetch(`${GATEWAY_URL}/api/v1/auth/login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -146,11 +158,11 @@ describe.skipIf(!liveEnabled)("E2E-STAFF-APPT: Staff Appointment Operations via 
         body: JSON.stringify({ challengeId, code: totpCode }),
       });
 
-      if (verifyRes.status === 403 || verifyRes.status === 429) {
+      if (!retried && (verifyRes.status === 403 || verifyRes.status === 429)) {
         // Wait for next TOTP time-step and retry cleanly
         const nowSec = Math.floor(Date.now() / 1000);
         await new Promise((r) => setTimeout(r, (31 - (nowSec % 30)) * 1000));
-        return loginAndVerifyStaff();
+        return loginAndVerifyStaff(true);
       }
 
       expect(verifyRes.status).toBe(200);
@@ -189,9 +201,7 @@ describe.skipIf(!liveEnabled)("E2E-STAFF-APPT: Staff Appointment Operations via 
   });
 
   it("Staff confirms a pending booking and verifies status and DB history", async () => {
-    const dateStr = getNextWeekday(2);
-    const startAt = `${dateStr}T02:00:00.000Z`;
-    const endAt = `${dateStr}T02:30:00.000Z`;
+    const { startAt, endAt } = await nextSlot(2);
 
     // 1. Patient creates a fresh booking
     const bookKey = `staff-test-book-${Date.now()}`;
@@ -286,9 +296,7 @@ describe.skipIf(!liveEnabled)("E2E-STAFF-APPT: Staff Appointment Operations via 
   });
 
   it("Enforces DB concurrency: competing booking requests on the same slot allow only 1 success", async () => {
-    const dateStr = getNextWeekday(3);
-    const startAt = `${dateStr}T03:00:00.000Z`;
-    const endAt = `${dateStr}T03:30:00.000Z`;
+    const { startAt, endAt } = await nextSlot(3);
 
     const requestA = fetch(`${GATEWAY_URL}/api/v1/appointments`, {
       method: "POST",
@@ -338,7 +346,7 @@ describe.skipIf(!liveEnabled)("E2E-STAFF-APPT: Staff Appointment Operations via 
 
     // Verify DB: exactly 1 booking exists in appointments table for this slot
     const countRes = await pgClient.query(
-      "SELECT count(*) FROM appointment_service.appointments WHERE doctor_id = $1 AND scheduled_start_at = $2 AND status != 'CANCELLED'",
+      "SELECT count(*) FROM appointment_service.appointments WHERE doctor_id = $1 AND scheduled_start_at = $2 AND status IN ('PENDING','CONFIRMED','CHECKED_IN')",
       [CREDENTIALS.doctor.doctorId, startAt]
     );
     expect(parseInt(countRes.rows[0].count, 10)).toBe(1);
