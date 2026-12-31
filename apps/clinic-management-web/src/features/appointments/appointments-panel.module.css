@@ -1,67 +1,8 @@
 /* Appointments Operational Panel Styles */
 
-.panel {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-  width: 100%;
-  min-width: 0;
-}
-
-.header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 16px;
-}
-
-.titleArea {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.title {
-  font-size: 1.5rem;
-  font-weight: 700;
-  color: var(--ink);
-  margin: 0;
-  letter-spacing: -0.02em;
-}
-
-.subtitle {
-  font-size: 0.875rem;
-  color: var(--muted);
-  margin: 0;
-}
-
-.headerActions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-/* Filter Bar */
-.filterBar {
-  background: var(--surface);
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-  padding: 16px 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  box-shadow: var(--shadow-sm);
-}
-
-.filterControls {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 14px;
-}
-
+.panel { min-width: 0; }
+.filterBar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 16px; }
+.filterControls { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
 .dateFilterGroup {
   display: flex;
   flex-wrap: wrap;
@@ -104,9 +45,7 @@
   max-width: 100%;
 }
 
-.periodNavigation .dateInput {
-  min-width: 0;
-}
+.mobileStatus { display: none; }
 
 .periodStep {
   display: inline-grid;
@@ -199,13 +138,6 @@
   color: var(--muted);
 }
 
-.filterActions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-}
-
 .srOnly {
   position: absolute;
   width: 1px;
@@ -219,62 +151,15 @@
 }
 
 /* Status Filter Tabs */
-.statusTabs {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  overflow-x: auto;
-  padding-bottom: 2px;
-  scrollbar-width: thin;
-}
-
+.statusTabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: thin; }
 .statusTab {
-  min-height: 44px;
-  padding: 6px 12px;
-  border-radius: var(--radius-full, 999px);
-  font-size: 0.8125rem;
-  font-weight: 500;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  color: var(--muted);
-  cursor: pointer;
-  white-space: nowrap;
-  transition: all 0.15s ease;
+  flex: none; min-height: 44px; font-size: 13px; font-weight: 500;
+  padding: 8px 12px; border-color: transparent; white-space: nowrap; color: var(--muted);
 }
-
-.statusTab:hover {
-  background: var(--surface-subtle);
-  color: var(--ink);
-}
-
-.statusTab:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
-}
-
-.statusTabActive {
-  background: var(--primary);
-  border-color: var(--primary);
-  color: #ffffff;
-  font-weight: 600;
-}
-
-.statusTabActive:hover {
-  background: var(--primary-hover);
-  color: #ffffff;
-}
-
-/* Data Table Card */
-.tableCard {
-  background: var(--surface);
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-  box-shadow: var(--shadow-sm);
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-}
-
+.statusTab:hover { background: var(--canvas); color: var(--ink); border-color: transparent; }
+.statusTab:focus-visible { outline-offset: -2px; }
+.statusTabActive, .statusTabActive:hover { background: var(--brand-light); color: var(--brand-dark); font-weight: 600; }
+.tableCard { min-width: 0; }
 .tableWrapper {
   overflow-x: auto;
   width: 100%;
@@ -306,8 +191,6 @@
   font-weight: 600;
   color: var(--muted);
   font-size: 0.75rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
   white-space: nowrap;
   border-bottom: 1px solid var(--line);
 }
@@ -329,7 +212,7 @@
 }
 
 .table td {
-  padding: 14px 16px;
+  padding: 10px 16px;
   color: var(--ink);
   vertical-align: middle;
   background: var(--surface);
@@ -445,6 +328,7 @@
 .actionGroup {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
   flex-wrap: nowrap;
 }
@@ -694,25 +578,19 @@
   }
 }
 
-@media (max-width: 768px) {
-  .filterBar { padding: 16px; gap: 16px; }
-  .filterControls {
-    flex-direction: column;
-    align-items: stretch;
+@media (max-width: 840px) {
+  .filterBar { padding: 12px; gap: 8px; }
+  .filterControls { gap: 8px; }
+  .searchGroup { min-width: 0; flex-basis: 200px; }
+  .dateFilterGroup { width: 100%; }
+  .periodNavigation { flex: 1 1 248px; }
+  .periodNavigation > span { flex: 1; }
+  .statusTabs { display: none; }
+  .mobileStatus {
+    display: block; width: 100%; background: var(--surface); padding: 8px 12px;
+    border: 1px solid var(--line); border-radius: var(--radius-md);
   }
-
-  .searchGroup {
-    max-width: none;
-    min-width: 0;
-    width: 100%;
-  }
-
-  .filterActions {
-    display: flex;
-    justify-content: flex-end;
-    width: 100%;
-  }
-
+  .table .actionGroup { justify-content: flex-start; }
   .tableWrapper { overflow: visible; }
   .table, .table tbody { display: block; min-width: 0; }
   .table thead {
@@ -727,7 +605,7 @@
   .tableRow {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 6px;
     padding: 16px;
     border-bottom: 1px solid var(--line);
   }
@@ -784,13 +662,7 @@
     padding: 10px 14px;
   }
 
-  .statusTab {
-    min-height: 44px;
-    display: inline-flex;
-    align-items: center;
-    padding: 8px 16px;
-  }
-
+  .statusTab { padding: 8px; }
   .dateInput {
     min-height: 44px;
   }

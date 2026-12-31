@@ -5,6 +5,7 @@ import type { ClinicRole } from "../../lib/session/session";
 import { formatVietnamDateShort, getVietnamTodayISO } from "../../lib/formatting/date-time";
 import { appointmentPeriod, type AppointmentPeriod } from "./appointment-period";
 import styles from "./appointments-panel.module.css";
+import { DateInput } from "../../components/ui/date-input";
 import { Button } from "../../components/ui";
 
 export interface AppointmentFilterBarProps {
@@ -18,9 +19,7 @@ export interface AppointmentFilterBarProps {
   onStatusChange: (status: AppointmentStatus | "ALL") => void;
   search: string;
   onSearchChange: (search: string) => void;
-  onRefresh: () => void;
   onReset: () => void;
-  loading?: boolean;
 }
 
 const PERIOD_LABELS = { day: "Ngày", week: "Tuần", month: "Tháng", year: "Năm" } as const;
@@ -46,9 +45,7 @@ export function AppointmentFilterBar({
   onStatusChange,
   search,
   onSearchChange,
-  onRefresh,
   onReset,
-  loading = false,
 }: AppointmentFilterBarProps) {
   const today = getVietnamTodayISO();
   const isCurrentPeriod = range.from === appointmentPeriod(today, period).from;
@@ -56,15 +53,15 @@ export function AppointmentFilterBar({
   const periodLabel = PERIOD_LABELS[period];
   const dateLabel = period === "day" ? "Chọn ngày khám" : `Chọn một ngày trong ${periodLabel.toLowerCase()}`;
   const visibleStatusOptions =
-    role === "DOCTOR"
-      ? STATUS_OPTIONS.filter((opt) => opt.key !== "PENDING")
-      : STATUS_OPTIONS;
+    role === "DOCTOR" ? STATUS_OPTIONS.filter((opt) => opt.key !== "PENDING") : STATUS_OPTIONS;
 
   return (
     <section className={styles.filterBar} aria-label="Bộ lọc lịch hẹn">
       <div className={styles.filterControls}>
         <div className={styles.dateFilterGroup}>
-          <label htmlFor="appointment-period-filter" className={styles.dateLabel}>Xem theo</label>
+          <label htmlFor="appointment-period-filter" className={styles.dateLabel}>
+            Xem theo
+          </label>
           <select
             id="appointment-period-filter"
             className={styles.dateInput}
@@ -72,7 +69,9 @@ export function AppointmentFilterBar({
             onChange={(event) => onPeriodChange(event.target.value as AppointmentPeriod)}
           >
             {Object.entries(PERIOD_LABELS).map(([value, label]) => (
-              <option key={value} value={value}>{label}</option>
+              <option key={value} value={value}>
+                {label}
+              </option>
             ))}
           </select>
           <div className={styles.periodNavigation}>
@@ -84,12 +83,14 @@ export function AppointmentFilterBar({
             >
               <ChevronLeft size={16} aria-hidden="true" />
             </button>
-            <input
+            <DateInput
               id="appointment-date-filter"
-              type="date"
               value={date}
               onChange={(event) => {
-                if (event.currentTarget.validity.valid && /^\d{4}-\d{2}-\d{2}$/.test(event.currentTarget.value)) {
+                if (
+                  event.currentTarget.validity.valid &&
+                  /^\d{4}-\d{2}-\d{2}$/.test(event.currentTarget.value)
+                ) {
                   onDateChange(event.currentTarget.value);
                 }
               }}
@@ -129,39 +130,32 @@ export function AppointmentFilterBar({
           />
         </div>
 
-        {/* Action buttons */}
-        <div className={styles.filterActions}>
-          {isFiltered && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={onReset}
-              aria-label="Xóa bộ lọc"
-            >
-              Xóa bộ lọc
-            </Button>
-          )}
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={onRefresh}
-            loading={loading}
-            aria-label="Làm mới danh sách"
-          >
-            Làm mới
+        {isFiltered && (
+          <Button type="button" variant="secondary" onClick={onReset} aria-label="Xóa bộ lọc">
+            Đặt lại
           </Button>
-        </div>
+        )}
       </div>
-
       {period !== "day" && (
         <p className={styles.periodRange} aria-live="polite">
-          {formatVietnamDateShort(range.from)} đến {formatVietnamDateShort(new Date(Date.parse(range.to) - 1))} (giờ Việt Nam)
+          {formatVietnamDateShort(range.from)} đến{" "}
+          {formatVietnamDateShort(new Date(Date.parse(range.to) - 1))} (giờ Việt Nam)
         </p>
       )}
 
       {/* Status Filter Tabs */}
+      <select
+        className={styles.mobileStatus}
+        aria-label="Lọc theo trạng thái"
+        value={status}
+        onChange={(event) => onStatusChange(event.target.value as AppointmentFilterBarProps["status"])}
+      >
+        {visibleStatusOptions.map(({ key, label }) => (
+          <option key={key} value={key}>
+            {key === "ALL" ? "Tất cả trạng thái" : label}
+          </option>
+        ))}
+      </select>
       <div className={styles.statusTabs} role="tablist" aria-label="Lọc theo trạng thái">
         {visibleStatusOptions.map((opt) => {
           const isActive = status === opt.key;

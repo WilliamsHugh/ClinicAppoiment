@@ -22,6 +22,7 @@ import { DoctorList } from "./doctor-list";
 import { SchedulePanel } from "./schedule-panel";
 import { PageHeader } from "../../components/page-header";
 import styles from "./doctors-panel.module.css";
+import { DateInput } from "../../components/ui/date-input";
 
 const weekdays = ["Chủ nhật", "Thứ hai", "Thứ ba", "Thứ tư", "Thứ năm", "Thứ sáu", "Thứ bảy"];
 const localToday = () => new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
@@ -561,8 +562,7 @@ export function DoctorPanel() {
                   <div className={styles.datePickerPanel}>
                     <label>
                       Ngày khám
-                      <input
-                        type="date"
+                      <DateInput
                         min={localToday()}
                         value={date}
                         onChange={(event) => setDate(event.target.value)}
