@@ -41,10 +41,13 @@ export function createEventRouter(
           patientId: payload.patientId, recipientUserId: payload.recipientUserId,
           scheduledStartAt: payload.scheduledStartAt } };
     }
-    const [title, content] = message(type);
+    const [title, content] = type === "appointment.created" && payload.audience === "reception"
+      ? ["Có lịch hẹn mới", "Bệnh nhân vừa đặt lịch khám. Vui lòng kiểm tra và xác nhận lịch."]
+      : message(type);
     const { created, notification } = await repository.applyEvent(eventId, stale ? null : {
       recipientUserId: payload.recipientUserId, type, title, message: content,
-      payload: { appointmentId: payload.appointmentId, recordId: payload.recordId }
+      payload: { appointmentId: payload.appointmentId, recordId: payload.recordId,
+        ...(payload.audience === "reception" && { scheduledStartAt: payload.scheduledStartAt }) }
     }, effect);
     return res.status(created ? 201 : 200).json(ok(created ? (notification ?? { ignored: true, eventId }) : { dedup: true, eventId }));
   });

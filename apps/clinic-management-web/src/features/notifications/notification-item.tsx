@@ -3,7 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { Badge, Button } from "../../components/ui";
-import { formatVietnamDateTime } from "../../lib/formatting/date-time";
+import { formatVietnamDateTime, getVietnamTodayISO } from "../../lib/formatting/date-time";
 import styles from "./notifications-panel.module.css";
 
 export interface Notification {
@@ -110,8 +110,10 @@ export function notificationTarget(
     };
   }
   if (typeof data.appointmentId === "string") {
+    const start = typeof data.scheduledStartAt === "string" ? new Date(data.scheduledStartAt) : null;
+    const date = start && Number.isFinite(start.getTime()) ? `&date=${getVietnamTodayISO(start)}` : "";
     return {
-      href: `/appointments?id=${encodeURIComponent(data.appointmentId)}`,
+      href: `/appointments?id=${encodeURIComponent(data.appointmentId)}${date}`,
       label: "Xem lịch hẹn →",
     };
   }

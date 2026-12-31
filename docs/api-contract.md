@@ -242,7 +242,7 @@ Gateway không xử lý credential, còn frontend không nhận cấu hình Supa
 | `GET` | `/api/v1/users` | `ADMIN` | `page`, `limit`, `role`, `status`, `q` |
 | `GET` | `/api/v1/users/{userId}` | `ADMIN` | Không có |
 | `PATCH` | `/api/v1/users/{userId}/status` | `ADMIN` | `{ "status": "ACTIVE" \| "INACTIVE" \| "LOCKED" }` |
-| `PATCH` | `/api/v1/users/{userId}/role` | `ADMIN` | `{ "role": "PATIENT" \| "DOCTOR" \| "STAFF" \| "ADMIN" }` |
+| `PATCH` | `/api/v1/users/{userId}/role` | `ADMIN` | `role`, `verificationProofId` và `assignment` bắt buộc khi cấp STAFF |
 | `GET` | `/api/v1/patients` | `STAFF`, `ADMIN`; `DOCTOR` trong phạm vi lịch khám | `page`, `limit`, `q`; `DOCTOR` bắt buộc gửi `appointmentId` |
 | `GET` | `/api/v1/patients/{patientId}` | Bệnh nhân chính mình; `DOCTOR` theo lịch khám; `STAFF`/`ADMIN` | `DOCTOR` bắt buộc gửi `appointmentId` |
 | `PATCH` | `/api/v1/patients/{patientId}` | Bệnh nhân chính mình hoặc `ADMIN` | Patient profile fields |
@@ -333,7 +333,15 @@ COMPLETED, CANCELLED, NO_SHOW -> không chuyển tiếp
 
 Chuyển trạng thái không hợp lệ trả `409 APPOINTMENT_INVALID_STATUS_TRANSITION`. Appointment response gồm `id`, `patientId`, `doctorId`, `specialtyId?`, `scheduledStartAt`, `scheduledEndAt`, `reason?`, `status`, `createdAt`, `updatedAt`.
 
-Appointment Service đối chiếu PATIENT qua User Service và DOCTOR qua Doctor Service; DOCTOR chỉ xem/hoàn tất lịch gắn với doctor profile đang active của mình. STAFF/ADMIN xem và vận hành lịch theo các route ghi trong bảng, nhưng không hoàn tất lịch thay bác sĩ. Reschedule chỉ áp dụng cho `PENDING`/`CONFIRMED` và phải chọn thời gian tương lai. Khi lookup profile bắt buộc bị lỗi, service trả `503 DEPENDENCY_UNAVAILABLE`; ID appointment sai định dạng trả `400 VALIDATION_ERROR`.
+#### Phân công tiếp đón
+
+- ADMIN cấp hoặc cập nhật vai trò STAFF qua `PATCH /api/v1/users/{id}/role`. Gửi `assignment: { specialtyId, doctorIds }` trong cả ngữ cảnh MFA `UPDATE_USER_ROLE` và body PATCH. Danh sách bác sĩ có thể rỗng. Các vai trò khác không gửi `assignment`. Khi đổi sang vai trò khác, hệ thống gỡ phân công.
+- User Service lưu `staff_assignments` và `staff_doctors` sau migration 006. Mỗi nhân viên thuộc một khoa. Mỗi bác sĩ có tối đa một nhân viên chính. Trả 400 nếu thiếu khoa, 422 nếu khoa hoặc bác sĩ không hoạt động hay không cùng khoa, 409 nếu đã có người phụ trách. Giao dịch bảo vệ cả thay đổi phân công, tiêu thụ proof và thu hồi phiên.
+- User Service gọi Doctor Service qua `GET /internal/v1/doctors/reception` với đúng một tham số `specialtyId` hoặc `doctorId`, dùng `DOCTOR_USER_INTERNAL_API_TOKEN`. Khoa lấy từ hồ sơ bác sĩ hiện tại. Appointment Service gọi `GET /internal/v1/users/reception` với `USER_APPOINTMENT_INTERNAL_API_TOKEN`. Truy vấn `staffId` trả `doctorIds`, truy vấn `doctorId` trả `recipientIds`.
+- Lọc theo bác sĩ trước phân trang và thống kê. Kiểm tra cùng phạm vi cho chi tiết, tạo, đổi, hủy, xác nhận, check-in và đánh dấu vắng. STAFF chưa có khoa nhận 403 `STAFF_UNASSIGNED`. Lỗi tra cứu trả 503. Nhân viên chính đang hoạt động có quyền xử lý riêng. Bác sĩ chưa có nhân viên chính đang hoạt động dùng hàng chờ chung của khoa. Khi khoa không có nhân viên đang hoạt động, ADMIN nhận thông báo.
+- Với `appointment.created`, giữ sự kiện bệnh nhân và chuyển thêm một sự kiện cho mỗi người tiếp đón, có `payload.audience = "reception"` và `eventId = <eventId>:reception:<recipientUserId>`. Notification Service kiểm tra lịch còn PENDING, loại trùng theo eventId và gửi thông báo trong hệ thống. Các thao tác chấp nhận đồng thời được kiểm tra lại theo trạng thái lịch.
+
+Appointment Service đối chiếu PATIENT qua User Service và DOCTOR qua Doctor Service; DOCTOR chỉ xem/hoàn tất lịch gắn với doctor profile đang active của mình. ADMIN xem toàn bộ lịch. STAFF chỉ vận hành lịch thuộc phạm vi phân công bên dưới. Cả hai không hoàn tất lịch thay bác sĩ. Reschedule chỉ áp dụng cho `PENDING`/`CONFIRMED` và phải chọn thời gian tương lai. Khi lookup profile bắt buộc bị lỗi, service trả `503 DEPENDENCY_UNAVAILABLE`; ID appointment sai định dạng trả `400 VALIDATION_ERROR`.
 
 ### Medical Record
 
