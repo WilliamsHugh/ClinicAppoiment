@@ -1,0 +1,12 @@
+# Opt-in for the isolated hh-show stack only. No application code or password is mounted.
+services:
+  user-service:
+    environment:
+      HH_SAMPLE_LOGIN: "hh-show-auto"
+    volumes:
+      - type: bind
+        source: ../../.local-demo/desktop/reception-logins.json
+        target: /run/clinic/supabase-sample-logins.json
+        read_only: true
+        bind:
+          create_host_path: false

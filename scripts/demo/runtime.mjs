@@ -11,6 +11,7 @@ export const project = desktop ? "hh-show" : "hh-demo";
 export const gatewayPort = desktop ? "18080" : "8080";
 export const webPort = desktop ? "15174" : "5174";
 const configFile = resolve(directory, "fixtures.env");
+const receptionFile = resolve(directory, "reception.json");
 const random = () => randomBytes(32).toString("hex");
 export const databases = Object.entries(m2E2EDatabaseNames).map(([key, name]) => ({
   key, name, role: "hh_" + key, service: name.replace("_service_test", "-service").replaceAll("_", "-"),
@@ -31,14 +32,25 @@ for (const role of ["patient", "staff", "doctor", "admin"]) {
   constants[`M2_E2E_${role.toUpperCase()}_EMAIL`] = `demo-${role}@clinic.test`;
 }
 const secrets = [
-  "DEMO_PG_PASSWORD", "DEMO_JWT_SECRET", "SUPABASE_ANON_KEY", "M2_E2E_TEST_PASSWORD",
+  "DEMO_PG_PASSWORD", "DEMO_JWT_SECRET", "SUPABASE_ANON_KEY",
   ...m2E2ETokenNames,
 ];
 
-// Generate distinct credentials independently of any host .env or PG* variables.
+// Only the private desktop roster may supply a shared account password.
+// Infrastructure and service credentials are always generated independently.
+function desktopLogin() {
+  if (!desktop || !existsSync(receptionFile)) return {};
+  const { password, autoVerifyLoginTotp } = JSON.parse(readFileSync(receptionFile, "utf8"));
+  if (password !== undefined && (typeof password !== "string" || password.length < 8 || password.length > 128)) {
+    throw Error("Invalid desktop demo account password");
+  }
+  return { password, autoVerifyLoginTotp: autoVerifyLoginTotp === true };
+}
+
 export function createSettings() {
   const values = { ...constants };
   for (const key of secrets) values[key] = random();
+  if (desktopLogin().password === undefined) values.M2_E2E_TEST_PASSWORD = random();
   values.M2_E2E_TEST_TOTP_SECRET = Array.from(randomBytes(32), b => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"[b % 32]).join("");
   for (const { name, role, variable } of databases) {
     values[variable] = `postgresql://${role}:${random()}@demo-postgres:5432/${name}`;
@@ -48,11 +60,14 @@ export function createSettings() {
 
 export function validateSettings(values) {
   const invalid = () => { throw Error("Invalid demo configuration. Use the generated fixtures.env only."); };
-  if (Object.keys(values).length !== Object.keys(constants).length + secrets.length + databases.length + 1) invalid();
+  const { password } = desktopLogin();
+  if (password !== undefined) values = { ...values, M2_E2E_TEST_PASSWORD: password };
+  if (Object.keys(values).length !== Object.keys(constants).length + secrets.length + databases.length + 2) invalid();
   if (Object.entries(constants).some(([k,v]) => values[k] !== v)) invalid();
   if (!/^[A-Z2-7]{32}$/.test(values.M2_E2E_TEST_TOTP_SECRET)) invalid();
   if (secrets.some(k => !/^[0-9a-f]{64}$/.test(values[k]))) invalid();
-  if (new Set(secrets.map(k => values[k])).size !== secrets.length) invalid();
+  if (password === undefined && !/^[0-9a-f]{64}$/.test(values.M2_E2E_TEST_PASSWORD)) invalid();
+  if (new Set([...secrets.map(k => values[k]), values.M2_E2E_TEST_PASSWORD]).size !== secrets.length + 1) invalid();
   for (const { name, role, variable } of databases) {
     const pattern = new RegExp(`^postgresql://${role}:[0-9a-f]{64}@demo-postgres:5432/${name}$`);
     if (!pattern.test(values[variable])) invalid();
@@ -76,8 +91,11 @@ export function compose(args, capture = false, input) {
   const env = Object.fromEntries(["PATH", "HOME", "USERPROFILE", "SystemRoot", "DOCKER_CONFIG", "XDG_RUNTIME_DIR",
     "TMPDIR", "TEMP", "TMP", "LOCALAPPDATA", "APPDATA", "ProgramData", "PATHEXT"]
     .filter(k => process.env[k]).map(k => [k, process.env[k]]));
+  // The roster is created during provisioning. Never mount reception.json or fixtures.env.
+  const login = desktopLogin().autoVerifyLoginTotp && existsSync(resolve(directory, "reception-logins.json"))
+    ? ["-f", "infrastructure/compose/docker-compose.desktop-login.yml"] : [];
   return execFileSync("docker", ["compose", "-p", project, "--env-file", configFile,
-    "-f", "infrastructure/compose/docker-compose.yml", "-f", "infrastructure/compose/docker-compose.demo.yml", ...args],
+    "-f", "infrastructure/compose/docker-compose.yml", "-f", "infrastructure/compose/docker-compose.demo.yml", ...login, ...args],
     { env, encoding: "utf8", input, stdio: capture ? "pipe" : input ? ["pipe", "inherit", "inherit"] : "inherit" })?.trim();
 }
 

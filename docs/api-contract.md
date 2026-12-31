@@ -253,7 +253,9 @@ Khi actor là `DOCTOR`, User Service đối chiếu `appointmentId` với Doctor
 
 #### TOTP đăng nhập của tài khoản mẫu Supabase
 
-User Service quản lý cài đặt trong bộ nhớ của một tiến trình. Gateway xác thực phiên trước khi chuyển yêu cầu tới User Service. Mỗi yêu cầu được kiểm tra lại với người dùng, phiên và trạng thái MFA của ADMIN. Cài đặt chỉ áp dụng khi bản Docker Supabase cục bộ nạp đủ [8 tài khoản mẫu trên web](docker-setup.md#totp-đăng-nhập-khi-kiểm-thử). Mặc định luôn yêu cầu nhập mã.
+User Service quản lý cài đặt trong bộ nhớ của một tiến trình. Gateway xác thực phiên trước khi chuyển yêu cầu tới User Service. Mỗi yêu cầu được kiểm tra lại với người dùng, phiên và trạng thái MFA của ADMIN. Cài đặt yêu cầu đủ [8 tài khoản mẫu trên web](docker-setup.md#totp-đăng-nhập-khi-kiểm-thử). Bản `hh-supabase` luôn khởi động với yêu cầu nhập mã.
+
+Riêng bản Docker Demo `hh-show` dùng Auth và PostgreSQL cục bộ có thể khởi động với `autoVerifyLoginTotp=true`. Khi đó GET trả `requireTotp=false` và `expiresAt=null` cho đến khi ADMIN bật lại yêu cầu nhập mã. Lần khởi động tiếp theo đọc lại cấu hình demo. Thao tác tạm tắt qua PATCH vẫn giới hạn trong 2 giờ.
 
 | Phương thức và đường dẫn | Dữ liệu | Kết quả |
 | --- | --- | --- |

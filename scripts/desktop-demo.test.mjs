@@ -1,8 +1,44 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { accessSync, constants } from "node:fs";
+import { accessSync, constants, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { createSettings } from "./demo/runtime.mjs";
+
+test("the desktop roster supplies one account password across rebuilds, separate from infrastructure", async () => {
+  const root = mkdtempSync(join(tmpdir(), "hh-login-"));
+  const previous = process.cwd();
+  const flag = process.env.HH_DESKTOP_DEMO;
+  try {
+    process.chdir(root);
+    process.env.HH_DESKTOP_DEMO = "1";
+    const demo = await import("./demo/runtime.mjs?fixed-password");
+    mkdirSync(demo.directory, { recursive: true });
+    const file = join(demo.directory, "reception.json");
+    const password = randomUUID();
+    writeFileSync(file, JSON.stringify({ password }), { mode: 0o600 });
+    demo.init();
+    const env = join(demo.directory, "fixtures.env");
+    const first = demo.settings();
+    assert.ok(first.M2_E2E_TEST_PASSWORD === password);
+    assert.ok(!readFileSync(env, "utf8").includes("M2_E2E_TEST_PASSWORD="));
+    rmSync(env);
+    demo.init();
+    const second = demo.settings();
+    assert.ok(second.M2_E2E_TEST_PASSWORD === password);
+    assert.ok(first.DEMO_PG_PASSWORD !== second.DEMO_PG_PASSWORD);
+    assert.throws(() => demo.validateSettings({ ...second, DEMO_JWT_SECRET: password }));
+    writeFileSync(file, JSON.stringify({ password: "" }));
+    assert.throws(() => demo.settings(), /Invalid desktop demo account password/);
+  } finally {
+    process.chdir(previous);
+    if (flag === undefined) delete process.env.HH_DESKTOP_DEMO;
+    else process.env.HH_DESKTOP_DEMO = flag;
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 test("Compose uses the executable desktop provider only in the explicit demo file", () => {
   const model = JSON.parse(execFileSync("docker", ["compose", "-f", "compose.demo.yaml", "config", "--format", "json"],
