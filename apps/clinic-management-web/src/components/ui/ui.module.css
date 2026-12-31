@@ -1,23 +1,57 @@
 /* UI Components Stylesheet - Health&Human Design System */
 
+.dateField {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+}
+.dateField input {
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+}
+.dateField > span {
+  display: none;
+}
+/* Other engines keep their native localized control. */
+@supports selector(input::-webkit-datetime-edit) {
+  .dateField span + input:not(:focus)::-webkit-datetime-edit {
+    opacity: 0;
+  }
+  .dateField:not(:focus-within) > span {
+    display: block;
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    left: 12px;
+    font-size: 14px;
+    color: var(--ink);
+    pointer-events: none;
+  }
+}
+
 /* Button */
 .button {
-  min-height: 38px;
+  min-height: 44px;
   min-width: 44px;
+  max-width: 100%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: 8px;
   font-weight: 600;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   border: 1px solid transparent;
-  cursor: pointer;
-  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s;
   text-decoration: none;
-  font-family: inherit;
-  line-height: 1.25;
+  line-height: 20px;
 }
-
+.button svg {
+  flex: none;
+}
 .button:focus-visible {
   outline: 2px solid var(--brand);
   outline-offset: 2px;
@@ -32,170 +66,107 @@
 
 /* Button variants */
 .buttonPrimary {
-  background: var(--primary);
-  color: #ffffff;
-  border-color: var(--primary);
-  box-shadow: 0 1px 2px rgba(37, 99, 235, 0.2);
+  background: var(--brand);
+  color: var(--surface);
 }
 .buttonPrimary:hover:not(:disabled) {
-  background: var(--primary-hover);
-  border-color: var(--primary-hover);
-  color: #ffffff;
-  box-shadow: 0 3px 8px rgba(37, 99, 235, 0.26);
-  transform: translateY(-1px);
+  background: var(--brand-dark);
+  color: var(--surface);
 }
-
-.buttonSecondary {
-  background: #ffffff;
-  color: #1e293b;
-  border-color: #cbd5e1;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
-}
-.buttonSecondary:hover:not(:disabled) {
-  background: #f8fafc;
-  border-color: #94a3b8;
-  color: #0f172a;
-}
-
+.buttonSecondary,
 .buttonOutline {
-  background: #ffffff;
-  color: var(--brand);
-  border-color: #93c5fd;
+  background: var(--surface);
+  border-color: var(--line);
 }
-.buttonOutline:hover:not(:disabled) {
-  background: var(--brand-light);
-  border-color: var(--brand);
+.buttonOutline,
+.buttonGhost {
   color: var(--brand-dark);
 }
-
+.buttonGhost {
+  background: transparent;
+}
+.buttonSecondary:hover:not(:disabled),
+.buttonOutline:hover:not(:disabled),
+.buttonGhost:hover:not(:disabled) {
+  color: var(--brand-dark);
+  background: var(--brand-light);
+  border-color: var(--brand);
+}
 .buttonDanger {
   background: var(--danger);
-  color: #ffffff;
-  border-color: var(--danger);
-  box-shadow: 0 1px 2px rgba(185, 28, 28, 0.18);
+  color: var(--surface);
 }
 .buttonDanger:hover:not(:disabled) {
-  background: #991b1b;
-  border-color: #991b1b;
+  background: var(--danger-light);
+  border-color: var(--danger);
+  color: var(--danger);
 }
-
-.buttonGhost {
-  background: #f8fafc;
-  color: #334155;
-  border-color: #e2e8f0;
-}
-.buttonGhost:hover:not(:disabled) {
-  background: #f1f5f9;
-  border-color: #cbd5e1;
-  color: #0f172a;
-}
-
-/* Button sizes */
 .buttonSm {
-  min-height: 34px;
   padding: 6px 12px;
-  font-size: 0.8125rem;
+  font-size: 13px;
 }
 .buttonMd {
-  min-height: 38px;
   padding: 8px 16px;
-  font-size: 0.875rem;
+  font-size: 14px;
 }
 .buttonLg {
-  min-height: 44px;
-  padding: 11px 20px;
-  font-size: 0.95rem;
+  padding: 12px 20px;
+  font-size: 15px;
 }
 
-/* Badge */
 .badge {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   font-weight: 600;
   border-radius: var(--radius-full);
-  line-height: 1.2;
-  text-transform: none;
-  white-space: nowrap;
+  font-size: 12px;
+  line-height: 18px;
   max-width: 100%;
-  box-sizing: border-box;
+  overflow-wrap: break-word;
 }
-
 .badgeSm {
-  padding: 3px 8px;
-  font-size: 0.725rem;
+  padding: 2px 8px;
 }
 .badgeMd {
   padding: 4px 10px;
-  font-size: 0.8125rem;
 }
-
-.badgeSuccess {
-  background: var(--success-light);
-  color: var(--success-text);
-  border: 1px solid #a7f3d0;
-}
-.badgeWarning {
-  background: var(--warning-light);
-  color: var(--warning-text);
-  border: 1px solid #fde68a;
-}
-.badgeDanger {
-  background: var(--danger-light);
-  color: var(--danger-text);
-  border: 1px solid #fecaca;
-}
-.badgeInfo {
-  background: var(--info-light);
-  color: var(--info-text);
-  border: 1px solid #bae6fd;
-}
-.badgeNeutral {
-  background: #f1f5f9;
-  color: #475569;
-  border: 1px solid #e2e8f0;
-}
-.badgePrimary,
-.badgeBrand {
-  background: var(--primary-light);
-  color: var(--primary);
-  border: 1px solid #c7d2fe;
-}
-
-/* Appointment status mappings (§10 UI Design Contract) */
-.badgePending {
-  background: var(--warning-light);
-  color: var(--warning-text);
-  border: 1px solid #fde68a;
-}
-.badgeConfirmed {
-  background: var(--primary-light);
-  color: var(--primary);
-  border: 1px solid #c7d2fe;
-}
-.badgeCheckedIn {
-  background: var(--info-light);
-  color: var(--info-text);
-  border: 1px solid #bae6fd;
-}
+.badgeSuccess,
 .badgeCompleted {
   background: var(--success-light);
   color: var(--success-text);
-  border: 1px solid #a7f3d0;
 }
+.badgeWarning,
+.badgePending {
+  background: var(--warning-light);
+  color: var(--warning-text);
+}
+.badgeDanger,
 .badgeCancelled,
 .badgeNoShow {
   background: var(--danger-light);
   color: var(--danger-text);
-  border: 1px solid #fecaca;
 }
-
+.badgeInfo,
+.badgeCheckedIn {
+  background: var(--info-light);
+  color: var(--info-text);
+}
+.badgeNeutral {
+  background: var(--surface-subtle);
+  color: var(--muted);
+}
+.badgePrimary,
+.badgeBrand,
+.badgeConfirmed {
+  background: var(--brand-light);
+  color: var(--brand-dark);
+}
 /* Modal / Dialog */
 .modalBackdrop {
   position: fixed;
   inset: 0;
   background: rgba(15, 23, 42, 0.55);
-  backdrop-filter: blur(2px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -312,27 +283,52 @@
   border-radius: var(--radius-sm);
 }
 
-.fieldControl { min-height: 44px; }
-.fieldControl:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.fieldControl {
+  min-height: 44px;
+}
+.fieldControl:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
 
 @media (prefers-reduced-motion: reduce) {
-  .skeleton, .modalBackdrop, .modalContent { animation: none; }
-  .button { transition: none; }
+  .skeleton,
+  .modalBackdrop,
+  .modalContent {
+    animation: none;
+  }
+  .button {
+    transition: none;
+  }
 }
 
 @keyframes shimmer {
-  0% { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
 }
 
 @keyframes fadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 @keyframes slideUp {
-  from { transform: translateY(8px); opacity: 0; }
-  to { transform: translateY(0); opacity: 1; }
+  from {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
 }
 
 /* Table Skeleton */
@@ -388,5 +384,7 @@
 }
 
 @keyframes btnSpin {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }

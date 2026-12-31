@@ -121,7 +121,6 @@ export function ClinicLandingPage() {
 
             <div className={styles.heroVisual}>
               <div className={styles.heroStage}>
-                <div className={styles.heroAura} aria-hidden="true" />
                 <Image
                   src="/images/doctor-figure.png"
                   alt="Đội ngũ y bác sĩ chuyên khoa phòng khám Health&Human"

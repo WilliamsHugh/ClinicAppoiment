@@ -8,20 +8,17 @@ import {
   Activity,
   Bell,
   Calendar,
-  ChevronDown,
-  ChevronRight,
   FileText,
   LayoutDashboard,
   LogOut,
   Menu,
-  ShieldCheck,
   Stethoscope,
   UserCircle,
   Users,
   X,
 } from "lucide-react";
 import { visibleRoutes } from "../lib/navigation/routes";
-import { formatVietnamDate } from "../lib/formatting/date-time";
+import { formatVietnamDate, formatVietnamTime } from "../lib/formatting/date-time";
 import { useSession } from "../lib/session/session-context";
 import { clinicRoleLabel, sessionDisplayName } from "../lib/session/session";
 import { useNotifications } from "../features/notifications/notification-context";
@@ -75,29 +72,25 @@ function getNavIcon(href: string): ReactNode {
   }
 }
 
-function getRouteTitle(pathname: string): string {
-  switch (pathname) {
-    case "/dashboard":
-      return "Bảng điều khiển ca trực";
-    case "/appointments":
-      return "Quản lý lịch hẹn & Hàng đợi";
-    case "/doctors":
-      return "Bác sĩ & Lịch làm việc";
-    case "/medical-records":
-      return "Hồ sơ bệnh án điện tử";
-    case "/notifications":
-      return "Trung tâm thông báo";
-    case "/users":
-      return "Quản trị tài khoản & Phân quyền";
-    case "/health":
-      return "Giám sát trạng thái hệ thống";
-    case "/profile":
-      return "Hồ sơ cá nhân & Bảo mật";
-    default:
-      return "Không gian làm việc";
-  }
+function VietnamClock() {
+  const [now, setNow] = useState<Date | null>(null);
+  React.useEffect(() => {
+    const tick = () => setNow(new Date());
+    tick();
+    const timer = window.setInterval(tick, 15000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return (
+    <span className={styles.topbarSubtitle}>
+      <Calendar size={18} aria-hidden="true" />
+      {now && (
+        <time dateTime={now.toISOString()}>
+          {formatVietnamDate(now)} · {formatVietnamTime(now)}
+        </time>
+      )}
+    </span>
+  );
 }
-
 export function AppShell({ children, NotificationSlot }: AppShellProps) {
   const pathname = usePathname();
   const session = useSession();
@@ -105,15 +98,12 @@ export function AppShell({ children, NotificationSlot }: AppShellProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
   const [confirmSignOutOpen, setConfirmSignOutOpen] = useState(false);
-  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const sidebarRef = useRef<HTMLElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const drawerCloseRef = useRef<HTMLButtonElement>(null);
-  const profileMenuRef = useRef<HTMLDivElement>(null);
-
   React.useEffect(() => {
     if (typeof window.matchMedia !== "function") return;
-    const media = window.matchMedia("(max-width: 768px)");
+    const media = window.matchMedia("(max-width: 1080px)");
     const update = () => {
       setIsMobile(media.matches);
       if (!media.matches) setMobileMenuOpen(false);
@@ -125,28 +115,7 @@ export function AppShell({ children, NotificationSlot }: AppShellProps) {
 
   React.useEffect(() => {
     setMobileMenuOpen(false);
-    setProfileMenuOpen(false);
   }, [pathname]);
-
-  React.useEffect(() => {
-    if (!profileMenuOpen) return;
-    function handleOutsideClick(event: MouseEvent) {
-      if (profileMenuRef.current && !profileMenuRef.current.contains(event.target as Node)) {
-        setProfileMenuOpen(false);
-      }
-    }
-    function handleEscape(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        setProfileMenuOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", handleOutsideClick);
-    document.addEventListener("keydown", handleEscape);
-    return () => {
-      document.removeEventListener("mousedown", handleOutsideClick);
-      document.removeEventListener("keydown", handleEscape);
-    };
-  }, [profileMenuOpen]);
 
   React.useEffect(() => {
     if (!mobileMenuOpen) return;
@@ -162,10 +131,16 @@ export function AppShell({ children, NotificationSlot }: AppShellProps) {
         if (!controls?.length) return;
         const first = controls[0];
         const last = controls[controls.length - 1];
-        if (event.shiftKey && (document.activeElement === first || !sidebarRef.current?.contains(document.activeElement))) {
+        if (
+          event.shiftKey &&
+          (document.activeElement === first || !sidebarRef.current?.contains(document.activeElement))
+        ) {
           event.preventDefault();
           last.focus();
-        } else if (!event.shiftKey && (document.activeElement === last || !sidebarRef.current?.contains(document.activeElement))) {
+        } else if (
+          !event.shiftKey &&
+          (document.activeElement === last || !sidebarRef.current?.contains(document.activeElement))
+        ) {
           event.preventDefault();
           first.focus();
         }
@@ -186,17 +161,12 @@ export function AppShell({ children, NotificationSlot }: AppShellProps) {
   const role = session.identity?.role;
   const displayName = sessionDisplayName(session.identity) || "Tài khoản";
   const initials = getInitials(displayName, role);
-  const todayLabel = formatVietnamDate(new Date());
-
+  const routes = visibleRoutes(session);
   return (
     <div className={`${styles.shell} app-shell`}>
       {/* Mobile backdrop */}
       {mobileMenuOpen && (
-        <div
-          className={styles.mobileBackdrop}
-          onClick={() => setMobileMenuOpen(false)}
-          aria-hidden="true"
-        />
+        <div className={styles.mobileBackdrop} onClick={() => setMobileMenuOpen(false)} aria-hidden="true" />
       )}
 
       {/* Sidebar (Left, 232px width per Anima ApplicationSidebarSection) */}
@@ -211,72 +181,70 @@ export function AppShell({ children, NotificationSlot }: AppShellProps) {
       >
         {/* Brand Header */}
         <div className={styles.brandHeader}>
-          <Link
-            className={`${styles.brandLink} brand`}
-            href="/"
+          <Link className={`${styles.brandLink} brand`} href="/" onClick={() => setMobileMenuOpen(false)}>
+            <Image src="/logo.png" alt="" width={32} height={32} />
+            Health&amp;Human
+          </Link>
+          <button
+            ref={drawerCloseRef}
+            type="button"
+            className={styles.drawerClose}
+            aria-label="Đóng menu điều hướng"
             onClick={() => setMobileMenuOpen(false)}
           >
-            <span className={`${styles.brandMark} brand-mark`}>
-              <Image
-                src="/images/logo.png"
-                alt="Health&Human Logo"
-                width={24}
-                height={24}
-                style={{ objectFit: "contain" }}
-              />
-            </span>
-            <span className={styles.brandTextGroup}>
-              <span className={styles.brandText}>Health&amp;Human</span>
-              <span className={styles.brandSubtext}>Cổng điều hành</span>
-            </span>
-          </Link>
-          <button ref={drawerCloseRef} type="button" className={styles.drawerClose}
-            aria-label="Đóng menu điều hướng" onClick={() => setMobileMenuOpen(false)}>
             <X size={20} aria-hidden="true" />
           </button>
         </div>
 
         {/* Navigation list */}
-        <nav
-          className={`${styles.navigation} navigation`}
-          aria-label="Điều hướng ứng dụng"
-        >
-          {visibleRoutes(session).map((route) => {
+        <nav className={`${styles.navigation} navigation`} aria-label="Điều hướng ứng dụng">
+          {routes.map((route, index) => {
+            const heading = route.href === "/users" ? "Quản trị" : index === 0 ? "Phòng khám" : null;
             const isActive = pathname === route.href;
-            const showUnreadPill =
-              route.href === "/notifications" && unreadCount !== null && unreadCount > 0;
+            const showUnreadPill = route.href === "/notifications" && unreadCount !== null && unreadCount > 0;
             return (
-              <Link
-                key={route.href}
-                href={route.href}
-                aria-current={isActive ? "page" : undefined}
-                onClick={() => setMobileMenuOpen(false)}
-                className={`${styles.navItem} ${isActive ? styles.navItemActive : ""}`}
-              >
-                {getNavIcon(route.href)}
-                <span className={styles.navItemLabel}>{route.label}</span>
-                {showUnreadPill && (
-                  <span className={styles.sidebarUnreadPill}>
-                    {unreadCount > 99 ? "99+" : unreadCount}
-                  </span>
-                )}
-              </Link>
+              <React.Fragment key={route.href}>
+                {heading && <span className={styles.navSectionLabel}>{heading}</span>}
+                <Link
+                  href={route.href}
+                  aria-current={isActive ? "page" : undefined}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={`${styles.navItem} ${isActive ? styles.navItemActive : ""}`}
+                >
+                  {getNavIcon(route.href)}
+                  <span className={styles.navItemLabel}>{route.label}</span>
+                  {showUnreadPill && (
+                    <span className={styles.sidebarUnreadPill}>{unreadCount > 99 ? "99+" : unreadCount}</span>
+                  )}
+                </Link>
+              </React.Fragment>
             );
           })}
         </nav>
 
-        {/* Sidebar Footer Logout Action (Positioned cleanly away from bottom-left dev badge, no duplicate profile text) */}
         {session.status === "authenticated" ? (
           <div className={styles.sidebarFooter}>
+            <Link href="/profile" className={styles.profile} onClick={() => setMobileMenuOpen(false)}>
+              <span className={styles.avatar} aria-hidden="true">
+                {initials}
+              </span>
+              <span>
+                <strong>{displayName}</strong>
+                <small>{clinicRoleLabel(role)}</small>
+              </span>
+            </Link>
             <button
               type="button"
-              onClick={() => setConfirmSignOutOpen(true)}
+              onClick={() => {
+                setMobileMenuOpen(false);
+                setConfirmSignOutOpen(true);
+              }}
               className={`${styles.logoutButton} logout-button`}
               aria-label="Đăng xuất"
               title="Đăng xuất khỏi hệ thống"
             >
               <LogOut size={15} aria-hidden="true" />
-              <span>Đăng xuất</span>
+              <span className="sr-only">Đăng xuất</span>
             </button>
           </div>
         ) : null}
@@ -299,10 +267,7 @@ export function AppShell({ children, NotificationSlot }: AppShellProps) {
               <Menu size={18} aria-hidden="true" />
             </button>
 
-            <span className={styles.topbarSubtitle}>
-              <Calendar size={14} aria-hidden="true" />
-              <span>{todayLabel}</span>
-            </span>
+            <VietnamClock />
           </div>
 
           {/* Right status summary: non-redundant identity indicator (since Notifications & Profile live in Sidebar) */}
@@ -346,24 +311,12 @@ export function AppShell({ children, NotificationSlot }: AppShellProps) {
                     ) : null}
                   </Link>
                 )}
-
-                <div className={styles.shiftIdentityChip}>
-                  <span
-                    className={`session-dot session-dot-${session.status}`}
-                    aria-hidden="true"
-                  />
-                  <span className={styles.shiftIdentityName}>{displayName}</span>
-                  <span className={styles.shiftIdentityRole}>{clinicRoleLabel(role)}</span>
-                </div>
               </>
             )}
 
             {session.status !== "authenticated" && (
               <>
-                <span
-                  className={`session-dot session-dot-${session.status}`}
-                  aria-hidden="true"
-                />
+                <span className={`session-dot session-dot-${session.status}`} aria-hidden="true" />
                 <span className={styles.sessionStatusText}>
                   {session.status === "loading" ? "Đang tải…" : "Chưa đăng nhập"}
                 </span>
@@ -377,8 +330,6 @@ export function AppShell({ children, NotificationSlot }: AppShellProps) {
             ) : null}
           </div>
         </header>
-        <div className={styles.mobileDate}>{todayLabel}</div>
-
         {session.recovery && (
           <div className={styles.recoveryBanner} role="alert">
             <Alert variant="warning" title="Khôi phục phiên đăng nhập">
