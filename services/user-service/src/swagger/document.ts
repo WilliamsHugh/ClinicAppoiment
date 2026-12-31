@@ -154,6 +154,13 @@ export const swaggerDocument = {
       summary: "Tra cứu danh sách tên bệnh nhân nội bộ", security: internalTokenSecurity,
       responses: { "200": internalSuccess("SuccessEnvelope"), ...internalErrorResponses },
     } },
+    "/internal/v1/users/reception": { get: {
+      summary: "Appointment Service sends either staffId for doctorIds or doctorId for recipientIds",
+      security: internalTokenSecurity,
+      parameters: ["staffId", "doctorId"].map(name => ({ name, in: "query", required: false,
+        schema: { type: "string", format: "uuid" } })),
+      responses: { "200": internalSuccess("SuccessEnvelope"), ...internalErrorResponses },
+    } },
     "/internal/v1/users/{userId}/doctor-eligibility": { get: {
       summary: "Application role and status for Doctor account linking", security: internalTokenSecurity,
       parameters: [uuidParameter("userId")],
@@ -201,7 +208,14 @@ Object.assign(mutableDocument.components.schemas, {
       verificationProofId: { type: "string", format: "uuid", description: "MFA proof ID for AUTHORIZE_SENSITIVE_OPERATION" },
     } },
   UserRoleUpdate: { type: "object", required: ["role", "verificationProofId"], additionalProperties: false,
+    oneOf: [
+      { properties: { role: { enum: ["STAFF"] } }, required: ["assignment"] },
+      { properties: { role: { enum: ["PATIENT", "ADMIN", "DOCTOR"] } }, not: { required: ["assignment"] } },
+    ],
     properties: {
+      assignment: { type: "object", required: ["specialtyId", "doctorIds"], additionalProperties: false,
+        properties: { specialtyId: { type: "string", format: "uuid" },
+          doctorIds: { type: "array", maxItems: 500, uniqueItems: true, items: { type: "string", format: "uuid" } } } },
       role: { type: "string", enum: ["PATIENT", "DOCTOR", "STAFF", "ADMIN"] },
       verificationProofId: { type: "string", format: "uuid", description: "MFA proof ID for AUTHORIZE_SENSITIVE_OPERATION" },
     } },
@@ -286,7 +300,7 @@ const errorStatusesByOperation: Record<string, string[]> = {
   "GET /api/v1/users": ["400", "401", "403"],
   "GET /api/v1/users/{id}": ["400", "401", "403", "404"],
   "PATCH /api/v1/users/{id}/status": ["400", "401", "403", "404"],
-  "PATCH /api/v1/users/{id}/role": ["400", "401", "403", "404"],
+  "PATCH /api/v1/users/{id}/role": ["400", "401", "403", "404", "409", "422", "503"],
   "GET /api/v1/users/me": ["401", "404"],
   "PATCH /api/v1/users/me": ["400", "401", "404"],
   "GET /api/v1/patients": ["400", "401", "403", "503"],

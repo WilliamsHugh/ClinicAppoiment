@@ -69,6 +69,13 @@ export const doctorOpenApi = {
       { parameters: [parameter("doctorId", "path"), parameter("timeOffId", "path")], requestBody: body(ref("TimeOffUpdate")) }) },
     "/api/v1/doctors/{id}/available-slots": { get: operation("List available slots after a required Appointment occupancy check",
       response({ type: "array", items: ref("Slot") }), { parameters: [parameter("id", "path"), parameter("date", "query", true)] }) },
+    "/internal/v1/doctors/reception": { get: { ...operation("Resolve specialty and roster by doctorId or specialtyId",
+      response({ type: "object", required: ["specialtyId", "active", "doctors"], properties: {
+        specialtyId: { type: "string", format: "uuid" }, active: { type: "boolean" },
+        doctors: { type: "array", items: { type: "object", properties: {
+          id: { type: "string", format: "uuid" }, isActive: { type: "boolean" } } } }
+      } }), { parameters: [parameter("doctorId", "query"), parameter("specialtyId", "query")],
+        internal: true }), security: [{ internalToken: [] }] } },
     "/internal/v1/doctors/by-user/{userId}": { get: { ...operation("Resolve a doctor's profile for an internal caller",
       response({ type: "object", required: ["id", "userId", "isActive"], properties: {
         id: { type: "string", format: "uuid" }, userId: { type: "string", format: "uuid" }, isActive: { type: "boolean" }

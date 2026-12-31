@@ -3,7 +3,10 @@ import type { Role } from "@clinic/shared-types";
 
 export type SessionState = "ACTIVE" | "PENDING_MFA" | "LOCKED" | "EXPIRED" | "REVOKED";
 
+export type StaffAssignment = { specialtyId: string; doctorIds: string[] };
+
 export type UserProfile = {
+  assignment?: StaffAssignment | null;
   id: string;
   supabaseAuthUserId: string;
   email: string;
@@ -110,6 +113,10 @@ export type FindPatientsFilter = {
   nameOnly?: boolean;
 };
 
+const assignmentSelect = `(SELECT jsonb_build_object('specialtyId', a.specialty_id, 'doctorIds',
+  ARRAY(SELECT d.doctor_id FROM user_service.staff_doctors d WHERE d.staff_id = a.staff_id ORDER BY d.doctor_id))
+  FROM user_service.staff_assignments a WHERE a.staff_id = users.id) AS assignment`;
+
 const userSelect = `id, supabase_auth_user_id AS "supabaseAuthUserId", email,
   full_name AS "fullName", phone, role, status, created_at AS "createdAt", updated_at AS "updatedAt"`;
 
@@ -170,7 +177,7 @@ export class UserRepository {
 
     const dataValues = [...values, limit, offset];
     const dataResult = await this.pool.query<UserProfile>(
-      `SELECT ${userSelect} FROM user_service.users ${whereClause} ORDER BY created_at DESC LIMIT $${dataValues.length - 1} OFFSET $${dataValues.length}`,
+      `SELECT ${userSelect}, ${assignmentSelect} FROM user_service.users ${whereClause} ORDER BY created_at DESC LIMIT $${dataValues.length - 1} OFFSET $${dataValues.length}`,
       dataValues,
     );
 
@@ -184,7 +191,7 @@ export class UserRepository {
 
   async findUserById(id: string): Promise<UserProfile | null> {
     const result = await this.pool.query<UserProfile>(
-      `SELECT ${userSelect} FROM user_service.users WHERE id = $1`,
+      `SELECT ${userSelect}, ${assignmentSelect} FROM user_service.users WHERE id = $1`,
       [id],
     );
     return result.rows[0] ?? null;
@@ -289,14 +296,29 @@ export class UserRepository {
     return result.rows[0] ?? null;
   }
 
+  async activeReception(specialtyId: string) {
+    const result = await this.pool.query<{ id: string; doctorIds: string[] }>(
+      `SELECT u.id, ARRAY(SELECT doctor_id FROM user_service.staff_doctors WHERE staff_id = u.id) AS "doctorIds"
+       FROM user_service.staff_assignments a JOIN user_service.users u ON u.id = a.staff_id
+       WHERE a.specialty_id = $1 AND u.role = 'STAFF' AND u.status = 'ACTIVE'`, [specialtyId]);
+    return result.rows;
+  }
+
+  async activeAdminIds() {
+    const result = await this.pool.query<{ id: string }>(
+      "SELECT id FROM user_service.users WHERE role = 'ADMIN' AND status = 'ACTIVE'");
+    return result.rows.map(row => row.id);
+  }
+
   async updateUserWithMfaProof(input: {
+    assignment?: StaffAssignment;
     targetId: string;
     actorId: string;
     sessionId: string;
     proofId: string;
     context: Record<string, unknown>;
     changes: Pick<Partial<UserProfile>, "role" | "status">;
-  }): Promise<UserProfile | "INVALID_PROOF" | null> {
+  }): Promise<UserProfile | "INVALID_PROOF" | "DOCTOR_ASSIGNED" | null> {
     const client = await this.pool.connect();
     try {
       await client.query("BEGIN");
@@ -327,6 +349,23 @@ export class UserRepository {
       if (!user) {
         await client.query("ROLLBACK");
         return null;
+      }
+      if (input.changes.role) {
+        await client.query("DELETE FROM user_service.staff_assignments WHERE staff_id = $1", [user.id]);
+        if (input.changes.role === "STAFF") {
+          if (!input.assignment) throw new Error("Staff specialty required");
+          const { specialtyId, doctorIds } = input.assignment;
+          await client.query("INSERT INTO user_service.staff_assignments (staff_id, specialty_id) VALUES ($1, $2)",
+            [user.id, specialtyId]);
+          const inserted = await client.query(
+            `INSERT INTO user_service.staff_doctors (staff_id, doctor_id)
+             SELECT $1, id FROM unnest($2::uuid[]) AS id ORDER BY id ON CONFLICT DO NOTHING`, [user.id, doctorIds]);
+          if (inserted.rowCount !== doctorIds.length) {
+            await client.query("ROLLBACK");
+            return "DOCTOR_ASSIGNED";
+          }
+          user.assignment = input.assignment;
+        }
       }
       await client.query(
         `UPDATE user_service.sessions SET status = 'REVOKED', session_version = session_version + 1, updated_at = now()
