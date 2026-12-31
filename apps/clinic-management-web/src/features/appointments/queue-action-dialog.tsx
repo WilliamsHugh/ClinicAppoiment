@@ -8,6 +8,7 @@ import { clinicTime, clinicToday, queueError, type Appointment, type Appointment
   type QueueAction, type QueueAppointment, type Slot } from "./queue-api";
 import { QueueDialog } from "./queue-dialog";
 import styles from "./queue-board.module.css";
+import { DateInput } from "../../components/ui/date-input";
 
 export const actionLabels: Record<QueueAction, string> = {
   confirm: "Xác nhận", "check-in": "Check-in", "no-show": "No-show", cancel: "Hủy lịch", reschedule: "Đổi lịch",
@@ -98,7 +99,7 @@ export function QueueActionDialog({ item, action, api, onClose, onUpdated, onSta
     <form onSubmit={(event) => void submit(event)} className={styles.form}>
       <fieldset disabled={busy || stale} className={styles.fieldset}>
         {action === "reschedule" && <>
-          <label>Ngày khám mới (giờ Việt Nam)<input type="date" required min={clinicToday()} value={date}
+          <label>Ngày khám mới (giờ Việt Nam)<DateInput required min={clinicToday()} value={date}
             onChange={(event) => { setDate(event.target.value); setSelected(""); }} /></label>
           {lastChecked > 0 && <small className={styles.muted} role="status">
             {loading ? "Đang kiểm tra lại" : "Kiểm tra lúc"} {formatUpdatedTime(lastChecked)}

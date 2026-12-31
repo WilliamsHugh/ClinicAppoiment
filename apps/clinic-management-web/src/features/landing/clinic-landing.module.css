@@ -106,56 +106,19 @@
 }
 
 /* Full-Bleed Clinical Hero Banner */
-.heroBanner {
-  width: 100%;
-  background:
-    radial-gradient(circle at 82% 28%, rgba(37, 99, 235, 0.14) 0%, rgba(37, 99, 235, 0) 52%),
-    radial-gradient(circle at 14% 80%, rgba(14, 165, 233, 0.1) 0%, rgba(14, 165, 233, 0) 48%),
-    linear-gradient(135deg, #ffffff 0%, #f0f7ff 52%, #e0edff 100%);
-  border-bottom: 1px solid #cfe0fc;
-  overflow: hidden;
-  position: relative;
-}
-
+.heroBanner { background: var(--surface); border-bottom: 1px solid var(--line); }
 .heroInner {
-  max-width: 1160px;
-  margin: 0 auto;
-  padding: 52px 24px 0;
-  display: grid;
-  grid-template-columns: 1.12fr 0.88fr;
-  align-items: end;
-  gap: 40px;
+  max-width: 1160px; margin: auto; padding: 32px 24px 0;
+  display: grid; grid-template-columns: 1.2fr 1fr; align-items: end; gap: 32px;
 }
-
-.heroContent {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  padding-bottom: 52px;
-}
-
+.heroContent { display: flex; flex-direction: column; align-items: flex-start; padding-bottom: 32px; }
 .heroEyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 14px;
-  border-radius: var(--radius-full);
-  background: #ffffff;
-  border: 1px solid #bfdbfe;
-  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.08);
-  color: var(--primary);
-  font-size: 0.8125rem;
-  font-weight: 700;
-  margin-bottom: 18px;
+  display: inline-flex; align-items: center; gap: 8px; margin-bottom: 16px;
+  color: var(--brand-dark); font-size: 13px; font-weight: 600;
 }
-
 .heroBanner h1 {
-  font-size: clamp(2.1rem, 3.8vw, 2.9rem);
-  line-height: 1.18;
-  font-weight: 800;
-  letter-spacing: -0.025em;
-  margin: 0 0 18px;
-  color: var(--ink);
+  font-size: clamp(2rem, 3.4vw, 2.5rem); line-height: 1.2; font-weight: 600;
+  letter-spacing: -.025em; margin: 0 0 16px; color: var(--ink);
 }
 
 .heroHighlight {
@@ -219,17 +182,6 @@
   padding-top: 12px;
 }
 
-.heroAura {
-  position: absolute;
-  inset: 14% 6% 0 6%;
-  background: linear-gradient(180deg, rgba(37, 99, 235, 0.16) 0%, rgba(37, 99, 235, 0.28) 100%);
-  border-radius: 260px 260px 0 0;
-  border: 1px solid rgba(147, 197, 253, 0.65);
-  border-bottom: none;
-  box-shadow: inset 0 12px 32px rgba(255, 255, 255, 0.65);
-  z-index: 1;
-}
-
 .heroDoctorImage {
   position: relative;
   z-index: 2;
@@ -239,9 +191,7 @@
   display: block;
   object-fit: contain;
   object-position: bottom center;
-  filter: drop-shadow(0 14px 28px rgba(15, 23, 42, 0.14));
 }
-
 .captionDot {
   width: 8px;
   height: 8px;
@@ -291,7 +241,7 @@
 /* Content Sections */
 .section,
 .workSection {
-  padding: 48px 0;
+  padding: 32px 0;
   scroll-margin-top: 84px;
 }
 

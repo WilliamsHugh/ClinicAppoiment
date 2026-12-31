@@ -20,6 +20,7 @@ import {
 } from "./today-schedule-summary";
 import { getVietnamTodayISO } from "../../lib/formatting/date-time";
 import styles from "./dashboard.module.css";
+import { DateInput } from "../../components/ui/date-input";
 
 export interface AppointmentItem {
   id: string;
@@ -312,8 +313,7 @@ export function StaffDashboard() {
               <span>Hôm sau</span>
               <ChevronRight size={15} aria-hidden="true" />
             </button>
-            <input
-              type="date"
+            <DateInput
               value={selectedDate}
               onChange={(e) => {
                 if (e.target.value) setSelectedDate(e.target.value);

@@ -5,16 +5,17 @@ export interface SystemServiceDefinition {
   key: string;
   name: string;
   shortName: string;
+  description: string;
 }
 
-export const SYSTEM_SERVICES: readonly SystemServiceDefinition[] = [
-  { key: "api-gateway", name: "Cổng API Gateway", shortName: "API Gateway" },
-  { key: "users", name: "Dịch vụ Người dùng (User Service)", shortName: "User Service" },
-  { key: "doctors", name: "Dịch vụ Bác sĩ (Doctor Service)", shortName: "Doctor Service" },
-  { key: "appointments", name: "Dịch vụ Lịch hẹn (Appointment Service)", shortName: "Appointment Service" },
-  { key: "medicalRecords", name: "Dịch vụ Bệnh án (Medical Record Service)", shortName: "Medical Record Service" },
-  { key: "notifications", name: "Dịch vụ Thông báo (Notification Service)", shortName: "Notification Service" },
-] as const;
+export const SYSTEM_SERVICES = [
+  { key: "api-gateway", name: "Cổng API", shortName: "API Gateway", description: "Tiếp nhận và chuyển tiếp yêu cầu từ web và ứng dụng" },
+  { key: "users", name: "Người dùng", shortName: "User Service", description: "Đăng nhập, phân quyền và quản lý hồ sơ cá nhân" },
+  { key: "doctors", name: "Bác sĩ", shortName: "Doctor Service", description: "Quản lý chuyên khoa, lịch làm việc và khung giờ trống" },
+  { key: "appointments", name: "Lịch hẹn", shortName: "Appointment Service", description: "Đặt lịch, xác nhận và tiếp nhận bệnh nhân" },
+  { key: "medicalRecords", name: "Bệnh án", shortName: "Medical Record Service", description: "Lưu kết quả khám và đơn thuốc" },
+  { key: "notifications", name: "Thông báo", shortName: "Notification Service", description: "Gửi thông báo và nhắc lịch khám" },
+] as const satisfies readonly SystemServiceDefinition[];
 
 export interface ServiceHealth {
   status?: string;
@@ -92,6 +93,13 @@ export function isSystemAllHealthy(health: SystemHealth | null | undefined): boo
   if (!health?.status) return false;
   const s = health.status.trim().toLowerCase();
   return s === "ok" || s === "healthy" || s === "up";
+}
+
+export function summarizeServices(health: SystemHealth | null) {
+  const count = SYSTEM_SERVICES.filter(({ key }) =>
+    resolveServiceStatus(getSystemServiceStatus(health, key)).category === "healthy"
+  ).length;
+  return { count, healthy: isSystemAllHealthy(health) && count === SYSTEM_SERVICES.length };
 }
 
 export function formatClientCheckedAt(date: Date | null): string {

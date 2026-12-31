@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { X } from "lucide-react";
+import { RefreshCw, X } from "lucide-react";
 import type { AppointmentStatus } from "@clinic/shared-types";
 import { formatVietnamDateShort, getVietnamTodayISO } from "../../lib/formatting/date-time";
 import { useSessionApiClient } from "../../lib/data/browser-data";
@@ -615,10 +615,16 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
       <PageHeader
         pathname="/appointments"
         role={role}
-        actions={onOpenQueue ? <Button variant="secondary" type="button" onClick={onOpenQueue}>Bảng hàng đợi</Button> : undefined}
+        subtitle={currentList ? `${totalCount} lịch hẹn${period === "day" ? " ngày " + formatVietnamDateShort(from) : ""}` : ""}
+        actions={<>
+          {onOpenQueue && <Button variant="secondary" type="button" onClick={onOpenQueue}>Bảng hàng đợi</Button>}
+          <Button type="button" loading={loading || isRefreshing} aria-label="Làm mới danh sách" onClick={() => void fetchAppointments(true)}>
+            {!loading && !isRefreshing && <RefreshCw size={18} aria-hidden />} Làm mới
+          </Button>
+        </>}
       />
 
-      {/* Filter Bar */}
+      <div className="worklist">
       <AppointmentFilterBar
         role={role}
         period={period}
@@ -639,11 +645,8 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
         }}
         search={searchQuery}
         onSearchChange={setSearchQuery}
-        onRefresh={() => void fetchAppointments(true)}
         onReset={handleResetFilters}
-        loading={loading || isRefreshing}
       />
-
       <div
         aria-busy={isRefreshing ? "true" : undefined}
         style={{ opacity: isRefreshing ? 0.75 : 1, transition: "opacity 0.2s ease" }}
@@ -691,6 +694,8 @@ export function AppointmentsPanel({ onOpenQueue }: { onOpenQueue?: () => void } 
           onRequestNoShow={handleRequestNoShow}
           onViewRecord={handleViewRecord}
         />
+
+      </div>
 
       </div>
 

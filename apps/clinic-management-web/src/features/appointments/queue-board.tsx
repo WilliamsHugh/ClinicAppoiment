@@ -13,6 +13,7 @@ import { allowedActions, appointmentApi, clinicTime, clinicToday, queueError, st
 import { actionLabels, QueueActionDialog } from "./queue-action-dialog";
 import { QueueDialog } from "./queue-dialog";
 import styles from "./queue-board.module.css";
+import { DateInput } from "../../components/ui/date-input";
 
 /** Consumer integration point for TV2's PatientLookupDrawer, without owning its UI. */
 export interface PatientLookupContext { patientId: string; appointmentId: string; onClose(): void }
@@ -130,7 +131,7 @@ function AuthenticatedQueue({ session, PatientLookup, hideHeader = false }: Queu
       <p className={styles.muted}>{role === "DOCTOR" ? "Lịch khám được phân công cho bạn." : "Theo dõi lịch hẹn và đón tiếp bệnh nhân trong ngày."}</p>
     </header>}
     <section className={styles.toolbar} aria-label="Bộ lọc lịch hẹn">
-      <label>Ngày khám<input type="date" required value={date} disabled={!!busyId}
+      <label>Ngày khám<DateInput required value={date} disabled={!!busyId}
         onChange={(event) => { setDate(event.target.value); setNotice(""); }} /></label>
       <button type="button" disabled={!!busyId} onClick={() => { setDate(clinicToday()); setNotice(""); }}>Hôm nay</button>
       <button type="button" disabled={loading || !!busyId || !date} onClick={refresh}>Tải lại</button>

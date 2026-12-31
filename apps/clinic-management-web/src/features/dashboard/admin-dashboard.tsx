@@ -10,7 +10,7 @@ import { Badge, Button, Skeleton, Alert } from "../../components/ui";
 import {
   formatClientCheckedAt,
   getSystemServiceStatus,
-  isSystemAllHealthy,
+  summarizeServices,
   SYSTEM_SERVICES,
   type SystemHealth,
 } from "../health/health";
@@ -34,15 +34,6 @@ interface UserSummary {
   patients: number;
   workforce: AdminUserItem[];
 }
-
-const SERVICE_DESCRIPTIONS: Record<string, string> = {
-  "api-gateway": "Định tuyến bảo mật, kiểm soát phiên đăng nhập & phân quyền truy cập",
-  users: "Xác thực đa nhân tố (TOTP), quản lý tài khoản & hồ sơ bệnh nhân",
-  doctors: "Quản lý danh mục chuyên khoa, hồ sơ bác sĩ & khung giờ khám",
-  appointments: "Điều phối đặt lịch, hàng đợi tiếp đón & trạng thái ca khám",
-  medicalRecords: "Lưu trữ bệnh án điện tử, đơn thuốc & cấp quyền lâm sàng",
-  notifications: "Phân phối thông báo thời gian thực & sự kiện vận hành",
-};
 
 export const STATIC_SYSTEM_SERVICES = SYSTEM_SERVICES;
 
@@ -123,9 +114,8 @@ export function AdminDashboard() {
     }
   }, [session.status, session.identity?.id, session.identity?.role, loadData]);
 
-  const allHealthy = isSystemAllHealthy(health);
+  const { healthy: allHealthy } = summarizeServices(health);
   const formattedHealthTime = formatClientCheckedAt(lastHealthChecked);
-
   return (
     <div className={styles.container}>
       <TodayScheduleSummary
@@ -149,11 +139,11 @@ export function AdminDashboard() {
                 {isRefreshing
                   ? "Đang kiểm tra lại dịch vụ..."
                   : lastHealthChecked
-                  ? `Thời điểm nhận kết quả tại trình duyệt: ${formattedHealthTime}`
+                  ? `Nhận kết quả lúc ${formattedHealthTime}`
                   : "Đang kiểm tra kết nối"}
               </span>
             </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <div className={styles.quickActions}>
               {isRefreshing && health ? (
                 <Badge variant="info" size="md">
                   Đang làm mới...
@@ -210,9 +200,11 @@ export function AdminDashboard() {
               return (
                 <div key={svc.key} className={styles.adminServiceRow} role="listitem">
                   <div className={styles.adminServiceInfo}>
-                    <span className={styles.adminServiceName}>{svc.name}</span>
+                    <span className={styles.adminServiceName}>
+                      {svc.key === "api-gateway" ? "Cổng API Gateway" : `Dịch vụ ${svc.name}`}
+                    </span>
                     <span className={styles.adminServiceDesc}>
-                      {SERVICE_DESCRIPTIONS[svc.key] || "Dịch vụ vận hành phòng khám"}
+                      {svc.description}
                     </span>
                   </div>
                   <div>

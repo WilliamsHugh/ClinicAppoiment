@@ -1,41 +1,42 @@
 .container {
   display: grid;
   place-items: center;
-  min-height: 100vh;
+  min-height: 100dvh;
+  grid-template-columns: minmax(0, 1fr);
   padding: 24px 16px;
   background: var(--canvas);
 }
 
 .card {
   display: grid;
-  gap: 24px;
+  gap: 20px;
   width: 100%;
   max-width: 440px;
-  padding: 40px 48px;
+  padding: 32px;
   border: 1px solid var(--line);
-  border-top: 4px solid var(--brand);
   border-radius: var(--radius-lg);
   background: var(--surface);
-  box-shadow: var(--shadow-md);
+  box-shadow: var(--shadow-sm);
 }
 
 .brandHeader {
-  display: grid;
-  justify-items: center;
-  gap: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
 }
 
 .brandLogo {
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: 36px;
+  height: 36px;
   border-radius: var(--radius-md);
   background: var(--brand);
 }
 
 .brandLogo img { object-fit: contain; }
-.brandName { font-size: 1.25rem; font-weight: 700; }
+.brandName { font-size: 16px; font-weight: 600; }
 .titleArea { display: grid; gap: 8px; text-align: center; }
 .title { margin: 0; font-size: 1.5rem; font-weight: 600; line-height: 2rem; }
 .subtitle { margin: 0; font-size: 0.875rem; line-height: 1.25rem; color: var(--muted); overflow-wrap: anywhere; }
@@ -56,12 +57,10 @@
 }
 .passwordToggle {
   position: absolute;
-  right: 5px;
-  top: 28px;
-  width: 34px;
-  height: 34px;
-  min-width: 34px !important;
-  min-height: 34px !important;
+  right: 0;
+  top: 24px;
+  width: 44px;
+  height: 44px;
   padding: 0 !important;
   border: none !important;
   border-radius: 6px;
@@ -83,13 +82,6 @@
 .card .textButton:hover:not(:disabled) { background: var(--primary-light); color: var(--brand-dark); }
 .recoveryStep { font-size: 0.8125rem; font-weight: 600; color: var(--primary-text); }
 .recoveryForm input:not([aria-invalid="true"]) { border-color: var(--muted-light) !important; }
-.recoveryForm .passwordToggle {
-  top: 20px;
-  right: 0;
-  width: 44px;
-  height: 44px;
-  color: var(--muted);
-}
 .recoveryForm .passwordToggle:hover:not(:disabled) {
   background: var(--surface-subtle) !important;
   color: var(--ink) !important;
@@ -141,7 +133,7 @@
   background: none;
   border: none;
   padding: 4px 8px;
-  min-height: 32px !important;
+  min-height: 44px;
   font-size: 0.8125rem;
   font-weight: 600;
   color: #2563eb;
