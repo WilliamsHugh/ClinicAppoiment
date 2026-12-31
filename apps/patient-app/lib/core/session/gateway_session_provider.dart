@@ -94,17 +94,42 @@ class GatewaySessionProvider
   }
 
   @override
-  Future<void> requestPasswordRecovery(String email) async {
+  Future<PasswordRecoveryMode> requestPasswordRecovery(String email) async {
     final data = await _post('/api/v1/auth/password/forgot', {'email': email});
     if (data['accepted'] != true) {
       throw const SessionException('Chưa thể gửi email. Vui lòng thử lại.');
     }
+    return switch (data['mode']) {
+      'email_otp' => PasswordRecoveryMode.emailOtp,
+      'link' || null => PasswordRecoveryMode.link,
+      _ =>
+        throw const SessionException('Cách đặt lại mật khẩu chưa được hỗ trợ.'),
+    };
   }
 
   @override
-  Future<void> resetPassword(String tokenHash, String newPassword) async {
+  Future<void> resetPassword({
+    required PasswordRecoveryMode mode,
+    required String email,
+    required String temporaryPassword,
+    required String newPassword,
+    required String confirmPassword,
+  }) async {
+    if (mode == PasswordRecoveryMode.emailOtp) {
+      await _post(
+        '/api/v1/auth/password/reset',
+        {
+          'email': email,
+          'temporaryPassword': temporaryPassword,
+          'newPassword': newPassword,
+          'confirmPassword': confirmPassword,
+        },
+        requireNullData: true,
+      );
+      return;
+    }
     final data = await _post('/api/v1/auth/password/recovery/exchange', {
-      'tokenHash': tokenHash,
+      'tokenHash': temporaryPassword,
     });
     final id = data['recoveryContextId'];
     if (id is! String || !RegExp(r'^[\w-]{43}$').hasMatch(id)) {

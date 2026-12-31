@@ -34,9 +34,17 @@ abstract interface class CredentialSessionProvider {
   Future<void> signOut();
 }
 
+enum PasswordRecoveryMode { emailOtp, link }
+
 abstract interface class PasswordRecoveryProvider {
-  Future<void> requestPasswordRecovery(String email);
-  Future<void> resetPassword(String tokenHash, String newPassword);
+  Future<PasswordRecoveryMode> requestPasswordRecovery(String email);
+  Future<void> resetPassword({
+    required PasswordRecoveryMode mode,
+    required String email,
+    required String temporaryPassword,
+    required String newPassword,
+    required String confirmPassword,
+  });
 }
 
 class SessionException implements Exception {

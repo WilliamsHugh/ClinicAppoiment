@@ -28,6 +28,7 @@ class _PasswordRecoveryPageState extends State<PasswordRecoveryPage> {
   late final _provider = widget.provider ??
       GatewaySessionProvider(transport: _transport = http.Client());
   _Step _step = _Step.email;
+  late PasswordRecoveryMode _mode;
   bool _busy = false;
   bool _resending = false;
   bool _resent = false;
@@ -85,7 +86,7 @@ class _PasswordRecoveryPageState extends State<PasswordRecoveryPage> {
     });
     try {
       if (_step == _Step.email || resend) {
-        await _provider.requestPasswordRecovery(_email.text.trim());
+        _mode = await _provider.requestPasswordRecovery(_email.text.trim());
         if (!mounted) return;
         _temporary.clear();
         setState(() {
@@ -93,7 +94,13 @@ class _PasswordRecoveryPageState extends State<PasswordRecoveryPage> {
           _resent = resend;
         });
       } else {
-        await _provider.resetPassword(_temporary.text.trim(), _password.text);
+        await _provider.resetPassword(
+          mode: _mode,
+          email: _email.text.trim(),
+          temporaryPassword: _temporary.text.trim(),
+          newPassword: _password.text,
+          confirmPassword: _confirmation.text,
+        );
         if (!mounted) return;
         _clearSecrets();
         setState(() => _step = _Step.done);
@@ -215,6 +222,11 @@ class _PasswordRecoveryPageState extends State<PasswordRecoveryPage> {
                                 temporary: true,
                                 validator: (text) {
                                   final token = text?.trim() ?? '';
+                                  if (_mode == PasswordRecoveryMode.emailOtp &&
+                                      !RegExp(r'^[0-9]{6,10}$')
+                                          .hasMatch(token)) {
+                                    return 'Nhập dãy số trong email.';
+                                  }
                                   return token.isEmpty || token.length > 512
                                       ? 'Nhập mật khẩu tạm thời trong email.'
                                       : null;

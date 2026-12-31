@@ -9,6 +9,39 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
+  test('patient uses only the emailed temporary password without TOTP',
+      () async {
+    final requests = <http.Request>[];
+    final provider = GatewaySessionProvider(
+      baseUrl: 'https://gateway.test',
+      transport: MockClient((request) async {
+        requests.add(request);
+        final data = requests.length == 1
+            ? {'accepted': true, 'mode': 'email_otp'}
+            : null;
+        return http.Response(jsonEncode({'success': true, 'data': data}), 200);
+      }),
+    );
+    const email = 'patient@example.org';
+    final mode = await provider.requestPasswordRecovery(email);
+    await provider.resetPassword(
+      mode: mode,
+      email: email,
+      temporaryPassword: '003456',
+      newPassword: 'new password',
+      confirmPassword: 'new password',
+    );
+    expect(requests.map((r) => r.url.path.split('/password/').last),
+        ['forgot', 'reset']);
+    expect(jsonDecode(requests.first.body), {'email': email});
+    expect(jsonDecode(requests.last.body), {
+      'email': email,
+      'temporaryPassword': '003456',
+      'newPassword': 'new password',
+      'confirmPassword': 'new password',
+    });
+  });
+
   testWidgets(
       'requires email and matching passwords, handles expiry and resends',
       (tester) async {
