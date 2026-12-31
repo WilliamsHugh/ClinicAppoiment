@@ -1,6 +1,6 @@
 # Kịch bản trình diễn microservice
 
-Các kịch bản này dùng **hh-demo** với Web 5174 và Gateway 8080. Dùng terminal mới để tránh giữ biến `HH_DESKTOP_DEMO`. Để trình diễn Web và Android, xem [lệnh Compose trên Linux](../README.md#mở-web-và-flutter-cùng-lúc-trên-linux) hoặc [cách chạy trên Windows và macOS](../apps/patient-app/README.md#chạy-flutter-với-hot-reload). Tài khoản và cổng của hai bản desktop được mô tả trong [hướng dẫn Docker](docker-setup.md#bộ-mẫu-tại-thời-điểm-gộp).
+Các kịch bản này dùng **hh-demo** với Web 5174 và Gateway 8080. Dùng terminal mới để tránh giữ biến `HH_DESKTOP_DEMO`. Để trình diễn Web và Android, xem [lệnh Compose trên Linux](../README.md#mở-web-và-flutter-cùng-lúc-trên-linux) hoặc [cách chạy trên Windows và macOS](../apps/patient-app/README.md#chạy-flutter-với-hot-reload). Tài khoản và cổng của hai bản desktop được mô tả trong [hướng dẫn Docker](docker-setup.md#bộ-mẫu-phân-công-theo-khoa).
 
 Chuẩn bị bằng `npm ci` và `npm run demo:up`. Các ca bên dưới dùng tài khoản tổng hợp và ghi vào database tạm. Chạy lần lượt, đợi từng lệnh kết thúc trước khi chạy lệnh tiếp theo.
 

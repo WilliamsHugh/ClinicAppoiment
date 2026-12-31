@@ -21,11 +21,11 @@ Chọn môi trường rồi chạy lệnh tương ứng. Compose mở trình duy
 
 **Bản Supabase ghi lên năm database thật.** Chuẩn bị [`.env` và chứng chỉ CA](docs/docker-setup.md#c-kết-nối-các-database-hiện-có) trước khi dùng. Bản Demo dùng dữ liệu cục bộ và không yêu cầu cấu hình Supabase.
 
-Có thể chạy đồng thời **Health&Human Demo** và **Health&Human Supabase**. Hai bản có phiên đăng nhập riêng. Bộ mẫu trên máy trình diễn đã được gộp một lần. Các thay đổi mới chỉ áp dụng cho bản đang dùng.
+Có thể chạy đồng thời **Health&Human Demo** và **Health&Human Supabase**. Hai bản có phiên đăng nhập riêng. Hai bản trên máy trình diễn dùng cùng bộ mẫu phân khoa tại thời điểm khởi tạo. Các thay đổi mới chỉ áp dụng cho bản đang dùng.
 
 - [Chạy Flutter riêng, hot reload và kết nối điện thoại USB](apps/patient-app/README.md)
 - [Chạy Web quản lý và chọn tài khoản theo vai trò](apps/clinic-management-web/README.md)
-- [Tìm mật khẩu mẫu, chọn khóa MFA và khôi phục dữ liệu](docs/docker-setup.md#bộ-mẫu-tại-thời-điểm-gộp)
+- [Tìm mật khẩu mẫu, chọn khóa MFA và khôi phục dữ liệu](docs/docker-setup.md#bộ-mẫu-phân-công-theo-khoa)
 
 ### Kiểm tra và dừng
 

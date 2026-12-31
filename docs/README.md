@@ -13,7 +13,7 @@ Trên Windows và macOS, làm theo hai dòng đầu. Trên Linux, hai lệnh Com
 | Chạy Flutter riêng, chọn máy ảo, hot reload, dùng điện thoại | [README Flutter](../apps/patient-app/README.md) |
 | Đăng nhập theo vai trò trên trình duyệt | [README Web](../apps/clinic-management-web/README.md) |
 | Gửi mật khẩu tạm qua email và xác minh Authenticator theo vai trò | [API và cấu hình khôi phục mật khẩu](password-recovery.md) |
-| Tài khoản, MFA và dữ liệu sau khi dừng Docker | [Bộ mẫu trên máy trình diễn](docker-setup.md#bộ-mẫu-tại-thời-điểm-gộp) |
+| Tài khoản, MFA và dữ liệu sau khi dừng Docker | [Bộ mẫu trên máy trình diễn](docker-setup.md#bộ-mẫu-phân-công-theo-khoa) |
 | Kiểm thử với Web 5174 và Gateway 8080 | [Môi trường hh-demo](docker-setup.md#a-demo-độc-lập) · [Kịch bản kiểm thử](demo-scenarios.md) |
 
 Bản Supabase có thể ghi lên dữ liệu thật. Để thử quy trình từ đầu, dùng Demo cục bộ. Xem [chuẩn bị và dừng từng bản](../README.md).

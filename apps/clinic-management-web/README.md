@@ -15,17 +15,9 @@ Trên **Windows, macOS hoặc Linux**, làm theo [bước 1 cho PowerShell hoặ
 
 ## Đăng nhập trên máy trình diễn
 
-Chọn email tương ứng trong `.local-demo/desktop/fixtures.env` ở gốc repo. Các tài khoản mẫu đã gộp dùng mật khẩu trong `M2_E2E_TEST_PASSWORD`.
+Dùng `admin@hh-demo.test`, `staff1@hh-demo.test` đến `staff3@hh-demo.test`, hoặc `doctor1@hh-demo.test` đến `doctor4@hh-demo.test`. Xem [mật khẩu, MFA và bảng phân công](../../docs/docker-setup.md#bộ-mẫu-phân-công-theo-khoa). Mở hồ sơ trình duyệt riêng cho từng vai trò.
 
-| Vai trò | Biến chứa email |
-| --- | --- |
-| Bác sĩ | `M2_E2E_DOCTOR_EMAIL` |
-| Nhân viên | `M2_E2E_STAFF_EMAIL` |
-| Quản trị viên | `M2_E2E_ADMIN_EMAIL` |
-
-Với ba tài khoản này, bản Demo dùng `M2_E2E_TEST_TOTP_SECRET` trong cùng file. Bản Supabase dùng khóa MFA riêng theo email tại `.local-demo/supabase/imported-logins.json`. Chọn mã sáu chữ số trong Authenticator cho đúng môi trường. Nếu vừa dùng mã, chờ mã mới. Mở cửa sổ riêng tư hoặc hồ sơ trình duyệt khác để đăng nhập đồng thời nhiều vai trò.
-
-Các file riêng chỉ có trên máy đã chuẩn bị dữ liệu. Không chiếu file hoặc mã TOTP lên màn hình demo. [Hướng dẫn Docker](../../docs/docker-setup.md#bộ-mẫu-tại-thời-điểm-gộp) mô tả tài khoản trên máy mới và phạm vi đồng bộ.
+Tại **Tài khoản**, admin chọn **Đổi vai trò** cho tài khoản đã đăng ký hoặc **Phân công** cho nhân viên hiện có. Chọn **Nhân viên tiếp đón**, chọn khoa bắt buộc, đánh dấu bác sĩ phụ trách riêng nếu cần và nhập mã TOTP mới để xác nhận. Khi chuyển bác sĩ sang nhân viên khác, gỡ phân công cũ trước. Thay đổi vai trò hoặc phân công sẽ thu hồi các phiên của tài khoản được chỉnh sửa.
 
 ## Phát triển và kiểm thử
 

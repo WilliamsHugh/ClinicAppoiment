@@ -23,7 +23,7 @@ Chọn **một** lệnh theo dữ liệu muốn dùng. Compose khởi động c�
 | Demo cục bộ | `docker compose -f compose.demo.yaml create` | Health&Human Demo | `http://10.0.2.2:18080` |
 | Supabase thật | `docker compose -f compose.supabase.yaml create` | Health&Human Supabase | `http://10.0.2.2:28080` |
 
-Bản Supabase cần [cấu hình backend và chứng chỉ CA](../../docs/docker-setup.md#c-kết-nối-các-database-hiện-có). **Đặt, đổi hoặc hủy lịch ở bản này sẽ ghi lên Supabase.** Hai app có bộ nhớ phiên riêng. Dữ liệu mẫu đã được gộp một lần trên máy trình diễn.
+Bản Supabase cần [cấu hình backend và chứng chỉ CA](../../docs/docker-setup.md#c-kết-nối-các-database-hiện-có). **Đặt, đổi hoặc hủy lịch ở bản này sẽ ghi lên Supabase.** Hai app có bộ nhớ phiên riêng. Dữ liệu mẫu được khởi tạo cùng lúc trên máy trình diễn.
 
 Xem [đăng nhập](#đăng-nhập) và [cách dừng từng bản trên Linux](../../README.md#kiểm-tra-và-dừng).
 
@@ -147,7 +147,8 @@ flutter run -d emulator-5554 --dart-define=API_BASE_URL=http://10.0.2.2:28080
 
 ## Đăng nhập
 
-Với Demo, dùng email `M2_E2E_PATIENT_EMAIL` và mật khẩu `M2_E2E_TEST_PASSWORD` trong `.local-demo/desktop/fixtures.env` ở gốc repo. Bệnh nhân không cần TOTP. Trên máy đã đồng bộ, tài khoản này dùng được ở cả hai bản. Máy mới tự tạo mật khẩu Demo riêng. Xem [tài khoản mẫu](../../docs/docker-setup.md#bộ-mẫu-tại-thời-điểm-gộp). Giữ kín file khi chia sẻ màn hình.
+Trên máy trình diễn, dùng `patient1@hh-demo.test` đến `patient4@hh-demo.test`. Xem [mật khẩu và tài khoản mẫu](../../docs/docker-setup.md#bộ-mẫu-phân-công-theo-khoa). Bệnh nhân không cần TOTP. Tab lịch và phiếu khám đang mở tự tải lại sau mỗi 15 giây và khi trở về từ nền. Có thể kéo xuống để làm mới danh sách ngay.
+
 
 Trong terminal đang chạy Flutter trên mọi hệ điều hành, nhấn `r` để hot reload, `R` để hot restart và `q` để thoát. Khi đổi cổng hoặc package, thoát rồi chạy lại lệnh tương ứng.
 
