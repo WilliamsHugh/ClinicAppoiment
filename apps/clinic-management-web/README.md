@@ -19,6 +19,8 @@ Dùng `admin@hh-demo.test`, `staff1@hh-demo.test` đến `staff3@hh-demo.test`, 
 
 Tại **Tài khoản**, admin chọn **Đổi vai trò** cho tài khoản đã đăng ký hoặc **Phân công** cho nhân viên hiện có. Chọn **Nhân viên tiếp đón**, chọn khoa bắt buộc, đánh dấu bác sĩ phụ trách riêng nếu cần và nhập mã TOTP mới để xác nhận. Khi chuyển bác sĩ sang nhân viên khác, gỡ phân công cũ trước. Thay đổi vai trò hoặc phân công sẽ thu hồi các phiên của tài khoản được chỉnh sửa.
 
+Để kiểm thử bằng tài khoản mẫu Supabase, vào **Tài khoản → Tạm tắt TOTP đăng nhập** và xác nhận bằng mã ADMIN mới. Nút **Bật lại TOTP đăng nhập** kết thúc sớm thời hạn 2 giờ. Xem [phạm vi và điều kiện kiểm thử](../../docs/docker-setup.md#totp-đăng-nhập-khi-kiểm-thử).
+
 ## Phát triển và kiểm thử
 
 Từ gốc repo, sau `npm ci`, chạy `npm run dev:clinic` khi Gateway phát triển đã sẵn sàng ở cổng 8080 và cổng 5174 còn trống. Web đọc `NEXT_PUBLIC_API_BASE_URL` khi build. Chỉ cấu hình địa chỉ Gateway cho frontend. Hai lệnh desktop đã chọn cổng và CORS tương ứng.

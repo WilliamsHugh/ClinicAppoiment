@@ -11,6 +11,7 @@ import { formatUpdatedTime } from "../../lib/data/refresh";
 import { useSession } from "../../lib/session/session-context";
 import type { ClinicRole } from "../../lib/session/session";
 import { UserTable, type UserItem, type Assignment } from "./user-table";
+import { SampleLoginControl } from "./sample-login-control";
 import { UserRoleModal } from "./user-role-modal";
 import { UserStatusModal, type UserStatus } from "./user-status-modal";
 import { PageHeader } from "../../components/page-header";
@@ -228,9 +229,9 @@ export function UsersPanel() {
     <div className={styles.container}>
       <PageHeader pathname="/users"
         subtitle={hasSnapshot ? `${total} tài khoản` : loadingRows ? "Đang tải tài khoản…" : ""}
-        actions={<Button onClick={() => void fetchUsers()} loading={loading}>
+        actions={<><SampleLoginControl /><Button onClick={() => void fetchUsers()} loading={loading}>
           {!loading && <RefreshCw size={18} aria-hidden />} Làm mới
-        </Button>}
+        </Button></>}
       />
       {/* Top Alerts */}
       {actionSuccess && (
