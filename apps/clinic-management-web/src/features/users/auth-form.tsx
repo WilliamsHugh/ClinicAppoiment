@@ -10,6 +10,7 @@ import { useSession } from "../../lib/session/session-context";
 import { sessionDisplayName, type MfaEnrollmentInfo } from "../../lib/session/session";
 import { Alert, Button, ConfirmModal, Input } from "../../components/ui";
 import { PasswordRecovery } from "./password-recovery";
+import { TotpInput } from "./totp-input";
 import styles from "./auth-form.module.css";
 
 const REMEMBERED_EMAIL_KEY = "clinic_remembered_email";
@@ -231,20 +232,7 @@ export function AuthForm() {
               </div>
             )}
             <form onSubmit={handleMfaSubmit} noValidate aria-label="Xác thực TOTP" className={styles.form}>
-              <Input
-                ref={totpRef}
-                id="auth-totp"
-                label="Mã TOTP 6 số"
-                type="text"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                maxLength={6}
-                placeholder="000000"
-                value={totpCode}
-                onChange={(event) => setTotpCode(event.target.value.replace(/\D/g, ""))}
-                required
-                disabled={disabled || enrollingMfa}
-              />
+              <TotpInput ref={totpRef} value={totpCode} onChange={setTotpCode} disabled={disabled || enrollingMfa} />
               <Button type="submit" loading={loading} disabled={disabled || enrollingMfa || totpCode.length !== 6} fullWidth>
                 {mfaPending.enrollment ? "Kích hoạt Authenticator" : "Xác nhận đăng nhập"}
               </Button>
