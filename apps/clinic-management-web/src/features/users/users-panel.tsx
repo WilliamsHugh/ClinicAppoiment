@@ -10,7 +10,7 @@ import { useSessionApiClient } from "../../lib/data/browser-data";
 import { formatUpdatedTime } from "../../lib/data/refresh";
 import { useSession } from "../../lib/session/session-context";
 import type { ClinicRole } from "../../lib/session/session";
-import { UserTable, type UserItem } from "./user-table";
+import { UserTable, type UserItem, type Assignment } from "./user-table";
 import { UserRoleModal } from "./user-role-modal";
 import { UserStatusModal, type UserStatus } from "./user-status-modal";
 import { PageHeader } from "../../components/page-header";
@@ -99,7 +99,7 @@ export function UsersPanel() {
     setDebouncedQuery(searchQuery);
   };
 
-  const handleConfirmRoleChange = async (userId: string, newRole: ClinicRole, totpCode?: string) => {
+  const handleConfirmRoleChange = async (userId: string, newRole: ClinicRole, totpCode?: string, assignment?: Assignment) => {
     setMutating(true);
     setActionSuccess(null);
     setActionError(null);
@@ -115,6 +115,7 @@ export function UsersPanel() {
               targetUserId: userId,
               resource: userId,
               role: newRole,
+              assignment,
             },
           },
         });
@@ -135,6 +136,7 @@ export function UsersPanel() {
       await api.patch(`/api/v1/users/${userId}/role`, {
         body: {
           role: newRole,
+          assignment,
           ...(verificationProofId ? { verificationProofId } : {}),
         },
       });
@@ -329,7 +331,7 @@ export function UsersPanel() {
         limit={10}
         total={total}
         onPageChange={setPage}
-        onEditRole={(user) => setRoleModalUser(user)}
+        onEditRole={(user) => { setActionError(null); setRoleModalUser(user); }}
         onEditStatus={(user, target) => {
           setStatusModalUser(user);
           setStatusModalTarget(target);
@@ -340,6 +342,8 @@ export function UsersPanel() {
 
       {/* Role Change Modal with Confirmation */}
       <UserRoleModal
+        api={api}
+        error={actionError}
         isOpen={roleModalUser !== null}
         user={roleModalUser}
         currentUserId={currentUserId}

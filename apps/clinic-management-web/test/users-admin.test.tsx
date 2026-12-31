@@ -462,6 +462,8 @@ describe("Users & Roles Admin Components (M3-WEB-021)", () => {
         if (url.pathname === "/api/v1/users") {
           return envelope({ items: mockUsers }, { page: 1, limit: 10, total: 3 });
         }
+        if (url.pathname === "/api/v1/specialties") return envelope({ items: [{ id: "s1", name: "Nội" }] });
+        if (url.pathname === "/api/v1/doctors") return envelope({ items: [{ id: "d1", displayName: "BS An", specialtyId: "s1" }] });
         if (url.pathname === "/api/v1/auth/mfa/challenges" && method === "POST") {
           return envelope({ challengeId: "ch-sensitive-1" });
         }
@@ -498,6 +500,13 @@ describe("Users & Roles Admin Components (M3-WEB-021)", () => {
         roleSelect.dispatchEvent(new Event("change", { bubbles: true }));
       });
 
+      const specialty = host.querySelector("#staff-specialty") as HTMLSelectElement;
+      expect(specialty.required).toBe(true);
+      await act(async () => {
+        specialty.value = "s1";
+        specialty.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      await act(async () => { host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(); });
       const totpInput = host.querySelector("#user-role-totp") as HTMLInputElement;
       expect(totpInput).toBeTruthy();
       await act(async () => {
@@ -527,6 +536,8 @@ describe("Users & Roles Admin Components (M3-WEB-021)", () => {
       expect(patchCall).toBeTruthy();
       expect(patchCall?.body.verificationProofId).toBe("proof-uuid-123");
       expect(patchCall?.body.role).toBe("STAFF");
+      expect(patchCall?.body.assignment).toEqual({ specialtyId: "s1", doctorIds: ["d1"] });
+      expect(chCall?.body.context.assignment).toEqual(patchCall?.body.assignment);
     });
   });
 });

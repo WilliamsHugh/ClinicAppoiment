@@ -293,3 +293,21 @@
   margin: 0;
   line-height: 1.4;
 }
+
+.doctors {
+  max-height: 176px;
+  overflow-y: auto;
+}
+
+.doctors label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 0.875rem;
+  color: var(--ink);
+}
+
+.doctors input {
+  accent-color: var(--primary);
+}

@@ -9,7 +9,13 @@ import type { ClinicRole } from "../../lib/session/session";
 import type { UserStatus } from "./user-status-modal";
 import styles from "./users-panel.module.css";
 
+export interface Assignment {
+  specialtyId: string;
+  doctorIds: string[];
+}
+
 export interface UserItem {
+  assignment?: Assignment | null;
   id: string;
   email: string;
   fullName: string;
@@ -156,6 +162,11 @@ export function UserTable({
                   </td>
                   <td className={styles.td}>
                     <RoleBadge role={user.role} />
+                    {user.role === "STAFF" && (
+                      <div className={styles.userJoinedDate}>
+                        {user.assignment ? `${user.assignment.doctorIds.length} bác sĩ phụ trách riêng` : "Chưa phân khoa"}
+                      </div>
+                    )}
                   </td>
                   <td className={styles.td}>
                     <StatusBadge status={user.status} />
@@ -168,7 +179,7 @@ export function UserTable({
                         size="sm"
                         onClick={() => onEditRole(user)}
                       >
-                        Đổi vai trò
+                        {user.role === "STAFF" ? "Phân công" : "Đổi vai trò"}
                       </Button>
 
                       {isSelf ? (
