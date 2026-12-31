@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { UserRepository } from "../src/repository.js";
+import { MfaService } from "../src/mfa-service.js";
+import { generateTotpCode, generateTotpSecret, getTotpCounter } from "../src/totp.js";
 
 const databaseUrl = process.env.USER_TEST_DATABASE_URL;
 const integration = databaseUrl && process.env.USER_TEST_DATABASE_DISPOSABLE === "1" ? describe : describe.skip;
@@ -70,5 +72,21 @@ integration("User security transactions on PostgreSQL", () => {
     const results = await Promise.all([repository.takeRecoveryContext(context), repository.takeRecoveryContext(context)]);
     expect(results).toContain(null);
     expect(results).toContainEqual({ userId: adminId, credential: "opaque-test-envelope" });
+  });
+
+  it("accepts a recovery authenticator code once across concurrent requests without creating a login proof", async () => {
+    const secret = generateTotpSecret();
+    const factor = await repository.createMfaFactor(targetId, secret, "totp", "verified");
+    const mfa = new MfaService(repository);
+    const code = generateTotpCode(secret, getTotpCounter());
+    const results = await Promise.all([mfa.verifyRecoveryTotp(targetId, code), mfa.verifyRecoveryTotp(targetId, code)]);
+    expect(results.sort()).toEqual([false, true]);
+    const verified = await pool.query(
+      `SELECT c.session_id, p.id AS proof
+       FROM user_service.mfa_challenges c LEFT JOIN user_service.mfa_proofs p ON p.challenge_id = c.id
+       WHERE c.factor_id = $1 AND c.verified_at IS NOT NULL AND c.context->>'operation' = 'RESET_PASSWORD'`,
+      [factor.id],
+    );
+    expect(verified.rows).toEqual([{ session_id: null, proof: null }]);
   });
 });

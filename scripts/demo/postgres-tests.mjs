@@ -55,6 +55,11 @@ async function run() {
         });
       if (result.status !== 0) process.exitCode = 1;
     }
+    // Exercise the public recovery flow against the same isolated User DB.
+    const recovery = spawnSync(process.execPath,
+      [resolve("node_modules/vitest/vitest.mjs"), "run", "test/password-recovery.postgres.integration.test.ts"],
+      { cwd: "packages/openapi-contract-tests", stdio: "inherit", env });
+    if (recovery.status !== 0) process.exitCode = 1;
   } finally {
     docker(["rm", "--force", id]);
   }
