@@ -1,6 +1,6 @@
 # Tài liệu lịch sử M3
 
-Chuyển khỏi thư mục tài liệu đang dùng ngày 15/11/2026. Kế hoạch mới ở [web-ui-parallel-tasks.md](../../web-ui-parallel-tasks.md), danh mục hợp đồng ở [docs/README.md](../../README.md).
+Chuyển khỏi thư mục tài liệu đang dùng ngày 15/11/2026. Kế hoạch mới ở [web-ui-parallel-tasks.md](../2026-12-14-consolidation/web-ui-parallel-tasks.md), danh mục hợp đồng ở [docs/README.md](../../README.md).
 
 | Nhóm | Tài liệu | Lý do lưu trữ |
 |---|---|---|

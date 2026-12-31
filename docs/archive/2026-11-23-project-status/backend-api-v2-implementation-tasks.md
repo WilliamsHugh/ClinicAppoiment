@@ -1,4 +1,4 @@
-> **ARCHIVED 23/11/2026:** Snapshot lịch sử, không dùng làm trạng thái release hiện tại. Xem [báo cáo giai đoạn](../../project-stage-and-deployment-readiness-2026-11-23.md).
+> **ARCHIVED 23/11/2026:** Snapshot lịch sử, không dùng làm trạng thái release hiện tại. Xem [báo cáo giai đoạn](../2026-12-14-consolidation/project-stage-and-deployment-readiness-2026-11-23.md).
 
 # Kế hoạch triển khai backend theo API Contract v2 (Snapshot nghiệm thu Nhịp 4 ngày 17/11/2026)
 

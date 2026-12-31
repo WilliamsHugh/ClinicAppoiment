@@ -6,10 +6,10 @@
 
 ## 1. Đọc trước khi tiếp tục
 
-1. [Repository rules](../.agents/rules.md) và `AGENTS.md` ở root.
-2. [Chỉ mục docs](README.md), [phân công hiện tại](web-ui-parallel-tasks.md), [đề xuất UI từng trang](web-ui-redesign-proposal.md).
-3. [UI Design Contract](ui-design-contract.md), [Web Rendering Contract](web-rendering-contract.md), source tương ứng.
-4. [API v1](api-contract.md) là baseline triển khai; [API v2](api-contract-v2.md) là thiết kế đích, **không phải toàn bộ endpoint đã hoạt động**. [Audit FE–BE](project-audit-report.md) ghi theo snapshot cũ.
+1. [Repository rules](../../../.agents/rules.md) và `AGENTS.md` ở root.
+2. [Chỉ mục docs](../../README.md), [phân công hiện tại](web-ui-parallel-tasks.md), [đề xuất UI từng trang](web-ui-redesign-proposal.md).
+3. [UI Design Contract](../../ui-design-contract.md), [Web Rendering Contract](../../web-rendering-contract.md), source tương ứng.
+4. [API v1](../../api-contract.md) là baseline triển khai; [API v2](../../api-contract-v2.md) là thiết kế đích, **không phải toàn bộ endpoint đã hoạt động**. [Audit FE–BE](project-audit-report.md) ghi theo snapshot cũ.
 
 User muốn giao diện đồng nhất với trang lịch hẹn: tên trang, mô tả tác vụ, chức năng. Giữ xanh thương hiệu/Inter/tokens, sidebar/header cố định và logout tiếp cận được. Role người đăng nhập chỉ xuất hiện một lần ở header; tên không được lấy từ enum role. Header/tên cột/label giữ nguyên qua loading/error; skeleton chỉ dữ liệu. PATIENT dùng Flutter, không tạo Patient Web. Mọi request frontend qua Gateway.
 

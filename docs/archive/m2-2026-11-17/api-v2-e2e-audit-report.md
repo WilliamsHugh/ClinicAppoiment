@@ -4,7 +4,7 @@
 >
 > **Kết luận:** Nhiều thành phần đã có mã triển khai, nhưng còn lỗi tích hợp và thiếu yêu cầu contract. Chưa có đủ bằng chứng để đánh dấu các luồng trong báo cáo này là E2E PASS.
 >
-> **Chuẩn đối chiếu:** [API Contract v2](api-contract-v2.md), đặc biệt mục 3.3–3.4, 8, 10, 12–14, 16.4 và 17; [quy định ownership](../.agents/rules.md).
+> **Chuẩn đối chiếu:** [API Contract v2](../../api-contract-v2.md), đặc biệt mục 3.3–3.4, 8, 10, 12–14, 16.4 và 17; [quy định ownership](../../../.agents/rules.md).
 
 ## 1. Phạm vi, phiên bản và giới hạn bằng chứng
 
@@ -67,7 +67,7 @@ Các luồng có mã nhưng chưa có lỗi cụ thể được ghi nhận vẫn
 
 **Đã có:** User Service tạo phiên PENDING_MFA cho STAFF/ADMIN; Web có hàm tạo challenge và xác minh TOTP.
 
-**Bằng chứng:** Backend `services/user-service/src/auth.ts:171–178` dùng `formatSessionMetadata()`; `session-service.ts:69–79` trả `state`. [session-context.tsx](../apps/clinic-management-web/src/lib/session/session-context.tsx) tại dòng 253–260 kiểm tra `sessionObj.status === "PENDING_MFA"`.
+**Bằng chứng:** Backend `services/user-service/src/auth.ts:171–178` dùng `formatSessionMetadata()`; `session-service.ts:69–79` trả `state`. [session-context.tsx](../../../apps/clinic-management-web/src/lib/session/session-context.tsx) tại dòng 253–260 kiểm tra `sessionObj.status === "PENDING_MFA"`.
 
 **Còn thiếu:** Thống nhất DTO và đọc trạng thái đúng contract. Với hai bản mã đang đối chiếu, điều kiện này không khớp; Web có thể chuyển sang authenticated mà chưa hoàn thành MFA, trong khi backend/Gateway vẫn phải chặn nghiệp vụ. Không coi đây là bằng chứng backend cho phép bypass.
 
@@ -77,7 +77,7 @@ Các luồng có mã nhưng chưa có lỗi cụ thể được ghi nhận vẫn
 
 **Đã có:** Backend `auth.ts:399–430` có activity handler; `session-service.ts:195–224` cập nhật hạn theo role.
 
-**Bằng chứng:** Chưa tìm thấy lời gọi `/auth/session/activity` hoặc alias `/auth/activity` trong Web/Mobile đã khảo sát. [GatewaySessionProvider](../apps/patient-app/lib/core/session/gateway_session_provider.dart) chỉ quản lý access-token expiry/refresh.
+**Bằng chứng:** Chưa tìm thấy lời gọi `/auth/session/activity` hoặc alias `/auth/activity` trong Web/Mobile đã khảo sát. [GatewaySessionProvider](../../../apps/patient-app/lib/core/session/gateway_session_provider.dart) chỉ quản lý access-token expiry/refresh.
 
 **Còn thiếu:** Gửi activity khi foreground và có tương tác thực tế, gộp tối đa một lần/phút theo contract mục 3.3. Không chạy heartbeat vô điều kiện lúc idle/background; refresh/polling không được kéo dài phiên. Thiếu activity cũng ảnh hưởng lockAt của STAFF/ADMIN, không chỉ hạn 30/15 ngày.
 
@@ -87,7 +87,7 @@ Các luồng có mã nhưng chưa có lỗi cụ thể được ghi nhận vẫn
 
 **Đã có:** Backend có đánh giá LOCKED, hạn tuyệt đối 8 giờ và xử lý purpose UNLOCK_SESSION.
 
-**Bằng chứng:** [session.ts](../apps/clinic-management-web/src/lib/session/session.ts) chỉ có trạng thái UI loading/authenticated/unauthenticated; [session-context.tsx](../apps/clinic-management-web/src/lib/session/session-context.tsx) chưa quản lý trạng thái khóa. [client.ts](../apps/clinic-management-web/src/lib/api/client.ts) có thông điệp AUTH_SESSION_LOCKED nhưng chưa nối thành quy trình mở khóa.
+**Bằng chứng:** [session.ts](../../../apps/clinic-management-web/src/lib/session/session.ts) chỉ có trạng thái UI loading/authenticated/unauthenticated; [session-context.tsx](../../../apps/clinic-management-web/src/lib/session/session-context.tsx) chưa quản lý trạng thái khóa. [client.ts](../../../apps/clinic-management-web/src/lib/api/client.ts) có thông điệp AUTH_SESSION_LOCKED nhưng chưa nối thành quy trình mở khóa.
 
 **Còn thiếu:** Khóa UI phù hợp khi nhận trạng thái LOCKED, giữ dữ liệu và credential, xác minh TOTP đúng purpose để tiếp tục; phân biệt hết phiên 8 giờ với khóa nhàn rỗi. Chưa xác minh cảnh báo/hành vi hết ca. Không khẳng định F5 hoặc xóa cookie là cách phục hồi hợp lệ.
 
@@ -111,7 +111,7 @@ Fail-closed là hành vi bảo vệ khi chưa triển khai, không phải chức
 
 ### G06 — P1: ADMIN đổi role/status chưa có step-up proof
 
-**Bằng chứng:** Backend `services/user-service/src/index.ts:251–265` chỉ nhận `{status}` hoặc `{role}` qua schema strict và gọi updateUser. [users-panel.tsx](../apps/clinic-management-web/src/features/users/users-panel.tsx) tại dòng 97–143 gửi PATCH trực tiếp.
+**Bằng chứng:** Backend `services/user-service/src/index.ts:251–265` chỉ nhận `{status}` hoặc `{role}` qua schema strict và gọi updateUser. [users-panel.tsx](../../../apps/clinic-management-web/src/features/users/users-panel.tsx) tại dòng 97–143 gửi PATCH trực tiếp.
 
 **Còn thiếu:** Challenge AUTHORIZE_SENSITIVE_OPERATION, xác minh proof gắn actor/session/operation/resource/nội dung thay đổi, tiêu thụ proof và invalidation quyền/phiên/cache. Chỉ thêm field vào schema chưa đủ.
 
@@ -126,8 +126,8 @@ Fail-closed là hành vi bảo vệ khi chưa triển khai, không phải chức
 **Bằng chứng còn thiếu:**
 
 - Backend `services/appointment-service/src/index.ts:269–290,652–689`: transition/reschedule chưa đọc key hoặc thực hiện replay theo contract.
-- [appointment-api.ts](../apps/clinic-management-web/src/features/appointments/appointment-api.ts) dòng 62–80: Web confirm/cancel/check-in/no-show không truyền key.
-- [appointment_repository.dart](../apps/patient-app/lib/features/appointments/data/appointment_repository.dart) dòng 113–117,179–192: Mobile cancel/reschedule gọi _change() không truyền key.
+- [appointment-api.ts](../../../apps/clinic-management-web/src/features/appointments/appointment-api.ts) dòng 62–80: Web confirm/cancel/check-in/no-show không truyền key.
+- [appointment_repository.dart](../../../apps/patient-app/lib/features/appointments/data/appointment_repository.dart) dòng 113–117,179–192: Mobile cancel/reschedule gọi _change() không truyền key.
 
 **Điều kiện hoàn thành:** Backend lưu kết quả/fingerprint bền vững và xử lý cạnh tranh; client giữ nguyên key cho cùng ý định sau timeout, không phát key mới mỗi lần retry. Replay cùng payload trả kết quả trước, khác payload trả 409; không tạo thêm event/tác dụng phụ. Chạy cả kiểm thử DB thật và client qua Gateway. Không sửa riêng header Mobile rồi đánh hoàn thành.
 
@@ -137,7 +137,7 @@ Fail-closed là hành vi bảo vệ khi chưa triển khai, không phải chức
 
 **Bằng chứng:**
 
-- [medical-records-panel.tsx](../apps/clinic-management-web/src/features/medical-records/medical-records-panel.tsx) dòng 420–438: POST/PATCH không truyền idempotencyKey; expectedVersion chỉ được thêm khi có authorization FINAL, nên PATCH lưu DRAFT thiếu expectedVersion.
+- [medical-records-panel.tsx](../../../apps/clinic-management-web/src/features/medical-records/medical-records-panel.tsx) dòng 420–438: POST/PATCH không truyền idempotencyKey; expectedVersion chỉ được thêm khi có authorization FINAL, nên PATCH lưu DRAFT thiếu expectedVersion.
 - Backend `services/medical-record-service/src/index.ts`: các public create/PATCH/finalize đã khảo sát chưa xử lý Idempotency-Key; schema PATCH cho expectedVersion optional.
 
 **Còn thiếu:** Key/replay theo contract mục 13.3 và optimistic concurrency cho sửa DRAFT. Sự tồn tại của consumed_proofs/unique record không tự thay thế việc trả lại kết quả cho request cùng ý định sau timeout. Cần kiểm chứng riêng tính nguyên tử của từng đường POST FINAL/PATCH FINAL/finalize, không suy ra từ một đường đã có outbox.
@@ -146,7 +146,7 @@ Fail-closed là hành vi bảo vệ khi chưa triển khai, không phải chức
 
 ### G09 — P2: Web bulk read-all chưa bảo toàn unread count/cutoff
 
-**Đã có:** [notifications-panel.tsx](../apps/clinic-management-web/src/features/notifications/notifications-panel.tsx) dòng 219–236 gọi read-all với readBefore ISO.
+**Đã có:** [notifications-panel.tsx](../../../apps/clinic-management-web/src/features/notifications/notifications-panel.tsx) dòng 219–236 gọi read-all với readBefore ISO.
 
 **Còn thiếu:** Sau thành công, code tự đặt unreadCount = 0, đánh dấu toàn bộ item hiện có READ hoặc xóa danh sách UNREAD; không dùng unreadCount từ response. Việc gọi refreshUnreadCount sau đó không thay thế xử lý chính xác các thông báo đến sau cutoff.
 
@@ -154,7 +154,7 @@ Fail-closed là hành vi bảo vệ khi chưa triển khai, không phải chức
 
 ### G10 — P2: Mobile đọc tất cả chỉ xử lý trang đầu
 
-**Bằng chứng:** [notifications_page.dart](../apps/patient-app/lib/features/notifications/notifications_page.dart) dòng 40–52 lấy page 1, limit 20; dòng 73–81 lặp các ID UNREAD trong _items để PATCH từng mục.
+**Bằng chứng:** [notifications_page.dart](../../../apps/patient-app/lib/features/notifications/notifications_page.dart) dòng 40–52 lấy page 1, limit 20; dòng 73–81 lặp các ID UNREAD trong _items để PATCH từng mục.
 
 **Còn thiếu:** Bulk read-all toàn tập theo cutoff, phân trang danh sách và count thật. Lỗi không chỉ là N requests: thông báo nằm ngoài 20 mục đã tải không được đọc.
 
@@ -162,7 +162,7 @@ Fail-closed là hành vi bảo vệ khi chưa triển khai, không phải chức
 
 ### G11 — P1: Mobile xóa phiên khi refresh gặp lỗi tạm thời
 
-**Bằng chứng:** [gateway_session_provider.dart](../apps/patient-app/lib/core/session/gateway_session_provider.dart) dòng 109–122 bắt mọi exception của refresh rồi gọi _clearSession(); restoreSession cũng có nhánh catch xóa phiên.
+**Bằng chứng:** [gateway_session_provider.dart](../../../apps/patient-app/lib/core/session/gateway_session_provider.dart) dòng 109–122 bắt mọi exception của refresh rồi gọi _clearSession(); restoreSession cũng có nhánh catch xóa phiên.
 
 **Còn thiếu:** Phân biệt credential hết hiệu lực/thu hồi với timeout, mất mạng, 503 hoặc response tạm thời không hợp lệ theo contract mục 3.4.
 

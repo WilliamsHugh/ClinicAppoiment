@@ -2,7 +2,7 @@
 
 **Ngày lập:** 17/11/2026\
 **Task điều phối:** TV1 / `M2-INTEGRATION-005`\
-**Căn cứ:** [`api-v2-e2e-audit-report.md`](api-v2-e2e-audit-report.md), [`api-contract-v2.md`](api-contract-v2.md), [repository rules](../.agents/rules.md), [UI design contract](ui-design-contract.md).\
+**Căn cứ:** [`api-v2-e2e-audit-report.md`](api-v2-e2e-audit-report.md), [`api-contract-v2.md`](../../api-contract-v2.md), [repository rules](../../../.agents/rules.md), [UI design contract](../../ui-design-contract.md).\
 **Mục tiêu:** hoàn thành các luồng bắt buộc cho PATIENT Flutter, Web quản lý và API; chứng minh bằng cùng một bộ SHA frontend/backend chạy qua Gateway và database test. Không dùng tỷ lệ code hoặc mock test để công bố E2E hoàn tất.
 
 ## 1. Quyết định phạm vi
