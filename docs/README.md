@@ -1,6 +1,21 @@
 # Tài liệu Health&Human
 
-Bắt đầu với [cách chạy Docker](docker-setup.md) và [kịch bản trình diễn](demo-scenarios.md). Mục tiêu hiện tại là kiểm chứng kiến trúc và quy trình nghiệp vụ trên máy cá nhân.
+## Chạy dự án
+
+Trên Windows và macOS, làm theo hai dòng đầu. Trên Linux, hai lệnh Compose chạy từ gốc repo có thể mở cả Web quản lý và app Android cho bệnh nhân.
+
+| Mục đích | Lệnh hoặc hướng dẫn |
+| --- | --- |
+| Cài Flutter, Android Studio, tải ảnh Android và tạo máy ảo | [Windows, Linux và macOS](android-setup.md) · [Lỗi không thấy máy](android-setup.md#khi-không-thấy-máy-ảo) |
+| Mở Web và chạy Flutter thủ công | [PowerShell, Bash và Zsh](../apps/patient-app/README.md#chạy-flutter-với-hot-reload) |
+| Demo cục bộ · Web 15174 · Gateway 18080 | [`docker compose -f compose.demo.yaml create`](docker-setup.md#demo-trên-desktop-linux) |
+| Supabase thật · Web 25174 · Gateway 28080 | [`docker compose -f compose.supabase.yaml create`](docker-setup.md#supabase-trên-desktop-linux) |
+| Chạy Flutter riêng, chọn máy ảo, hot reload, dùng điện thoại | [README Flutter](../apps/patient-app/README.md) |
+| Đăng nhập theo vai trò trên trình duyệt | [README Web](../apps/clinic-management-web/README.md) |
+| Tài khoản, MFA và dữ liệu sau khi dừng Docker | [Bộ mẫu trên máy trình diễn](docker-setup.md#bộ-mẫu-tại-thời-điểm-gộp) |
+| Kiểm thử với Web 5174 và Gateway 8080 | [Môi trường hh-demo](docker-setup.md#a-demo-độc-lập) · [Kịch bản kiểm thử](demo-scenarios.md) |
+
+Bản Supabase có thể ghi lên dữ liệu thật. Để thử quy trình từ đầu, dùng Demo cục bộ. Xem [chuẩn bị và dừng từng bản](../README.md).
 
 ## Kiến trúc và bằng chứng
 
