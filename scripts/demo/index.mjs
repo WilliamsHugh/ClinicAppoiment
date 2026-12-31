@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import pg from "pg";
 import { checkTargets, compose, databases, directory, fixtureEnv, init, port } from "./runtime.mjs";
+import { restoreDesktopSamples } from "./restore-samples.mjs";
 import { initializeDatabases } from "./database.mjs";
 import { verifyRecovery } from "./resilience.mjs";
 import { testClient } from "./clients.mjs";
@@ -22,6 +23,10 @@ async function provision() {
     if (existing.length === emails.length && existsSync(env.M2_E2E_SEED_MANIFEST)) {
       const { patient } = JSON.parse(readFileSync(env.M2_E2E_SEED_MANIFEST));
       if ((await client.query("SELECT 1 FROM user_service.patient_profiles WHERE id=$1", [patient.patientId])).rowCount) return;
+    }
+    if (!existing.length && env.HH_DESKTOP_DEMO === "1" && existsSync(directory + "/samples.json")) {
+      await restoreDesktopSamples(env, directory);
+      return;
     }
     for (const email of emails) {
       if (existing.some(row => row.email === email)) continue;
