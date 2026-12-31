@@ -1,8 +1,7 @@
 # User Service
 
-Refactor assignment: TV2 / M2-USER-005, base `2603b5d`, branch
-`feat/m2-integration-006-backend-api-v2`. Scope: `services/user-service/**`.
-Dependencies remain the existing User PostgreSQL database, Supabase Auth,
+Member 2 owns this service. The [refactor notes](../../docs/archive/2026-12-14-consolidation/backend-refactor.md)
+record the completed M2-USER-005 work. Dependencies include User PostgreSQL, Supabase Auth,
 Gateway caller credentials, and authenticated Doctor/Appointment patient-scope APIs.
 
 ## Source structure

@@ -4,13 +4,13 @@
 
 **Phần nghiệp vụ đã chốt:** chính sách phiên và bảo mật của cả bốn role: PATIENT; DOCTOR với TOTP lâm sàng; STAFF/ADMIN với MFA đầu phiên, giới hạn ca làm việc và xác minh thao tác nhạy cảm. Các API bổ sung từ audit được đặc tả như thiết kế đích; tính năng mở rộng và tham số chưa chốt được ghi riêng.
 
-**Trạng thái triển khai:** yêu cầu thiết kế, chưa triển khai và chưa nghiệm thu.
+Đây là hợp đồng đích tại thời điểm thiết kế. Các nhãn trạng thái và SHA bên dưới thuộc lần đối chiếu tháng 11. Xem [kiểm thử tích hợp](integration-test-report.md) và [các khoảng trống hiện tại](microservices-audit-report.md) để biết những phần đã có bằng chứng chạy.
 
 ## 1. Phạm vi và quan hệ với contract hiện tại
 
 Tài liệu hợp nhất yêu cầu đã chốt, danh mục nghiệp vụ v1 và các khoảng trống trong audit thành hợp đồng đích. Số phiên bản tài liệu `v2` không tự đổi prefix HTTP thành `/api/v2`; các route ở đây vẫn dùng `/api/v1`.
 
-Nguồn đối chiếu: [contract v1](api-contract.md) và frontend tại `b1d3113bd595be6a46071ec20f3d086e369a8e5e`; backend/OpenAPI tại `dad4f96aa8d2524c6ce31bee12e6421a5ba44946`; [báo cáo audit](project-audit-report.md). Snapshot backend bổ sung cache/logging/test vào v1 nhưng chưa giải quyết mọi mâu thuẫn domain. Trong thiết kế đích, nội dung v2 thay thế những mục v1 được nêu rõ là khác; chưa tuyên bố runtime đã áp dụng v2.
+Nguồn đối chiếu: [contract v1](api-contract.md) và frontend tại `b1d3113bd595be6a46071ec20f3d086e369a8e5e`; backend/OpenAPI tại `dad4f96aa8d2524c6ce31bee12e6421a5ba44946`; [báo cáo audit](archive/2026-12-14-consolidation/project-audit-report.md). Snapshot backend bổ sung cache/logging/test vào v1 nhưng chưa giải quyết mọi mâu thuẫn domain. Trong thiết kế đích, nội dung v2 thay thế những mục v1 được nêu rõ là khác; chưa tuyên bố runtime đã áp dụng v2.
 
 | Nhãn | Ý nghĩa |
 |---|---|
