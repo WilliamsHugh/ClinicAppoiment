@@ -10,6 +10,7 @@ const services = [
   { name: "user-service", path: "services/user-service/dist/index.js", port: 3001, env: {
     USER_SERVICE_PORT: "3001", DATABASE_URL: config.databases.user.connectionString, DATABASE_SSL: "false",
     SUPABASE_URL: config.supabaseUrl, SUPABASE_ANON_KEY: config.supabaseAnonKey,
+    MEDICAL_RECORD_SERVICE_URL: "http://127.0.0.1:3004",
     AUTH_PROVIDER_TIMEOUT_MS: "15000", DOCTOR_SERVICE_URL: "http://127.0.0.1:3002", APPOINTMENT_SERVICE_URL: "http://127.0.0.1:3003",
   } },
   { name: "doctor-service", path: "services/doctor-service/dist/index.js", port: 3002, env: {
